@@ -1,0 +1,381 @@
+# SDV QNX Demonstrator
+
+A generic software-defined-vehicle (SDV) software platform on **QNX 8.0**, designed
+from safety requirements and built for the
+[QNX Global Hackathon](https://qnx.devpost.com/), category **Automotive & Mobility**.
+
+> **Status: planning.** Nothing is built yet. This README records the goal, the
+> decisions taken, why they were taken, and what is still open. It is updated as
+> decisions are made, so that the history of the project can be read from here.
+
+## 1. Goal
+
+Build, from a clean slate, vehicle software that:
+
+- runs on QNX 8.0 and shows why a real-time OS with partitioning is the right
+  foundation for an SDV;
+- is **generic**: not tied to one vehicle, with vehicle-specific values (mass,
+  braking capability, sensor range, timing budgets) kept as configuration;
+- is derived **requirements first**: hazards, safety goals and safety requirements
+  come before the architecture, and the architecture is what those requirements
+  call for;
+- can be reproduced by anyone from a clone of this repository.
+
+## 2. Context: the hackathon
+
+The QNX Global Hackathon is virtual and runs from **2 November 2026 (11:00 ET)**
+to **15 December 2026 (14:00 ET)**. Requirements that shape this project
+(from the official rules, <https://qnx.devpost.com/rules>):
+
+- the project must run on or target QNX 8.0 (any supported target, QEMU included);
+- the repository must be public, open source (licence file visible at the top of
+  the repository page) and contain everything needed to reproduce the project,
+  and must show that it genuinely builds for or runs on QNX 8.0;
+- a demonstration video under three minutes, on YouTube, showing the project on
+  the device it was built for, with no third-party trademarks or copyrighted music
+  (the material used to make it is in `docs/demo_video/`);
+- build and run instructions stating the QNX version, the target and the toolchain;
+- the project is either new or significantly updated after the period opened. This
+  project is new: everything in this repository was created after 2 November 2026.
+
+Judging criteria (equally weighted): technological implementation, design,
+potential impact, and innovation.
+
+## 3. How the project started
+
+The project started on 2026-11-03, one day after the hackathon opened. The idea
+was to build a QNX vehicle platform *properly* and from scratch: write down the
+hazards and the safety requirements first, using the ISO 26262 process as the
+guide, and let the architecture follow from them instead of the other way round.
+The first sessions were spent on the rules of the hackathon, the platform, and the
+safety process, before any code. Section 9 lists the decisions in order.
+
+## 4. What the software does
+
+The safety analysis covers four vehicle-level functions:
+
+| Function | What it covers |
+|---|---|
+| Longitudinal control, cruise control and emergency braking | Throttle and brake command path, cruise control (automatic speed holding, with driver override and cancel conditions), and automatic braking that can override the driver when an obstacle is detected |
+| Gear and drive-mode selection | Park, Reverse, Neutral and Drive requests, with rules about when a change is allowed and who may request it |
+| Driver warnings and telltales | Faults and hazards shown on the cluster and signalled by sound; they stay correct if the infotainment fails |
+| Steering command path | Steering demand from the driver or remote through the software to the actuator, with limits and loss-of-link behaviour |
+
+Beyond these, an infotainment system runs on Linux and is **not** safety related.
+Whether anything else (lighting, autonomy) joins the scope is open.
+
+## 5. Platform and intended architecture
+
+**Decided**
+
+- **OS:** QNX Software Development Platform 8.0, through the free non-commercial
+  QNX Everywhere programme (see section 8 for what this means for safety claims).
+- **Target:** Raspberry Pi 4.
+- **Display:** one extra-wide touchscreen, split into an instrument cluster and an
+  infotainment area, with a better-scaled cluster. The cluster must stay correct
+  and visible if the infotainment fails.
+- **Sound:** a USB audio device owned by QNX. Linux decodes the media and streams
+  it to QNX. Warning sounds come from the QNX side and take priority over the music.
+- **Vehicle link:** three ESP32 boards: a remote control, a gateway board connected
+  to the Pi by USB, and a board on the vehicle.
+- **Visualisation:** QNX handles the display for both the cluster and the
+  infotainment, and owns the touch panel. The Linux side supplies infotainment
+  content and receives touch decisions, but never draws on the display itself.
+- **Data flow:** a *safety core* is the only receiver of the gateway board. It
+  publishes the vehicle state to every other consumer through a zero-copy shared
+  region. The consumers are the cluster, an auditor, the Linux infotainment and, later,
+  a self-driving core. They only read it. Nothing outside the safety core writes
+  vehicle state, and requests go back to the safety core through a separate path
+  that the safety core arbitrates.
+
+**Intended direction, to be confirmed by the safety requirements**
+
+- QNX Hypervisor, with a Linux guest for the infotainment and a QNX guest for the
+  safety functions. The reasoning: mixed-criticality software on one SoC needs
+  isolation, and the safety guest can use native QNX services (message passing,
+  resource managers, priority inheritance, adaptive partitioning) inside its own
+  kernel.
+- Which parts run as native processes on the host and which in guests is **not**
+  decided. It is an output of the safety work.
+
+**Constraints we already know**
+
+- Native QNX message passing does not cross the boundary between guests. Guests
+  communicate through the hypervisor's shared-memory and virtual-network devices.
+- The GPU and the audio device can be owned by only one operating system instance.
+- Whether the Pi 4 board support package and the QNX Hypervisor for SDP 8.0 cover
+  everything we need (device pass-through, display, audio) is **not verified yet**.
+- Zero-copy sharing between QNX guests is expected to work through the hypervisor's
+  shared-memory device. Whether the Linux guest can map the same region, and whether
+  a reader can be given a strictly read-only mapping, has to be verified. If it
+  cannot, the Linux side gets a copy over the virtual network, which also suits a
+  non-safety consumer.
+
+## 6. Vehicle side
+
+A small radio-controlled (RC) car is a **development and test platform only**. It
+is a cheaper, more accessible way to run the software, including chaos-style tests
+with several vehicles on a track. It is not part of the safety argument, and the
+documents make no claim that results on it validate a full-size vehicle.
+
+The remote control currently offers: a steering potentiometer, a throttle/brake
+potentiometer, a gear (PRND) potentiometer and a steering trim potentiometer, all read
+through an external 16-bit ADC; a recentre button; and a joystick whose directions and press are read as
+digital inputs (up/down for the blinkers, forward/backward for cruise control, press
+for the horn). The remote is powered from a slim power bank over USB, and its battery
+is not monitored. The horn on the vehicle is a beeper. A drawing of the remote is in
+[`docs/hardware/remote_diagram.md`](docs/hardware/remote_diagram.md) and its pin plan is in
+[`docs/hardware/remote_pinout.md`](docs/hardware/remote_pinout.md).
+
+The vehicle board (an ESP32) currently plans: a BTS7960 H-bridge for the traction
+motor, supplied through a step-down converter; a PCA9685 PWM driver for the lights
+and the servos; an AS5600 magnetic encoder for speed; an MPU9250 IMU for
+orientation; an INA219 that reads the battery voltage; and four ultrasonic range
+sensors at the corners, which are the source for emergency braking. The battery is a
+2-cell LiPo.
+
+A lidar, made of two VL53L0X sensors on a rotating mount, is also planned. A small
+dedicated microcontroller (a Raspberry Pi Pico) reads the sensors and the mount's
+angle, runs the motor at one tuned speed, and reports to the vehicle board as a
+single I2C device. The lidar provides context (a profile of what is in front of the
+car, shown on the screen) and groundwork for future self-driving. It is not part of
+the braking path and is outside the safety item, so it must not be able to disturb
+the safety functions.
+
+The pin plan for the vehicle board, with a drawing of the ESP32 and a table per
+device, is in [`docs/hardware/vehicle_pinout.md`](docs/hardware/vehicle_pinout.md).
+The parts to buy are in [`docs/hardware/shopping_list.md`](docs/hardware/shopping_list.md).
+The hardware and firmware of the vehicle stand-in are drawn in
+[`docs/architecture/vehicle_architecture.md`](docs/architecture/vehicle_architecture.md).
+
+The vehicle hardware is not final. What has been settled so far, and the limits it
+brings:
+
+- **Horn and energy level.** The horn is a beeper, triggered by the joystick press.
+  The battery is a LiPo, and its level is estimated from the pack voltage.
+- **Braking.** The vehicle brakes by applying reverse thrust through the traction
+  driver. The drivetrain has high internal drag, so cutting motor power already slows
+  the car, and little reverse thrust is needed.
+- **Speed and direction.** One magnetic encoder in the central gearbox gives the
+  angle, so the direction of motion follows from successive readings. The gearbox
+  needs a small mechanical change to hold it. There is no per-wheel speed.
+- **Park.** Park locks the transmission mechanically with a servo, driven from the
+  same PWM driver as the lights and the steering servos. A motor hold (pushing the
+  other way when the car is seen to move) was considered first, and it only works
+  while the vehicle is powered and the software is running. Whether the servo lock
+  releases or holds when power is lost is a design choice that the hazard analysis
+  has to settle.
+- **Steering.** There is a front steering servo and a rear steering servo, both on
+  the PWM driver and not on an ESP32 pin, because driving servos from an ESP32 PWM
+  pin has been seen to freeze the whole core for short periods.
+- **No steering feedback.** The steering geometry leaves no practical place for a
+  position sensor. The steering path is therefore open loop: the software can check
+  the command and the link, but cannot detect a servo that is stuck or wrong. The
+  analysis records this as a limit, and the tests cannot cover that failure.
+- **No motor current or temperature reading** is wired for the traction driver at
+  present.
+- **Vehicle-side safe state.** If nothing else is working, the vehicle board turns
+  on the hazard lights, flashes the brake lights and keeps the minimum lights on. If only
+  the gateway or the safety core fails, the remote and the vehicle communicate directly
+  as a fail-safe, with limits, and the safety core's functions are not available.
+- **Radio addressing.** Messages are sent to all, but only the unit holding the
+  matching identifier or code acts on them. This keeps several vehicles on one track
+  apart and limits tampering. The vehicle board and the fault-injection board are
+  separate ESP32s with no shared role.
+
+## 7. Test strategy
+
+- **Fault-injection board.** A separate ESP32 replaces the vehicle and the remote
+  control, simulates both (including a model of how the vehicle responds), injects
+  faults to test the safety requirements, and triggers test routines inside the
+  virtual machines. It is standalone: it is not wired to the Pi. It talks to the
+  gateway board over the same radio link (ESP-NOW) as the vehicle and the remote, so
+  the gateway board is its only way to the Pi. It sends the messages of the vehicle and of
+  the remote alternately, each with its own unit identifier, counter and timestamp.
+- **Build flag.** A *production* and a *development* build. In production all
+  test-related features are compiled out. The production build is checked
+  automatically for the absence of injection code. The mode applies to the Pi
+  software and to the firmware of the gateway, the vehicle and the remote.
+- **Which tests run where.** Tests that inject faults only at the external
+  interfaces (the simulated vehicle and remote) can run against the production
+  build. Tests that use triggers inside the VMs need the development build, and the
+  difference between the two builds is argued to be only the test features.
+- **Reproducibility.** Random ("chaos") fault selection records its seed and
+  timeline so that a failure found on track can be repeated.
+- **Faults from inside the firmware.** The development build of the vehicle firmware
+  can also inject faults at the value level while driving, from a scenario or
+  a seed, and logs each injection. How the logs are joined is in
+  [`docs/architecture/vehicle_architecture.md`](docs/architecture/vehicle_architecture.md).
+
+## 8. Safety process and its limits
+
+The safety work follows the ISO 26262 process. The standards are consulted and
+cited by part and clause; their text and tables are not reproduced here.
+
+1. Safety plan, including what is tailored and why.
+2. Item definition and the scope and assumptions of the generic software.
+3. Hazard analysis and risk assessment (HARA), on a notional full-size passenger
+   car that the RC car stands in for. Every rating is recorded as an assumption.
+4. Safety goals and the functional safety concept.
+5. Technical safety concept and the architecture that follows from it.
+6. Bottom-up failure analysis (FMEA/FMECA) of the architecture elements, with
+   dependent-failure and freedom-from-interference analysis.
+7. Requirements register: every safety requirement has a unique ID, a status, an
+   ASIL, and traces up, down and to its verification.
+8. Verification specification and reports, including the fault-injection cases.
+9. Assumptions register, to be validated when the software is integrated into a
+   real vehicle.
+
+The two analyses start from different places on purpose. The hazard analysis starts
+from the item definition (the functions, the notional car and the operating modes), so
+that the hazards do not depend on the design. The failure analysis starts from the
+architecture of the software, the item, and takes each element's failure modes in turn.
+The vehicle stand-in is the item's environment. Its interface to the software is
+specified in `docs/architecture/vehicle_api.md`, with assumptions about how it behaves
+and fails. It is not analysed as a design.
+
+The generic software is treated as a *safety element out of context*: it is
+developed against assumed safety goals and requirements, and those assumptions are
+validated in the real item. The analysis sheets are kept as Excel files, with a CSV
+export of each so that changes show in version control. They are in `docs/safety/`
+and hold only first drafts so far: one hazardous event and two failure modes that
+link to it, to show how the sheets connect.
+
+**Limits stated plainly**
+
+- This is a demonstrator. It does **not** claim ISO 26262 compliance or
+  certification.
+- The free QNX SDP 8.0 stands in for development and the demo. The production target
+  is the safety-certified QNX product. The assumption that the partitioning software
+  meets the integrity level required of it is recorded in the assumptions register
+  and is not claimed for the free edition.
+- Results on the RC car are development-level test evidence only.
+
+## 9. Decision log
+
+The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
+
+| Decision | Why | Status |
+|---|---|---|
+| Enter the hackathon in Automotive & Mobility, as a new project | The category is software-defined vehicles. The rules accept new projects, and a new project is the cleanest fit. | decided |
+| Build from scratch; derive the architecture from safety requirements | Every architectural choice should be traceable to a hazard or a safety requirement. | decided |
+| Target: Raspberry Pi 4 and QNX SDP 8.0 (free edition) | Widely available hardware, and the rules allow any QNX-supported target. | decided; Pi 4 support to verify |
+| One extra-wide touchscreen split into cluster and infotainment | A single cockpit surface, separated in software into a cluster zone and an infotainment zone. | decided; panel not chosen |
+| Sound through a USB audio device owned by QNX; Linux decodes media | Warnings must sound even if Linux hangs and must take priority over music. One operating system instance owns the audio device. | decided |
+| Three-ESP32 vehicle link (remote, gateway, vehicle) | The rules place no restriction on peripheral hardware. The firmware is written new. | decided; hardware not final |
+| Safety scope: the four functions in section 4 | They cover the longitudinal, gear, warning and steering functions, and the item must stay small enough to analyse before the deadline. | decided |
+| Cruise control is part of the longitudinal function in the safety item | The remote has a cruise-control input, and unintended acceleration is a hazard that has to be analysed. | decided |
+| HARA on a notional full-size car; generic software treated as a safety element out of context | A 1:10 RC car has no real injury severity, so the ratings need a reference vehicle. The software is not tied to one vehicle, which is the case the standard handles as an element out of context. | decided |
+| Analysis sheets as Excel plus CSV export | Excel is the working format. CSV exports make changes visible in version control. | decided |
+| RC car is for development and test only | A cheaper and more accessible way to test, including chaos-style tests with several vehicles on a track. | decided |
+| Separate ESP32 for fault injection, replacing vehicle and remote | It tests the safety requirements from outside the item, and simulating both ends makes scenarios repeatable. It is standalone, over the radio link, so it needs no connection to the Pi. | decided; the path of the in-VM triggers is open |
+| Production and development build flag; test features out of production | The production build must contain no test-related features. | decided; flag layout open |
+| Free QNX edition for the hackathon; certifiable edition is the production target | The free edition is what the hackathon provides. The certifiable edition is the real production target. No claim is made for the free edition. | decided |
+| Emergency braking uses the corner range sensors; the lidar is kept as a non-safety context feature read by its own microcontroller | The braking path stays simple and independent of the lidar. The lidar gives a profile of the surroundings for the screen and groundwork for self-driving, and a dedicated reader keeps it apart from the safety functions. | decided; mounting and wiring open |
+| Park locks the transmission with a servo | A mechanical lock holds without the software pushing the motor. A motor hold was considered first and fails when power or software fails. | decided; behaviour on power loss open |
+| Front and rear steering servos, both on the PWM driver | Servo pulses from an ESP32 PWM pin have been seen to freeze the whole core for short periods. | decided; rear steering scope open |
+| Corner range sensors are ultrasonic | They are the braking source. Time-of-flight sensors were considered because they are small, but a way to disguise the ultrasonic ones was found, so the truck keeps its original shape. | decided; mounting open |
+| Speed and direction from one encoder in the central gearbox | The angle reading gives direction as well as speed, which reverse-gear rules need. Per-wheel speed is out of scope. | decided; mechanical change needed |
+| No steering position feedback | The steering shape makes a sensor impractical. The steering path is open loop and the limit is recorded. | decided |
+| Vehicle-side safe state: hazard lights, flashing brake lights, minimum lights | The vehicle must reach a defined state on its own when the link or the software is lost. | decided |
+| Radio messages carry an identifier or code that only the right unit accepts | Several vehicles share a track in chaos tests, and a unit must not obey a neighbour's remote. | decided; format open |
+| Development starts on a Pi 4 with 2 GB, moving to 8 GB later | It is what is at hand. The memory budget has to be checked against the guests. | decided; to revisit |
+| QNX owns the display and touch for both cluster and infotainment | One display owner is all the hardware allows, and the cluster must not depend on Linux. | decided |
+| A safety core is the only receiver of the gateway board and publishes vehicle state read-only to all other consumers | One writer and many readers keeps a faulty consumer from corrupting vehicle state, and gives the cluster, auditor, Linux and a later self-driving core one consistent source. | decided; read-only enforcement and Linux access to verify |
+| Steering trim is a potentiometer on the remote, read by the ADC and applied by the safety core | The trim belongs to the driver's hand, needs no buttons or stored state, and the safety core can limit its authority and show it on the display. The authority is limited to ±10% of the steering range. | decided; the limit is checked in the hazard analysis |
+| The gateway board is an adapter in the environment, not part of the item | The safety core sees only a message set with end-to-end checks. The adapter can be the ESP32 with the radio link or, for a test in a real vehicle such as a modified kart, a board that reads its CAN bus, without changing the software. | decided |
+| If the gateway or the safety core fails, the remote and the vehicle communicate directly | A fail-safe: the driver keeps control of a vehicle that has lost its safety functions, with the vehicle showing hazards and limiting what it does. The software treats this as a degraded mode outside the item. | decided; the limits and the entry time are open |
+| Every message carries the sender's timestamp, covered by the check value | It orders messages, shows how old a reading is, reveals a restarted sender, and lets the logs of the Pi and the ESP32s be lined up without a shared clock. The core still uses its own clock for timeouts. | decided; width and limits open |
+| The gateway board is plugged into the Pi by one standard USB cable, with the safety data and the test messages as separate channels split by a link driver | It needs no extra hardware. The driver is part of the untrusted channel, the core checks every message itself, and in production the driver forwards data only. | decided; marker format open |
+| Every message has a test tag, zero outside a test, that the core only logs | The auditor's log then names the active injection directly and survives a crash of the truck. A scenario run with the tag masked must give the same reaction, so the tag cannot become a hint to the core. | decided; width open |
+| Fault injection also from inside the vehicle firmware (the remote only if a scenario needs it), in a development build, at the value level; each injection is logged in the ESP32's flash | The standalone board cannot reach faults inside the vehicle or the remote. A hook layer that compiles to nothing in production keeps test code out of the shipped firmware, and the log lets a failed injection be traced. The memory card was dropped because the vehicle board has no free pins. | decided; details open |
+| The redundant sensor channels of the driver demands (throttle, brake, steering) are assumed for a real vehicle, not built into the RC truck, and the check on them is not tested on the truck | The truck has one sensor per demand and a second channel would add parts and time. The failure is still recorded in the failure analysis (FM-003, FM-004) and as assumption A-025, and the limit is stated in the test report. | decided |
+| Licence: Apache-2.0 | See section 12. | decided |
+
+## 10. Open questions
+
+- Is the QNX Hypervisor in the final design, and what runs natively versus in guests?
+- Who owns the vehicle I/O: a guest, or a thin host bridge? Can the needed devices
+  be passed through to a guest on the Pi 4?
+- How do the triggers for the virtual machines travel from the fault injector, which
+  reaches the gateway board over the radio link, into the virtual machines?
+- How are interference faults between partitions (timing, memory) tested: software
+  fault injection, or analysis only?
+- Is QEMU a second target, so that the project runs without any hardware?
+- The panel: size, resolution, connection and touch type.
+- The remaining hardware: the remote's power and board, the ESP32 board model, the
+  lidar's mechanics and the sensor mounting height.
+- How the I2C devices on the vehicle board are split across buses, how the lidar's
+  range sensors get their addresses at start-up, and how the lidar's position is
+  sensed (the magnetic encoder has a fixed address). The lidar must not share a bus
+  with the speed sensor, or a fault on one could blind the other.
+- How the infotainment image and touch input travel between the guest that owns the
+  display and the one that runs the infotainment, since only one operating system
+  instance can own the display and there is no virtual GPU or shared memory.
+- Whether 2 GB of memory is enough for the hypervisor and its guests.
+- Whether the rear steering is part of the steering function in the safety item, and
+  how the rear angle is derived from the single steering demand.
+- The instrument cluster design (it is not started).
+- Whether the turn indicators and hazard lights are in the safety item or treated
+  as quality-managed (QM) functions.
+- Any other scope beyond the four functions (autonomy, for example).
+- An internal submission date ahead of the 15 December deadline.
+
+## 11. Repository layout
+
+Currently the licence and notice files, this file, four hardware documents, two
+architecture documents, the analysis sheets, the notes for the demo video and one
+submodule:
+
+- `docs/hardware/shopping_list.md`: the hardware to buy for the vehicle, remote,
+  gateway, fault injector and Pi side, with the purchase decisions still open.
+- `docs/hardware/vehicle_pinout.md`: the vehicle ESP32 pin plan, as a drawing and as
+  tables by pin and by device.
+- `docs/hardware/remote_diagram.md`: a drawing of the remote control.
+- `docs/hardware/remote_pinout.md`: the remote ESP32 pin plan, as a drawing and as
+  tables by pin and by device.
+- `docs/architecture/vehicle_api.md`: the interface between the software and the
+  vehicle, with the assumptions the software makes about it.
+- `docs/architecture/vehicle_architecture.md`: the hardware and firmware of the vehicle
+  stand-in, which implements that interface.
+- `docs/safety/`: the analysis sheets, so the work can be tracked from the first
+  commit. They have the column headers and a few first draft rows that show how the
+  two sheets link. `hara.xlsx` is the hazard analysis and risk assessment and
+  `fmea.xlsx` is the failure mode and effects analysis. Each has a `Fields` sheet that
+  says what every column means. `hara.csv` and `fmea.csv` are exports of the data
+  sheets, so changes show in version control. `export_csv.py` regenerates them after
+  an edit.
+- `docs/demo_video/`: the material used to make the demonstration video: a list of
+  its scenes with where each comes from, the extra images, and the scripts and log
+  excerpts behind the animated parts. It is filled in as the video is made.
+
+`sdv_common_components/` is a git submodule for components that do not depend on a
+particular operating system or hypervisor. It is empty for now.
+
+## 12. Licence
+
+The code and documents in this repository are under the **Apache License 2.0**; the
+full text is in [`LICENSE`](LICENSE). The reasons:
+
+- the hackathon requires an open-source licence file that is visible in the
+  repository, and Apache-2.0 is a standard licence that GitHub recognises;
+- it is permissive, which suits a generic platform meant to be reused, including
+  in closed products;
+- it includes an explicit patent grant, which the MIT licence does not;
+- it is commonly used in open-source automotive projects.
+
+Copyleft licences (GPL-3.0, AGPL-3.0) were considered and not chosen, because they
+tend to deter automotive integrators from reusing the software.
+
+The [`NOTICE`](NOTICE) file names the copyright holder and will list the notices of
+third-party components as they are added.
+
+The licence covers only what is in this repository. QNX software stays under QNX's
+own terms, and the standards that the documents cite are not included.
+
+## 13. Authorship
+
+This project is built by Jorge Nunes together with Claude, an AI assistant made by
+Anthropic, which helps with the design discussion, the documents and the code.
+Commits made with its help say so in a `Co-Authored-By` line. The decisions are
+Jorge's, and the reasons for them are recorded in this README.
