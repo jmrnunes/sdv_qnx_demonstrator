@@ -49,7 +49,7 @@ cheap and a missing one would stop the work.
 | Servo, Park lock | 1 | torque to be defined, with the linkage into the transmission | |
 | Small DC motor for the lidar | 1 | speed is set once. PWM from the Pico through a MOSFET with a flyback diode on the board | |
 | Slip ring, 6 wire (2 power + 4 signal) | 2 | 1 + spare. Check the current rating per circuit | |
-| Active buzzer (horn) | 2 | 1 + spare. Check its supply voltage | |
+| Passive piezo buzzer (horn) | 2 | 1 + spare. Driven directly from GPIO 13 with a tone from the firmware: no transistor. Check its current against the pin's limit | |
 
 ## Vehicle: lights
 
@@ -72,11 +72,12 @@ not hand-soldered. Cost and lead time have not been checked.
 | Item | Qty | Notes | Have |
 |---|---|---|---|
 | Custom PCB | 1 (+1 spare) | assembled | |
-| Logic-level N-MOSFETs (lights, lidar motor) | ~12 | gate resistor and pull-down on each | |
+| Logic-level N-MOSFETs (lidar motor only; the beeper needs none) | 2 | 1 + 1 spare; gate resistor and pull-down on each. The lights need none: the LEDs are driven from the PCA9685 module's outputs | |
 | Resistors: LED limiting, echo dividers if needed, pull-ups and pull-downs | per design | | |
 | Schottky flyback diode and a small capacitor for the lidar motor | 1 | | |
 | Bulk capacitors for the servo rail and the BTS7960 supply | 2-3 | | |
-| Keyed connectors (JST-style): I2C sensors, servos, lights, lidar, Pi 5 UART, console | per design | locking power connector | |
+| JST-XH connectors (2.5 mm, keyed) for the I2C devices, the ultrasonic sensors, the Pico, the motor driver control and the beeper | per design | a crimp tool for them is needed. All wires colour-coded. Servos and lights do not use the board's ports (they connect to the PCA9685 module) | |
+| Screw terminal block, 5 mm, 2-pole, for the 5 V input | 1 (+1 spare) | the only screw terminal on the board. The 5 V comes from the external step-down. Check its current rating against the 5 V current (servos and logic) | |
 | Fuse holder and fuse; main switch; emergency stop | 1 each | handled separately | |
 | Step-down converter | | handled separately | |
 | 2-cell LiPo, 5 Ah, with connectors | 1 | | yes |

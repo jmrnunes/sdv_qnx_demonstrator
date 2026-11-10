@@ -11,6 +11,10 @@ Nothing is here yet except this file. The material is added as the video is made
 - `scenes.md`: one entry per scene of the video, with the time in the video, what is
   on screen, and where it comes from (a file in the repository, a script, or a
   logged run of the system with the commit it was made from).
+- A descriptive transcript and an SRT caption file, both made from `scenes.md`. They say
+  what is on screen and what it means, so that viewers who cannot see the video, or cannot
+  hear it, can follow the project. The captions are optional: the transcript is linked from
+  the project description and the SRT is uploaded as a caption track.
 - The extra images used in the video that are not already elsewhere in the
   repository, such as sketches and diagrams. Images made with an AI tool are marked
   as such in `scenes.md`.

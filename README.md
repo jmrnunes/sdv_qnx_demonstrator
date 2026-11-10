@@ -206,6 +206,16 @@ brings:
   can also inject faults at the value level while driving, from a scenario or
   a seed, and logs each injection. How the logs are joined is in
   [`docs/architecture/vehicle_architecture.md`](docs/architecture/vehicle_architecture.md).
+- **Regression scenarios.** A fault sequence that makes the system fail is turned into a
+  named scenario file, with its seed, and kept in the repository. Every scenario found
+  this way is replayed after each change, so that a mistake that was fixed cannot come
+  back. A replay is judged from the logs, not from whether something crashes, because a
+  replay on the real truck is never identical.
+- **Chaos testing, and a simulator later.** The approach is chaos testing: random faults
+  while the system runs, with the failures kept as fixed scenarios. The vehicle is an
+  interface ([`docs/architecture/vehicle_api.md`](docs/architecture/vehicle_api.md)), so
+  a simulator such as CARLA could replace the truck behind the gateway adapter and run
+  the scenarios without hardware. That is not done now.
 
 ## 8. Safety process and its limits
 
@@ -238,8 +248,8 @@ The generic software is treated as a *safety element out of context*: it is
 developed against assumed safety goals and requirements, and those assumptions are
 validated in the real item. The analysis sheets are kept as Excel files, with a CSV
 export of each so that changes show in version control. They are in `docs/safety/`
-and hold only first drafts so far: one hazardous event and two failure modes that
-link to it, to show how the sheets connect.
+and hold only first drafts so far: one hazardous event and four failure modes, to
+show how the sheets connect and link to each other.
 
 **Limits stated plainly**
 
@@ -250,6 +260,11 @@ link to it, to show how the sheets connect.
   meets the integrity level required of it is recorded in the assumptions register
   and is not claimed for the free edition.
 - Results on the RC car are development-level test evidence only.
+- The hazard and failure analyses cover a small set of scenarios chosen to exercise the
+  demonstrator. They are not the analysis of a product. The aim is to show that the method
+  works and can be tested on a simple model, and that the result could become a product,
+  for example a custom RC model for development.
+- No simulator, such as CARLA, is used for now.
 
 ## 9. Decision log
 
@@ -290,6 +305,7 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 | Every message has a test tag, zero outside a test, that the core only logs | The auditor's log then names the active injection directly and survives a crash of the truck. A scenario run with the tag masked must give the same reaction, so the tag cannot become a hint to the core. | decided; width open |
 | Fault injection also from inside the vehicle firmware (the remote only if a scenario needs it), in a development build, at the value level; each injection is logged in the ESP32's flash | The standalone board cannot reach faults inside the vehicle or the remote. A hook layer that compiles to nothing in production keeps test code out of the shipped firmware, and the log lets a failed injection be traced. The memory card was dropped because the vehicle board has no free pins. | decided; details open |
 | The redundant sensor channels of the driver demands (throttle, brake, steering) are assumed for a real vehicle, not built into the RC truck, and the check on them is not tested on the truck | The truck has one sensor per demand and a second channel would add parts and time. The failure is still recorded in the failure analysis (FM-003, FM-004) and as assumption A-025, and the limit is stated in the test report. | decided |
+| The analyses cover a few scenarios; no simulator for now | This is a proof of concept. A few well-chosen scenarios show the method working and testable on a simple model, and keep the scope finishable before the deadline. A simulator such as CARLA is a possible later addition: the vehicle is an interface, so it could replace the truck behind the gateway adapter, and the scenarios that fail on the truck are kept as regression tests. | decided |
 | Licence: Apache-2.0 | See section 12. | decided |
 
 ## 10. Open questions
@@ -321,11 +337,24 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 - Any other scope beyond the four functions (autonomy, for example).
 - An internal submission date ahead of the 15 December deadline.
 
+**Future work, beyond the hackathon.** Not planned for the submission, listed to show how
+this could be used in real development:
+
+- A real ECU in place of the Pi, with the abstraction layer written for it. The interface
+  in [`docs/architecture/vehicle_api.md`](docs/architecture/vehicle_api.md) is the
+  contract of that layer, and the same layer can be adapted to an RC model for
+  development.
+- A test farm: several ECUs flashed and tested by script, with the same scenario files and
+  logs as here.
+- A pipeline on an emulated target for logic regressions on every change, with timing
+  evidence kept for real hardware.
+- A simulator such as CARLA in place of the truck.
+
 ## 11. Repository layout
 
 Currently the licence and notice files, this file, four hardware documents, two
-architecture documents, the analysis sheets, the notes for the demo video and one
-submodule:
+architecture documents, the analysis sheets, the plan, the notes for the demo video
+and one submodule:
 
 - `docs/hardware/shopping_list.md`: the hardware to buy for the vehicle, remote,
   gateway, fault injector and Pi side, with the purchase decisions still open.
@@ -345,6 +374,8 @@ submodule:
   says what every column means. `hara.csv` and `fmea.csv` are exports of the data
   sheets, so changes show in version control. `export_csv.py` regenerates them after
   an edit.
+- `docs/plan/`: the milestone plan with its dates, and the risk register: what is not yet
+  known, how each item will be checked, and what the fallback is.
 - `docs/demo_video/`: the material used to make the demonstration video: a list of
   its scenes with where each comes from, the extra images, and the scripts and log
   excerpts behind the animated parts. It is filled in as the video is made.

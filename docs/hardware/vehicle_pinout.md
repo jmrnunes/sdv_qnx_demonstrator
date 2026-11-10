@@ -38,9 +38,13 @@ section 2.
                                      └─────────────────┘
 ```
 
-Flash pins (6-11) are never used. The strapping pins (0, 2, 5, 12, 15) are left
-free, so nothing can disturb the boot. Pins 34, 35, 36 and 39 are input-only, which
-suits the four echo lines.
+Flash pins (6-11) are never used. The strapping pins (0, 2, 5, 12, 15) have nothing
+attached, so nothing can disturb the boot. On the board they are broken out, unconnected,
+on a 6-pin spare header (with a ground pin) so they can be used later. Using one needs
+care: pin 12 must stay low at boot (a high level changes the flash voltage and the ESP32
+will not boot), pin 0 low at boot is the download mode, pin 2 must be low or floating at
+boot, and pins 5 and 15 emit a signal at boot. Pins 34, 35, 36 and 39 are input-only,
+which suits the four echo lines.
 
 ## 2. By ESP32 pin
 
@@ -49,7 +53,7 @@ suits the four echo lines.
 | 1 | Console TX (UART0) | debug header / USB | also the programming port |
 | 3 | Console RX (UART0) | debug header / USB | also the programming port |
 | 4 | Pico reset | Pico RUN pin | driven low to reset the Pico; otherwise an input |
-| 13 | Beeper (horn) | buzzer, through a transistor | output |
+| 13 | Beeper (horn) | passive piezo buzzer, connected directly | output; the firmware makes the tone |
 | 14 | Traction PWM, forward | BTS7960 RPWM | pull-down on the board; motor off at reset |
 | 16 | I2C bus 1 SDA | AS5600 (speed) | own bus; sampled fast |
 | 17 | I2C bus 1 SCL | AS5600 (speed) | own bus |
@@ -87,11 +91,11 @@ right with rear left) frees two more.
 | Ultrasonic, front left | trigger and echo | 19 (trigger), 35 (echo) | 5 V; divider on the echo line |
 | Ultrasonic, rear right | trigger and echo | 23 (trigger), 39 (echo) | 5 V; divider on the echo line |
 | Ultrasonic, rear left | trigger and echo | 25 (trigger), 36 (echo) | 5 V; divider on the echo line |
-| Beeper | digital output | 13 | through a transistor, supply per the buzzer |
+| Beeper | tone output (PWM) | 13 | passive piezo buzzer, directly on the pin; no transistor, no 5 V |
 | Console | UART0 | 1 (TX), 3 (RX) | debug header; the USB port of the dev board is the same port |
 | Reserved header | UART | 32 (TX), 33 (RX) | spare, not used by the four functions |
 | Servos (front steering, rear steering, Park lock) | PWM, 50 Hz | none, through the PCA9685 | servo rail; channels in section 4 |
-| Lights | PCA9685 channels | none, through the PCA9685 | one logic-level MOSFET per channel on the board |
+| Lights | PCA9685 channels | none, through the PCA9685 | LEDs with series resistors wired from the module's outputs; this wiring does not go through the custom board. Each channel's current is checked against the module's output limit when the LEDs are chosen |
 
 The lidar unit (two VL53L0X, a magnetic angle sensor and a motor) belongs to the
 Pico, so its pins are on the Pico and are assigned with the Pico firmware.
@@ -123,7 +127,7 @@ as long as the board connectors and the firmware agree.
 | Rail | Source | Feeds |
 |---|---|---|
 | Battery (2-cell LiPo, 6.6-8.4 V) | pack, through the fuse, switch and emergency stop | the BTS7960 motor supply, the INA219 voltage input, LED strings if they run from battery |
-| 5 V | the step-down | the ESP32 board (5V pin), the Pico, the PCA9685 servo supply, the BTS7960 logic, the ultrasonic sensors, the buzzer |
+| 5 V | the step-down | the ESP32 board (5V pin), the Pico, the PCA9685 servo supply, the BTS7960 logic, the ultrasonic sensors |
 | 3.3 V | the ESP32 board's regulator | the PCA9685 logic, MPU9250, the speed AS5600, INA219 |
 
 - The traction enable and both PWM lines have pull-downs, so the motor is off while
@@ -133,9 +137,38 @@ as long as the board connectors and the firmware agree.
 - A task watchdog in the firmware cuts the motor with a plain GPIO write, so the cut
   does not depend on I2C.
 
-## 6. Open points
+## 6. Connectors
+
+Status: proposal, 2026-11-06, to be confirmed port by port. Decided: the 5 V input
+(from the external step-down, the board's entry point; there is no battery input on the board)
+uses a 5 mm screw terminal block, and every other port uses JST-XH connectors (2.5 mm
+pitch, keyed). All wires are colour-coded, one colour per function. The board has separate
+areas for the 5 V and the 3.3 V ports, labelled with the voltage.
+
+| Port | Poles | Wires | Count |
+|---|---|---|---|
+| 5 V input from the external step-down | 2 (screw block) | 5 V, GND | 1 |
+| I2C device: PCA9685 module, MPU9250, INA219 (bus 0), AS5600 (bus 1) | 4 | 3.3 V, GND, SDA, SCL | 4 |
+| I2C expansion, left empty for later modules (one on bus 0, one on bus 1) | 4 | 3.3 V, GND, SDA, SCL | 2 |
+| Pico, I2C (the Pico has its own supply) | 3 | GND, SDA, SCL | 1 |
+| Pico supply | 2 | 5 V, GND | 1 |
+| PCA9685 servo rail | 2 | V+, GND | 1 |
+| Ultrasonic sensors, front pair and rear pair (one harness each, supply and ground joined) | 6 | 5 V, GND, trigger and echo of each of the two sensors | 2 |
+| BTS7960 control | 5 | RPWM, LPWM, enable (R_EN and L_EN joined), 5 V, GND | 1 |
+| Beeper (passive piezo, directly on GPIO 13) | 2 | drive, GND | 1 |
+
+The servos plug into the PCA9685 module and the lights are wired to the module's outputs,
+so neither has a port on the board. Most of the ports at different voltages also differ
+in size: 3.3 V I2C has four poles, the Pico's I2C three, the 5 V ultrasonic harness six and
+the driver control five. The two-pole ports (the Pico supply, the servo rail and the beeper)
+share a size, so the labelled area of the board and the wire colours separate them. The
+console and the reserved UART stay as plain pin headers.
+
+## 7. Open points
 
 - The ESP32 board model, which fixes the drawing in section 1.
 - The Pico's I2C address, and the INA219's.
 - The ultrasonic supply voltage (5 V with dividers is the plan).
 - Whether the PCA9685 channels 10-12 stay spare.
+- The current of each light channel against the PCA9685's output limit, once the LEDs are chosen.
+- The Pico's 3-pole I2C port: a proposal, so that a 3.3 V sensor cannot be plugged into it.

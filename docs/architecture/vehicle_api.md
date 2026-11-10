@@ -27,7 +27,8 @@ detected by the same checks.
 
 The gateway board is an **adapter** and belongs to the environment, not to the item.
 For the demonstrator it is an ESP32 with the radio link. For a test in a real vehicle,
-such as a modified kart, it could be a board that reads the vehicle's CAN bus. The
+such as a modified kart, it could be a board that reads the vehicle's CAN bus, and for tests without hardware it
+could be a bridge to a simulator. The
 message set and the end-to-end checks stay the same, so the software does not change.
 
 How the document is used:
@@ -104,3 +105,9 @@ How the document is used:
 - The timestamp: the exact width and wrap rule, and the plausibility limits on its rate.
   Each sender (the vehicle, the remote) has its own clock, so the receiver keeps an offset
   per sender.
+- The scale of the truck model against the notional full-size vehicle. It is assumed to be
+  1:10 and has to be measured (length, wheelbase, track width). Distances and speeds are
+  converted by one configuration value; time is not scaled. This is a functional stand-in,
+  not a model with similar vehicle dynamics. The truck's top speed is limited to 12 km/h by
+  the vehicle's own firmware, independent of the safety core; at 1:10 that corresponds to
+  120 km/h, and the normal running speed of 5 to 8 km/h to 50 to 80 km/h.

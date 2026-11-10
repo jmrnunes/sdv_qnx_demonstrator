@@ -21,14 +21,14 @@ the top. If the board that is bought differs, redraw it from the table in sectio
                      spare ─ 34      ┤      ESP32      ├ RX0 / 3 ─ console RX
                      spare ─ 35      ┤     DevKit      ├      21 ─ I2C SDA (ADS1115)
                joystick up ─ 32      ┤                 ├     GND ─ ground
-             joystick down ─ 33      ┤                 ├      19 ─ spare
-           recentre button ─ 25      ┤                 ├      18 ─ spare
+             joystick down ─ 33      ┤                 ├      19 ─ network LED red
+           recentre button ─ 25      ┤                 ├      18 ─ network LED green
           joystick forward ─ 26      ┤                 ├       5 ─ unused (strapping)
          joystick backward ─ 27      ┤                 ├      17 ─ spare
             joystick press ─ 14      ┤                 ├      16 ─ spare
         unused (strapping) ─ 12      ┤                 ├       4 ─ spare
                     ground ─ GND     ┤                 ├       0 ─ unused (boot button)
-                  link LED ─ 13      ┤                 ├       2 ─ unused (strapping)
+                     spare ─ 13      ┤                 ├       2 ─ on indicator (onboard LED)
           flash, never use ─ SD2 / 9 ┤                 ├      15 ─ unused (strapping)
           flash, never use ─ SD3 / 10┤                 ├ SD1 / 8 ─ flash, never use
           flash, never use ─ CMD / 11┤                 ├ SD0 / 7 ─ flash, never use
@@ -37,8 +37,9 @@ the top. If the board that is bought differs, redraw it from the table in sectio
                                      └─────────────────┘
 ```
 
-Flash pins (6-11) are never used. The strapping pins (0, 2, 5, 12, 15) are left
-free, so nothing can disturb the boot. Switch inputs are wired to ground and use the
+Flash pins (6-11) are never used. The strapping pins (0, 5, 12, 15) are left
+free, so nothing can disturb the boot. Pin 2 is also a strapping pin; it only drives the
+board's own LED, with nothing external attached. Switch inputs are wired to ground and use the
 ESP32's internal pull-ups.
 
 ## 2. By ESP32 pin
@@ -46,9 +47,11 @@ ESP32's internal pull-ups.
 | GPIO | Function | Device | Note |
 |---|---|---|---|
 | 1 | Console TX (UART0) | dev board USB port | also the programming port |
+| 2 | On indicator | the dev board's own LED | on while the remote is powered and running; GPIO2 on this board type, to be confirmed on the board |
 | 3 | Console RX (UART0) | dev board USB port | also the programming port |
-| 13 | Link indicator | LED with a series resistor | on when the link is up, blinking when lost |
 | 14 | Joystick press (horn) | joystick switch | to ground, internal pull-up, active low |
+| 18 | Network status, green | RGB LED, green leg, through a series resistor | green alone: everything ok. With red: yellow, directly connected to the vehicle |
+| 19 | Network status, red | RGB LED, red leg, through a series resistor | red alone: no connection. With green: yellow |
 | 21 | I2C SDA | ADS1115 | pull-ups to 3.3 V, on the board or the module |
 | 22 | I2C SCL | ADS1115 | pull-ups to 3.3 V, on the board or the module |
 | 25 | Recentre button | push button | to ground, internal pull-up, active low |
@@ -70,7 +73,8 @@ All other pins are spare.
 | Steering trim potentiometer | analog, to ADS1115 A3 | none | outer legs to 3.3 V and ground; a centre-detent type, so zero can be felt. The safety core limits it to +/-10% of the steering range |
 | Joystick, 5 switches | 5 digital inputs | 32 (up), 33 (down), 26 (forward), 27 (backward), 14 (press) | each switch to ground |
 | Recentre button | digital input | 25 | to ground |
-| Link indicator LED | digital output | 13 | through a series resistor to ground |
+| On indicator | digital output | 2 | the dev board's own LED; nothing external |
+| Network status LED | two digital outputs | 19 (red), 18 (green) | an RGB LED, each leg through a series resistor; the blue leg is not connected. Green: everything ok. Yellow (red and green together): danger, directly connected to the vehicle. Red: no connection found |
 | Console | UART0 | 1 (TX), 3 (RX) | the dev board's USB port is the same port |
 
 ## 4. Power
@@ -85,4 +89,5 @@ All other pins are spare.
 - The ESP32 board model, which fixes the drawing in section 1.
 - Whether the joystick is five plain switches. An analog stick would need different
   wiring.
-- The value of the LED resistor, for the LED that is fitted.
+- The RGB LED type (common cathode or common anode), the resistor values, and how the yellow looks with red and green together.
+- Which GPIO the dev board's own LED is on. GPIO2 is expected for this board type and is to be confirmed on the board.
