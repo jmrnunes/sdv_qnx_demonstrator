@@ -95,7 +95,7 @@ right with rear left) frees two more.
 | Console | UART0 | 1 (TX), 3 (RX) | debug header; the USB port of the dev board is the same port |
 | Reserved header | UART | 32 (TX), 33 (RX) | spare, not used by the four functions |
 | Servos (front steering, rear steering, Park lock) | PWM, 50 Hz | none, through the PCA9685 | servo rail; channels in section 4 |
-| Lights | PCA9685 channels | none, through the PCA9685 | LEDs with series resistors wired from the module's outputs; this wiring does not go through the custom board. Each channel's current is checked against the module's output limit when the LEDs are chosen |
+| Lights | PCA9685 channels | none, through the PCA9685 | bare LEDs with one series resistor each, on the LED carrier board that plugs onto the PCA9685 module (see [pcb/](pcb/README.md)); the carrier is separate from the vehicle board. Each channel's current is checked against the module's output limit when the resistors are chosen |
 
 The lidar unit (two VL53L0X, a magnetic angle sensor and a motor) belongs to the
 Pico, so its pins are on the Pico and are assigned with the Pico firmware.
@@ -104,23 +104,23 @@ Pico, so its pins are on the Pico and are assigned with the Pico firmware.
 
 | Channel | Use |
 |---|---|
-| 0 | right blinker, front and rear in series |
-| 1 | left blinker, front and rear in series |
-| 2 | brake |
-| 3 | rear presence |
-| 4 | front presence |
-| 5 | spread / fog (the four upper front lights) |
-| 6 | high beam |
-| 7 | reverse (dimmed) |
-| 8 | low beam |
-| 9 | rear fog, optional |
-| 10-12 | spare |
+| 0 | right blinker, front and rear LEDs (two plugs) |
+| 1 | left blinker, front and rear LEDs (two plugs) |
+| 2 | brake and rear presence (one channel: dimmed = presence, full = brake) |
+| 3 | low beam; dimmed it is also the front presence light |
+| 4 | high beam |
+| 5 | front fog (four white LEDs) and rear fog (two red LEDs) on the same channel |
+| 6 | reverse |
+| 7, 8, 9 | cabin RGB LED (red, green, blue) |
+| 10, 11 | spare plugs, one LED each |
 | 13 | rear steering servo |
 | 14 | Park lock servo |
 | 15 | front steering servo |
 
 The channel numbers are labels. Any channel behaves the same, so they can change
-as long as the board connectors and the firmware agree.
+as long as the board connectors and the firmware agree. This table matches the LED carrier
+board as ordered (2026-11); channel 12 is free. The front and rear lights of one function
+are separate plugs, so each cable runs to one place.
 
 ## 5. Power and behaviour at reset
 
@@ -169,6 +169,6 @@ console and the reserved UART stay as plain pin headers.
 - The ESP32 board model, which fixes the drawing in section 1.
 - The Pico's I2C address, and the INA219's.
 - The ultrasonic supply voltage (5 V with dividers is the plan).
-- Whether the PCA9685 channels 10-12 stay spare.
+- Channel 12 is free; 10 and 11 are the carrier's spare plugs.
 - The current of each light channel against the PCA9685's output limit, once the LEDs are chosen.
 - The Pico's 3-pole I2C port: a proposal, so that a 3.3 V sensor cannot be plugged into it.

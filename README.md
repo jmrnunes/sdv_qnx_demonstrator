@@ -71,8 +71,9 @@ Whether anything else (lighting, autonomy) joins the scope is open.
 - **OS:** QNX Software Development Platform 8.0, through the free non-commercial
   QNX Everywhere programme (see section 8 for what this means for safety claims).
 - **Target:** Raspberry Pi 4.
-- **Display:** one extra-wide touchscreen, split into an instrument cluster and an
-  infotainment area, with a better-scaled cluster. The cluster must stay correct
+- **Display:** two screens behind one printed surround, so they read as one cockpit
+  surface: a 7 inch 1024 x 600 panel (already owned) as the instrument cluster and a
+  10.1 inch 1280 x 800 touchscreen as the infotainment. The cluster must stay correct
   and visible if the infotainment fails.
 - **Sound:** a USB audio device owned by QNX. Linux decodes the media and streams
   it to QNX. Warning sounds come from the QNX side and take priority over the music.
@@ -144,7 +145,9 @@ the safety functions.
 
 The pin plan for the vehicle board, with a drawing of the ESP32 and a table per
 device, is in [`docs/hardware/vehicle_pinout.md`](docs/hardware/vehicle_pinout.md).
-The parts to buy are in [`docs/hardware/shopping_list.md`](docs/hardware/shopping_list.md).
+The two custom boards (vehicle board and LED carrier), ordered in 2026-11, are in
+[`docs/hardware/pcb/`](docs/hardware/pcb/README.md).
+The parts bought are listed in [`docs/hardware/shopping_list.md`](docs/hardware/shopping_list.md).
 The hardware and firmware of the vehicle stand-in are drawn in
 [`docs/architecture/vehicle_architecture.md`](docs/architecture/vehicle_architecture.md).
 
@@ -275,7 +278,7 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 | Enter the hackathon in Automotive & Mobility, as a new project | The category is software-defined vehicles. The rules accept new projects, and a new project is the cleanest fit. | decided |
 | Build from scratch; derive the architecture from safety requirements | Every architectural choice should be traceable to a hazard or a safety requirement. | decided |
 | Target: Raspberry Pi 4 and QNX SDP 8.0 (free edition) | Widely available hardware, and the rules allow any QNX-supported target. | decided; Pi 4 support to verify |
-| One extra-wide touchscreen split into cluster and infotainment | A single cockpit surface, separated in software into a cluster zone and an infotainment zone. | decided; panel not chosen |
+| Two screens behind one printed surround: a 7 inch 1024 x 600 cluster and a 10.1 inch 1280 x 800 infotainment touchscreen | The 7 inch panel is already owned, and the surround keeps the look of a single cockpit surface. This replaces the earlier plan of one extra-wide touchscreen split in software. | decided; driving both panels from the Pi 4 under QNX and the touch input are to verify |
 | Sound through a USB audio device owned by QNX; Linux decodes media | Warnings must sound even if Linux hangs and must take priority over music. One operating system instance owns the audio device. | decided |
 | Three-ESP32 vehicle link (remote, gateway, vehicle) | The rules place no restriction on peripheral hardware. The firmware is written new. | decided; hardware not final |
 | Safety scope: the four functions in section 4 | They cover the longitudinal, gear, warning and steering functions, and the item must stay small enough to analyse before the deadline. | decided |
@@ -318,7 +321,7 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 - How are interference faults between partitions (timing, memory) tested: software
   fault injection, or analysis only?
 - Is QEMU a second target, so that the project runs without any hardware?
-- The panel: size, resolution, connection and touch type.
+- The panels: how both are connected to the Pi 4 and driven under QNX, and which one takes the touch input (sizes and resolutions are decided).
 - The remaining hardware: the remote's power and board, the ESP32 board model, the
   lidar's mechanics and the sensor mounting height.
 - How the I2C devices on the vehicle board are split across buses, how the lidar's
@@ -356,8 +359,9 @@ Currently the licence and notice files, this file, four hardware documents, two
 architecture documents, the analysis sheets, the plan, the notes for the demo video
 and one submodule:
 
-- `docs/hardware/shopping_list.md`: the hardware to buy for the vehicle, remote,
-  gateway, fault injector and Pi side, with the purchase decisions still open.
+- `docs/hardware/shopping_list.md`: the hardware ordered or in hand.
+- `docs/studies/`: the hypotheses that were tested or weighed, including dropped ones, and why.
+- `docs/hardware/pcb/`: the design files of the two custom boards.
 - `docs/hardware/vehicle_pinout.md`: the vehicle ESP32 pin plan, as a drawing and as
   tables by pin and by device.
 - `docs/hardware/remote_diagram.md`: a drawing of the remote control.

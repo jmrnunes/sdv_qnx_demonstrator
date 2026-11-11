@@ -1,0 +1,39 @@
+# Studies
+
+Status: started 2026-11-11.
+
+This folder records what was tried, what was found and why an idea was kept or dropped, so
+that the design can be seen to come from tests and reasoning and not from luck. The
+[README](../../README.md) says what the project **is and will be**; this folder keeps the
+**hypotheses that were tested or weighed**, including the ones that were dropped. A dropped
+hypothesis is never deleted: it is marked as dropped, with the reason.
+
+How it connects to the other documents:
+
+- [`docs/plan/risks.md`](../plan/risks.md) says what could go wrong and how it will be checked.
+  A study says what the check found.
+- The decision log in the README gives a short reason for each decision and points here for
+  the evidence.
+
+## Entry format
+
+One file per study, named `<id>_<short_topic>.md`, with these headings:
+
+| Heading | Content |
+|---|---|
+| Hypothesis | What was believed before the test, in one or two sentences. |
+| Test | What was run, on what hardware and software, with what setup. Enough to repeat it. |
+| Result | What was observed, with numbers. Anything not observed is said so. |
+| Decision | Kept, changed or dropped, and the reason. |
+| Superseded by | The decision or study that replaced it, if any. |
+| Later test | What would be worth trying later, if anything. |
+
+Rules: a study is written only for a real test or a recorded assessment. Reasoning that was
+not tested is marked "reasoned, not tested". Keep each file short; put long logs next to the
+spike and link them.
+
+## Index
+
+| Study | Topic | Status |
+|---|---|---|
+| [S03](S03_display_ultrawide_vs_two_screens.md) | One ultrawide screen against two screens | ultrawide dropped 2026-11-09; two screens chosen |
