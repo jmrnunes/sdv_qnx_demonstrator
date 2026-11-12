@@ -1,0 +1,106 @@
+#!/bin/bash
+# Build the hypervisor host image (an IFS) for the Raspberry Pi 4 from the SDP's own BSP build file.
+# Nothing from the BSP is copied into this repository: the stock build file is patched here, at build time.
+# Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [tests_dir]
+#   tests_dir (built by tests/build_tests.sh): puts shm_host and shm_show in /bin of the image (docs/studies/S04).
+#   needs the SDP environment (source <sdp>/qnxsdp-env.sh) and a Pi 4 BSP on which `make` was already run.
+set -euo pipefail
+BSP=$(realpath "${1:?Pi 4 BSP directory}"); OUT=$(realpath -m "${2:?output directory}"); TESTS=${3:-}
+mkdir -p "$OUT"
+SRC="$BSP/images/rpi4.build"; BUILD="$OUT/rpi4-hyp.build"
+[ -f "$SRC" ] || { echo "$SRC not found"; exit 1; }
+[ -f "$BSP/install/aarch64le/boot/sys/startup-bcm2711-rpi4" ] || { echo "run make in the BSP first"; exit 1; }
+
+# 1. Switch the hypervisor on in startup (the host runs at EL1). Same option as QNX's Pi 4 sample.
+sed 's|^\(    startup-bcm2711-rpi4 .*\)$|\1 -Q enable,el1-host|' "$SRC" > "$BUILD"
+grep -q -- '-Q enable,el1-host' "$BUILD" || { echo "startup line not patched"; exit 1; }
+# 2. The stock line loads the kernel module gicv2; QNX's sample does not. The guest was only run without it.
+sed -i 's|^    \[module=gicv2\] PATH=|    PATH=|' "$BUILD"
+! grep -q 'module=gicv2' "$BUILD" || { echo "gicv2 module line not removed"; exit 1; }
+# 3a. Screen configuration for the two panels: the SDP's two-HDMI file with the two video modes set
+#     (display 1 = 10.1 inch 1280 x 800, display 2 = 7 inch 1024 x 600). Patched here, not copied into the repo.
+GFX="$QNX_TARGET/aarch64le/usr/lib/graphics/drm-rpi5"
+[ -f "$GFX/graphics-rpi5-2xhdmi.conf" ] || { echo "$GFX/graphics-rpi5-2xhdmi.conf not found (QNX_TARGET set?)"; exit 1; }
+awk '/begin display 1/{d=1} /begin display 2/{d=2} /video-mode/ && d==1 {sub(/=.*/,"= 1280 x 800 @ 60")} /video-mode/ && d==2 {sub(/=.*/,"= 1024 x 600 @ 60")} {print}' \
+  "$GFX/graphics-rpi5-2xhdmi.conf" > "$OUT/graphics-2xhdmi.conf"
+[ "$(grep -c 'video-mode' "$OUT/graphics-2xhdmi.conf")" = 2 ] && grep -q '1280 x 800' "$OUT/graphics-2xhdmi.conf" && grep -q '1024 x 600' "$OUT/graphics-2xhdmi.conf" \
+  || { echo "screen configuration not patched"; exit 1; }
+# 3. Add the hypervisor and the virtual devices. The guest images are NOT put inside this image: mkifs rewrites
+#    the physical address of an ELF file it packs, and qvm then cannot place the guest (see docs/studies/S01).
+#    They live on the SD card's FAT partition, which a startup script mounts at /boot.
+cat >> "$BUILD" <<EOF
+
+################################################################################################
+## Hypervisor (added by make_host_ifs.sh)
+################################################################################################
+[uid=0 gid=0 perms=0755] /sbin/qvm=qvm
+[+optional uid=0 gid=0 perms=0755] /bin/qvm-check=qvm-check
+[uid=0 gid=0 perms=0755] /bin/vpctl=vpctl
+/lib/dll/vdev-pl011.so=vdev-pl011.so
+/lib/dll/vdev-shmem.so=vdev-shmem.so
+/lib/dll/vdev-virtio-console.so=vdev-virtio-console.so
+/lib/dll/vdev-wdt-sp805.so=vdev-wdt-sp805.so
+/lib/dll/vdev-smmu.so=vdev-smmu.so
+[uid=0 gid=0 type=dir dperms=0755] /boot
+[uid=0 gid=0 type=dir dperms=0755] /scripts
+# The stock customize_startup.sh runs /scripts/board_startup.sh when it exists, after the SD driver is up.
+[uid=0 gid=0 perms=0755] /scripts/board_startup.sh = {
+#!/bin/ksh
+waitfor /dev/sd0t12 10
+mount -t dos /dev/sd0t12 /boot && echo "FAT boot partition mounted on /boot (guests are in /boot/guests)"
+/scripts/graphics_start.sh
+}
+
+################################################################################################
+## Graphics: display driver, Screen and test tools (docs/studies/S04). The same driver and two-HDMI
+## configuration that ran both panels on this Pi 4 in S03 (the SDP's Pi 5 pair; why it works on a Pi 4
+## was not investigated). Display 1 = HDMI-A-1, display 2 = HDMI-A-2.
+################################################################################################
+[uid=0 gid=0 perms=0755] /sbin/screen=screen
+[uid=0 gid=0 perms=0755] /sbin/drm-rpi5=drm-rpi5
+[uid=0 gid=0 perms=0755] /bin/drm_modetest=drm_modetest
+[uid=0 gid=0 perms=0755] /bin/gles2-gears=gles2-gears
+libEGL.so.1
+libGLESv2.so.1
+libWFD.so.1
+libdrm.so.1
+libdrm.so.2
+libgbm.so.1
+dri_gbm.so
+screen-gles2blt.so
+screen-stdbuf.so
+screen-sw.so
+libmemobj.so.1
+libscreen.so.1
+libscrmem.so.1
+[type=dir dperms=0755] /usr/lib/graphics/drm-rpi5
+/usr/lib/graphics/drm-rpi5/gpu_rpi5.so=$GFX/gpu_rpi5.so
+/usr/lib/graphics/drm-rpi5/EGL-mesa.so=$GFX/EGL-mesa.so
+/usr/lib/graphics/drm-rpi5/GLESv2-mesa.so=$GFX/GLESv2-mesa.so
+/usr/lib/graphics/drm-rpi5/v3d_dri.so=$GFX/v3d_dri.so
+/usr/lib/graphics/drm-rpi5/libwfdcfg-rpi5.so=$GFX/libwfdcfg-rpi5.so
+/usr/lib/graphics/drm-rpi5/libWFDrpi5.so=$GFX/libWFDrpi5.so
+/usr/lib/graphics/drm-rpi5/screen-alloc-rpi5.so=$GFX/screen-alloc-rpi5.so
+/usr/lib/graphics/drm-rpi5/broadcom_icd.json=$GFX/broadcom_icd.json
+/usr/lib/graphics/drm-rpi5/graphics.conf=$OUT/graphics-2xhdmi.conf
+[uid=0 gid=0 perms=0755] /scripts/graphics_start.sh = {
+#!/bin/ksh
+export GRAPHICS_ROOT=/usr/lib/graphics/drm-rpi5
+export LD_LIBRARY_PATH=/proc/boot:/usr/lib/graphics/drm-rpi5
+drm-rpi5 -u 36:36 > /tmp/drm.log 2>&1 &
+sleep 2
+screen -u 36:36 -c /usr/lib/graphics/drm-rpi5/graphics.conf > /tmp/screen.log 2>&1 &
+}
+EOF
+if [ -n "$TESTS" ]; then
+  [ -x "$TESTS/shm_host" ] || { echo "$TESTS/shm_host not found"; exit 1; }
+  # in the image, not on the SD card: the FAT partition has no execute permission
+  for t in shm_host shm_show; do
+    [ -x "$TESTS/$t" ] && printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$TESTS")/$t" >> "$BUILD"
+  done
+fi
+# mkifs writes .sym files (symbols of QNX binaries) into the current directory: run it in the output folder
+cd "$OUT"
+mkifs -v -r"$BSP/install" "$BUILD" "$OUT/ifs-rpi4-hyp.bin" > "$OUT/mkifs.log" 2>&1 \
+  || { tail -20 "$OUT/mkifs.log"; exit 1; }
+echo "built $OUT/ifs-rpi4-hyp.bin"

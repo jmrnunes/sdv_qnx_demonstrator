@@ -1,0 +1,97 @@
+# Hypervisor host for the Pi 4
+
+Builds the QNX hypervisor host image for the Raspberry Pi 4, one QNX guest, and writes the SD card.
+What was tried and what went wrong on the way is in
+[S01](../../docs/studies/S01_hypervisor_boot_and_first_guest.md). Status: the guest boots (2026-11-12).
+Graphics on both panels and a guest-to-host shared-memory frame test also run (2026-11-12,
+[S04](../../docs/studies/S04_display_ownership_under_the_hypervisor.md)).
+Not verified yet: `write_sd_card.sh` with the final layout, a long run, a second guest, the Linux guest.
+
+## What you need
+
+- A QNX SDP 8.0 with the Raspberry Pi 4 BSP, the hypervisor guest BSP (both as zip files in `<sdp>/bsp`)
+  and the hypervisor package (`qvm` in the SDP's target tree). Built and tested with the Pi 4 BSP
+  SVN 1032634, the guest BSP SVN 1018940 and the SDP's `qvm` built 2026-08-07.
+- The quickstart image in the SDP, unpacked (`<sdp>/images/rpi4`, run `unpack_rpi4_image.sh` there,
+  about 12 GB): only the Pi firmware files and `config.txt` are taken from it.
+- A Linux machine with `unzip`, `make`, `sfdisk`, `partprobe`, `mkfs.vfat`, `wipefs`, `lsblk` and root
+  rights (for the SD card only).
+- A Pi 4 with a UART adapter on the header pins (115200 8N1) is recommended: the host image runs one
+  shell on that console.
+
+## Build
+
+```
+source <sdp>/qnxsdp-env.sh
+./build.sh                  # output in build/ (ignored by git)
+```
+
+This unzips both BSPs under `build/`, runs `make` in each, and calls `make_host_ifs.sh`, which patches
+the BSP's own Pi 4 build file (hypervisor switched on in startup, `qvm`, the virtual devices, a startup
+script that mounts the SD card's FAT partition on `/boot`, the display driver and Screen with a two-panel
+configuration, and the test reader `shm_host`) and builds `build/host/ifs-rpi4-hyp.bin`. The guest image from the guest BSP and `guests/qnx-guest/guest1.qvmconf`
+(a minimal configuration written for this project) are collected, unchanged, in `build/guest/`. A second guest
+image, `qnx800-shm.ifs` with `guest_shm.qvmconf`, is the same guest with the shared-memory test program added and
+started at boot (`make_guest_ifs.sh`, programs in `tests/`).
+
+The guest image must **not** be packed into the host image: the image builder rewrites the address in
+its ELF header and `qvm` then cannot load it (S01, problem 1).
+
+## Write the SD card
+
+Destroys everything on the card. Check the device name twice; the script refuses anything that is not a
+removable device of 8 to 130 GB, is mounted, or is the root disk, and does a dry run unless `--yes` is given.
+
+```
+sudo QSTI_IMG=<sdp>/images/rpi4/rpi4/rpi4.img ./write_sd_card.sh /dev/sdX          # dry run
+sudo QSTI_IMG=<sdp>/images/rpi4/rpi4/rpi4.img ./write_sd_card.sh /dev/sdX --yes
+```
+
+The card gets one FAT partition: the Pi firmware files, `config.txt`, the host image as `qnx_sdp.ifs`, and
+`guests/qnx-guest/` with the `.ifs` and `.qvmconf` files from `build/guest/` (both guest images and their
+configurations).
+
+## Run the guest
+
+Boot the Pi. On the UART (or over SSH with `su`, user `qnxuser`; the SDP's documented default
+credentials apply to this image) start the guest in the background, so the console shell survives:
+
+```
+cd /boot/guests/qnx-guest
+qvm @guest1.qvmconf > /tmp/guest.log 2>&1 < /dev/null &
+```
+
+The guest's console output is in `/tmp/guest.log`; it ends with the prompt `[armv8 guest QNX 8.x guest 1]%`.
+The host's address comes from DHCP; read it with `ifconfig genet0` on the UART. The host key and the address
+can change at every boot. There is no `reboot` command in this image: use `shutdown -b`.
+
+## Shared-memory frame test (S04)
+
+Starts the shared-memory test guest and, in the host, a reader that checks the frames the guest writes
+(1280 x 800, 60 frames per second, two slots). Start the reader first; it waits for the region. The reader is in
+the host image (`/bin/shm_host`); the guest runs the writer by itself at boot for 30 s.
+
+```
+(shm_host QVMSHM-fb0 25 > /tmp/host.log 2>&1 &)
+cd /boot/guests/qnx-guest && (qvm @guest_shm.qvmconf > /tmp/guest.log 2>&1 < /dev/null &)
+sleep 40; cat /tmp/host.log; grep "guest" /tmp/guest.log
+```
+
+Graphics: Screen and the display driver start from `/scripts/graphics_start.sh` at boot. Run as root, e.g.
+`LD_LIBRARY_PATH=/proc/boot:/usr/lib/graphics/drm-rpi5 gles2-gears -display=1` (display 1 is the 10.1 inch panel on
+HDMI-A-1, display 2 the 7 inch panel on HDMI-A-2). As `qnxuser` it crashes: the graphics device files belong to
+group 36.
+
+Show the guest's frames on the 10.1 inch panel (the picture guest, `guest_shm_show.qvmconf`, draws colour bars and a
+moving box for 15 minutes; the viewer is in the host image). Run as root, detached, because the processes end with
+the SSH session otherwise:
+
+```
+export LD_LIBRARY_PATH=/proc/boot:/usr/lib/graphics/drm-rpi5
+nohup shm_show QVMSHM-fb0 0 300 > /tmp/show.log 2>&1 < /dev/null &              # display index 0 = 10.1 inch
+nohup gles2-gears -display=2 > /tmp/gears.log 2>&1 < /dev/null &                 # stand-in for the cluster, 7 inch
+cd /boot/guests/qnx-guest && nohup qvm @guest_shm_show.qvmconf > /tmp/guest.log 2>&1 < /dev/null &
+```
+
+If no frame arrives for 0.5 s the viewer shows a dark red picture with a white cross, and it opens the region again by
+name every 0.5 s until a new guest's frames appear. Stop a guest with `slay -f qvm` (without `-f` it asks).

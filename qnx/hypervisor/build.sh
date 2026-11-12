@@ -1,0 +1,35 @@
+#!/bin/bash
+# Build what the hypervisor host on the Pi 4 needs: the host image, the guest files and the test programs
+# (build/host, build/guest, build/tests).
+# Usage: source <sdp>/qnxsdp-env.sh; ./build.sh [build_dir]      (build_dir defaults to ./build, ignored by git)
+# Needs: a QNX SDP 8.0 with the Pi 4 BSP, the hypervisor guest BSP and the hypervisor package installed.
+set -euo pipefail
+HERE=$(dirname "$(realpath "$0")")
+BUILD=$(realpath -m "${1:-$HERE/build}")
+: "${QNX_TARGET:?source the SDP environment first (qnxsdp-env.sh)}"
+SDP=${SDP_ROOT:-$(realpath "$QNX_TARGET/../..")}
+
+one() {  # exactly one file matching a pattern
+  local m; m=$(ls $1 2>/dev/null || true)
+  [ -n "$m" ] && [ "$(echo "$m" | wc -l)" = 1 ] || { echo "expected exactly one file matching $1"; exit 1; }
+  echo "$m"
+}
+PI_ZIP=$(one "$SDP/bsp/BSP_raspberrypi-bcm2711-rpi4_*.zip")
+GUEST_ZIP=$(one "$SDP/bsp/BSP_hyp-guest-arm_*.zip")
+echo "Pi 4 BSP:    $PI_ZIP"; echo "guest BSP:   $GUEST_ZIP"
+for f in sbin/qvm bin/qvm-check; do [ -f "$QNX_TARGET/aarch64le/$f" ] || { echo "hypervisor package missing: $f"; exit 1; }; done
+
+mkdir -p "$BUILD/bsp_rpi4" "$BUILD/guest_bsp" "$BUILD/guest"
+unzip -q -o "$PI_ZIP" -d "$BUILD/bsp_rpi4";   (cd "$BUILD/bsp_rpi4" && make > "$BUILD/make_bsp.log" 2>&1)
+unzip -q -o "$GUEST_ZIP" -d "$BUILD/guest_bsp"; (cd "$BUILD/guest_bsp" && make > "$BUILD/make_guest.log" 2>&1)
+# the test programs (shared-memory frame test, docs/studies/S04)
+"$HERE/tests/build_tests.sh" "$BUILD/tests" > "$BUILD/make_tests.log" 2>&1 || { tail "$BUILD/make_tests.log"; exit 1; }
+# the guest files for write_sd_card.sh to put on the card: the plain guest image, unchanged ...
+cp "$BUILD/guest_bsp/images/guest-1/qnx800-guest-1.ifs" "$HERE/guests/qnx-guest/guest1.qvmconf" "$BUILD/guest/"
+# ... and a guest image with the shared-memory test added (built from the guest BSP's build file, patched here)
+"$HERE/make_guest_ifs.sh" "$BUILD/guest_bsp" "$BUILD/tests" "$BUILD/guest/qnx800-shm.ifs"
+# ... and one that draws a picture for 15 minutes, to look at on a panel through tests/shm_show
+"$HERE/make_guest_ifs.sh" "$BUILD/guest_bsp" "$BUILD/tests" "$BUILD/guest/qnx800-shm-show.ifs" 900 60 1
+cp "$HERE/guests/qnx-guest/guest_shm.qvmconf" "$HERE/guests/qnx-guest/guest_shm_show.qvmconf" "$BUILD/guest/"
+"$HERE/make_host_ifs.sh" "$BUILD/bsp_rpi4" "$BUILD/host" "$BUILD/tests"
+echo "next: write the SD card with write_sd_card.sh (see README.md)"

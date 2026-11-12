@@ -1,0 +1,15 @@
+# Minimal configuration of the first QNX guest (written for this project, not copied from the SDP samples).
+# It has a name, 512 MB of RAM, one virtual CPU, the guest image, a console on the terminal that starts
+# qvm, and a watchdog device. The guest prints warnings about a missing virtual console, network and
+# block device: those devices are not defined here yet.
+# The first line must be `system`.
+system qnx-guest-1
+ram 0x80000000,512M
+cpu
+load qnx800-guest-1.ifs
+vdev pl011
+    hostdev >-
+    loc 0x1c090000
+    intr gic:37
+vdev wdt-sp805
+    loc 0x1c0f0000

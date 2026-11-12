@@ -362,6 +362,8 @@ and one submodule:
 - `docs/hardware/shopping_list.md`: the hardware ordered or in hand.
 - `docs/studies/`: the hypotheses that were tested or weighed, including dropped ones, and why.
 - `docs/hardware/pcb/`: the design files of the two custom boards.
+- `qnx/`: the scripts that build the QNX side from the SDP, so it can be rebuilt on any machine with a QNX
+  licence (today the hypervisor host for the Pi 4 and the SD card).
 - `docs/hardware/vehicle_pinout.md`: the vehicle ESP32 pin plan, as a drawing and as
   tables by pin and by device.
 - `docs/hardware/remote_diagram.md`: a drawing of the remote control.

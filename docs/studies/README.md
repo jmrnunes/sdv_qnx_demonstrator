@@ -36,4 +36,6 @@ spike and link them.
 
 | Study | Topic | Status |
 |---|---|---|
+| [S01](S01_hypervisor_boot_and_first_guest.md) | QNX hypervisor on the Pi 4 and a first guest | first guest boots 2026-11-12; open: long run, second guest, shared memory, Linux guest |
 | [S03](S03_display_ultrawide_vs_two_screens.md) | One ultrawide screen against two screens | ultrawide dropped 2026-11-09; two screens chosen |
+| [S04](S04_display_ownership_under_the_hypervisor.md) | Who owns the screens when a guest runs the infotainment | hypothesis; steps 1 to 4 pass in short runs (2026-11-12) |
