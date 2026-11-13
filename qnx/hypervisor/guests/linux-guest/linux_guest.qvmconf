@@ -1,0 +1,18 @@
+# Linux guest on the Pi 4 hypervisor host (docs/studies/S05). Written for this project from the qvm usage text and
+# QNX's hypervisor user's guide ("Building Linux and Android guests").
+# qvm builds the device tree for the guest itself; the kernel (a plain arm64 Image) and a small initramfs are loaded
+# from this folder. The console is the virtual PL011 on the terminal that starts qvm.
+system linux-guest
+ram 0x80000000,512M
+cpu
+load Image
+initrd load initramfs.cpio.gz
+cmdline "console=ttyAMA0 earlycon=pl011,0x1c090000"
+vdev pl011
+    hostdev >-
+    loc 0x1c090000
+    intr gic:37
+# Shared memory device for the frame test, at the same place as in the QNX guests' configuration (S04)
+vdev shmem
+    loc 0x1c050000
+    intr gic:38

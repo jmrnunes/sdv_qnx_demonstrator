@@ -1,2 +1,4 @@
 build/
 *.sym
+__pycache__/
+*.pyc

@@ -1,0 +1,36 @@
+#!/bin/busybox sh
+# First process of the Linux guest (docs/studies/S05). Mounts the pseudo filesystems, says what it sees, and runs the
+# shared-memory experiment (risk R2): create a region through the shmem vdev's factory page (MMIO at 0x1c050000, see
+# linux_guest.qvmconf), write to it at several access widths and with a bulk write, and read it back. Uses only
+# busybox (devmem, dd, cmp): no compiler for aarch64 Linux is needed. Layout of the factory page: guest_shm.h.
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+echo "LINUX-GUEST: up, $(uname -a)"
+echo "LINUX-GUEST: cpus $(grep -c ^processor /proc/cpuinfo), $(grep MemTotal /proc/meminfo)"
+
+FAC=$((0x1c050000))
+echo "R2: factory signature $(devmem $FAC 64 2>&1) (expected 0x4D534732474D5651)"
+devmem $((FAC + 0x1c)) 32 0x30786e6c          # region name "lnx0" ...
+devmem $((FAC + 0x20)) 32 0                   # ... and its terminating zero
+devmem $((FAC + 0x18)) 32 16                  # size in 4 KB pages: writing it creates the region
+echo "R2: factory status $(devmem $((FAC + 0x14)) 32 2>&1) (0 = created)"
+CTRL=$(devmem $((FAC + 8)) 64 2>&1)
+echo "R2: control page at $CTRL"
+DATA=$((CTRL + 0x1000))
+
+# scalar accesses of each width, written and read back
+devmem $DATA 64 0x1122334455667788;                   echo "R2: 64-bit write/read $(devmem $DATA 64 2>&1)"
+devmem $((DATA + 8)) 32 0xA5A5A5A5;                   echo "R2: 32-bit write/read $(devmem $((DATA + 8)) 32 2>&1)"
+devmem $((DATA + 12)) 16 0xBEEF;                      echo "R2: 16-bit write/read $(devmem $((DATA + 12)) 16 2>&1)"
+devmem $((DATA + 14)) 8 0x5A;                         echo "R2: 8-bit write/read $(devmem $((DATA + 14)) 8 2>&1)"
+echo "R2: marker words written for the host at the start of the region"
+# bulk access: 4 KB through the kernel's /dev/mem write and read
+yes LINUXGUEST | head -c 4096 > /tmp/pat
+dd if=/tmp/pat of=/dev/mem bs=4096 seek=$(((DATA + 0x1000) / 4096)) 2>&1 | tail -1
+dd if=/dev/mem of=/tmp/back bs=4096 skip=$(((DATA + 0x1000) / 4096)) count=1 2>&1 | tail -1
+if cmp /tmp/pat /tmp/back; then echo "R2: bulk 4 KB write/read equal"; else echo "R2: bulk 4 KB write/read DIFFER"; fi
+echo "R2: done"
+while true; do sleep 3600; done
