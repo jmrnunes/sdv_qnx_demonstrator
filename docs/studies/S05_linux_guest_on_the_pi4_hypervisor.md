@@ -80,6 +80,24 @@ a mapping (`devmem` maps the page), and the host sees them. Whether bulk or vect
 fault is still open. STRICT_DEVMEM is enabled in this kernel and did not block the access (the region and the
 factory page are not RAM and no driver claims them).
 
+### Linux and QNX guests at the same time (2026-11-13, one run of about 40 s)
+
+Both guests were started together: the QNX picture guest (frames at 60 per second into shared memory, shown by the host
+viewer on the 10.1 inch panel), the Linux guest (booting and running the experiment above), and `gles2-gears` on the
+7 inch panel. Each guest has 512 MB and one CPU; each created its own region (`QVMSHM-fb0`, `QVMSHM-lnx0`).
+
+| What | Observed |
+|---|---|
+| Linux guest | booted and ran the whole experiment, same results as alone |
+| QNX guest | wrote frames at 60 per second; lowest 5 s interval 57.5 |
+| Viewer on the 10.1 inch panel | lowest 5 s interval 48.5 frames per second (while Linux booted), 60 afterwards; 50 frames skipped by the end of the Linux boot |
+| Gears on the 7 inch panel | lowest 5 s interval 50.3, others 57 to 60 |
+| Host free memory | 1619 MB before, 548 MB with both guests running, of 2048 MB |
+
+So both run together with a visible but short dip while Linux boots. Not tested: a longer run, load from both guests
+at once after boot, a third guest (548 MB free would not hold another 512 MB guest with margin), and whether the
+Linux guest could write frames at the same time.
+
 ## Decision
 
 Linux guests run on this host with the interrupt controller workaround; the Linux infotainment guest stays in the

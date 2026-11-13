@@ -33,4 +33,9 @@ dd if=/tmp/pat of=/dev/mem bs=4096 seek=$(((DATA + 0x1000) / 4096)) 2>&1 | tail 
 dd if=/dev/mem of=/tmp/back bs=4096 skip=$(((DATA + 0x1000) / 4096)) count=1 2>&1 | tail -1
 if cmp /tmp/pat /tmp/back; then echo "R2: bulk 4 KB write/read equal"; else echo "R2: bulk 4 KB write/read DIFFER"; fi
 echo "R2: done"
+if [ -x /bin/lx_ui ]; then
+    # bulk access through the /dev/mem mapping (R2): 3 s with the C library's memcpy, then the UI itself with 64-bit stores
+    echo "R2: memcpy probe"; /bin/lx_ui 1c050000 lxprobe lxprobet 3 30 memcpy; echo "R2: memcpy probe exit status $?"
+    /bin/lx_ui 1c050000 lxfb lxtouch 0 30 u64 &
+fi
 while true; do sleep 3600; done

@@ -24,6 +24,8 @@ unzip -q -o "$PI_ZIP" -d "$BUILD/bsp_rpi4";   (cd "$BUILD/bsp_rpi4" && make > "$
 unzip -q -o "$GUEST_ZIP" -d "$BUILD/guest_bsp"; (cd "$BUILD/guest_bsp" && make > "$BUILD/make_guest.log" 2>&1)
 # the test programs (shared-memory frame test, docs/studies/S04)
 "$HERE/tests/build_tests.sh" "$BUILD/tests" > "$BUILD/make_tests.log" 2>&1 || { tail "$BUILD/make_tests.log"; exit 1; }
+# the crude cluster (QNX), the Linux guest's infotainment (needs aarch64-linux-gnu-gcc; skipped without it) and a native self test
+"$HERE/ui/build_ui.sh" "$BUILD/ui" > "$BUILD/make_ui.log" 2>&1 || { tail "$BUILD/make_ui.log"; exit 1; }
 # the guest files for write_sd_card.sh to put on the card: the plain guest image, unchanged ...
 cp "$BUILD/guest_bsp/images/guest-1/qnx800-guest-1.ifs" "$HERE/guests/qnx-guest/guest1.qvmconf" "$BUILD/guest/"
 # ... and a guest image with the shared-memory test added (built from the guest BSP's build file, patched here)
@@ -31,5 +33,5 @@ cp "$BUILD/guest_bsp/images/guest-1/qnx800-guest-1.ifs" "$HERE/guests/qnx-guest/
 # ... and one that draws a picture for 15 minutes, to look at on a panel through tests/shm_show
 "$HERE/make_guest_ifs.sh" "$BUILD/guest_bsp" "$BUILD/tests" "$BUILD/guest/qnx800-shm-show.ifs" 900 60 1
 cp "$HERE/guests/qnx-guest/guest_shm.qvmconf" "$HERE/guests/qnx-guest/guest_shm_show.qvmconf" "$BUILD/guest/"
-"$HERE/make_host_ifs.sh" "$BUILD/bsp_rpi4" "$BUILD/host" "$BUILD/tests"
+"$HERE/make_host_ifs.sh" "$BUILD/bsp_rpi4" "$BUILD/host" "$BUILD/tests" "$BUILD/ui"
 echo "next: write the SD card with write_sd_card.sh (see README.md)"

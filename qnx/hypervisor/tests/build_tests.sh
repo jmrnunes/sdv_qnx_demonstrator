@@ -8,4 +8,5 @@ for p in shm_guest shm_host; do
   qcc -Vgcc_ntoaarch64le -O2 -Wall -Wextra -o "$OUT/$p" "$HERE/$p.c"
 done
 qcc -Vgcc_ntoaarch64le -O2 -Wall -Wextra -o "$OUT/shm_show" "$HERE/shm_show.c" -lscreen
+qcc -Vgcc_ntoaarch64le -O2 -Wall -Wextra -o "$OUT/touch_probe" "$HERE/touch_probe.c" -lscreen
 ls -la "$OUT"

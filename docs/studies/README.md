@@ -40,3 +40,4 @@ spike and link them.
 | [S03](S03_display_ultrawide_vs_two_screens.md) | One ultrawide screen against two screens | ultrawide dropped 2026-11-09; two screens chosen |
 | [S04](S04_display_ownership_under_the_hypervisor.md) | Who owns the screens when a guest runs the infotainment | hypothesis; steps 1 to 4 pass in short runs (2026-11-12) |
 | [S05](S05_linux_guest_on_the_pi4_hypervisor.md) | A Linux guest on the Pi 4 hypervisor host | Linux guest boots with a GICv2 device-tree workaround; shared memory works with scalar accesses (2026-11-13) |
+| [S06](S06_crude_cluster_and_linux_infotainment_with_touch.md) | A crude cluster on the host, a crude infotainment in the Linux guest, and touch | works in a first test (2026-11-13) |

@@ -95,3 +95,23 @@ cd /boot/guests/qnx-guest && nohup qvm @guest_shm_show.qvmconf > /tmp/guest.log 
 
 If no frame arrives for 0.5 s the viewer shows a dark red picture with a white cross, and it opens the region again by
 name every 0.5 s until a new guest's frames appear. Stop a guest with `slay -f qvm` (without `-f` it asks).
+
+## Crude cluster, Linux infotainment and touch (S06)
+
+`build.sh` also builds `ui/` (`cluster_app` for the QNX host, `lx_ui` for the Linux guest, and a native `selftest` that
+draws the scenes into image files on the laptop). `lx_ui` needs the aarch64 Linux cross compiler (Ubuntu:
+`sudo apt install gcc-aarch64-linux-gnu libc6-dev-arm64-cross`); without it the step says so and skips `lx_ui`. Put `lx_ui`
+into the Linux guest with `linux-guest/make_linux_guest.sh <cache> <out> <ui_dir>`; its `init` starts it.
+
+On the Pi, as root and detached (the processes end with the SSH session otherwise), after `shm_*` regions were removed with
+`rm -f /dev/shmem/QVMSHM-*` and with the Linux guest's device tree made as in `linux-guest/README.md`:
+
+```
+export LD_LIBRARY_PATH=/proc/boot:/usr/lib/graphics/drm-rpi5
+nohup cluster_app 1 900 > /tmp/cluster.log 2>&1 < /dev/null &                      # 7 inch panel (display index 1)
+nohup shm_show QVMSHM-lxfb 0 900 QVMSHM-lxtouch > /tmp/show.log 2>&1 < /dev/null &  # 10.1 inch panel, with touch
+cd /boot/guests/linux-guest && nohup qvm @run.qvmconf set fdt-merge-strategy replace > /tmp/linux.log 2>&1 < /dev/null &
+```
+
+The host image starts `io-hid` and `mtouch` itself. `touch_probe <display> <seconds>` prints the events a window receives.
+
