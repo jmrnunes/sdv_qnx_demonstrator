@@ -33,5 +33,8 @@ cp "$BUILD/guest_bsp/images/guest-1/qnx800-guest-1.ifs" "$HERE/guests/qnx-guest/
 # ... and one that draws a picture for 15 minutes, to look at on a panel through tests/shm_show
 "$HERE/make_guest_ifs.sh" "$BUILD/guest_bsp" "$BUILD/tests" "$BUILD/guest/qnx800-shm-show.ifs" 900 60 1
 cp "$HERE/guests/qnx-guest/guest_shm.qvmconf" "$HERE/guests/qnx-guest/guest_shm_show.qvmconf" "$BUILD/guest/"
-"$HERE/make_host_ifs.sh" "$BUILD/bsp_rpi4" "$BUILD/host" "$BUILD/tests" "$BUILD/ui"
+# the device tree rewrite for the Linux guest, as a tool that runs on the Pi (see linux-guest/fdt_gicv2.c)
+mkdir -p "$BUILD/tools"
+qcc -Vgcc_ntoaarch64le -O2 -Wall -Wextra -D_GNU_SOURCE -o "$BUILD/tools/fdt_gicv2" "$HERE/linux-guest/fdt_gicv2.c" > "$BUILD/make_tools.log" 2>&1 || { tail "$BUILD/make_tools.log"; exit 1; }
+"$HERE/make_host_ifs.sh" "$BUILD/bsp_rpi4" "$BUILD/host" "$BUILD/tests" "$BUILD/ui" "$BUILD/tools"
 echo "next: write the SD card with write_sd_card.sh (see README.md)"

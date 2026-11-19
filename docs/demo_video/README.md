@@ -27,6 +27,18 @@ Nothing is here yet except this file. The material is added as the video is made
 ## What is not here
 
 - Third-party logos and trademarks, and other people's images or music. The video
-  uses none.
+  uses none, with one exception: the DAF marking on the vehicle model, which the project
+  has permission to use.
 - Anything that is a mock-up and is not marked as one. If a scene is staged or
   simulated, `scenes.md` says so.
+
+## Ideas, not decided
+
+- **A hidden maintenance screen for the failures.** To make injected failures visible in the
+  video, the auditor's messages could be shown on the vehicle's own display, in a screen that is
+  not part of the normal use (opened with a hidden gesture, and only in the development build,
+  because the log names the fault injection, which is a test feature). The screen would be
+  recorded while the vehicle drives, and mixed with the footage of the vehicle and the cluster
+  in the editing, instead of filming everything in one shot or connecting a laptop to the
+  vehicle during the run. Nothing is built; the auditor and its log do not exist yet, and where
+  the screen would run (Linux guest or QNX host) is open.

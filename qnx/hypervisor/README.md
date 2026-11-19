@@ -115,3 +115,15 @@ cd /boot/guests/linux-guest && nohup qvm @run.qvmconf set fdt-merge-strategy rep
 
 The host image starts `io-hid` and `mtouch` itself. `touch_probe <display> <seconds>` prints the events a window receives.
 
+## Tools for polishing the screens (S08)
+
+- `tools/panel_screenshot.sh <pi> <1|2> <out.png>`: a screenshot of the 10.1 inch (1) or the 7 inch (2) panel, as Screen composes it,
+  saved as a PNG here. Uses the SDP's `screenshot` tool, which the host image carries; it must run as root, so the script asks for the
+  Pi's passwords. `tools/bmp_to_png.py` reads the tool's BMP (the image library cannot read every layout it writes); the colours are as captured, and they
+  are what the panel shows (S08: an earlier version of this tool swapped red and blue because of a mistake of mine in the pixel macro).
+- `tools/push_cluster.sh <pi> <cluster_app>`: put a freshly built `cluster_app` on the running Pi and restart the cluster, without a rebuild
+  or a reboot. The supervisor runs programs in `/tmp/dev` before the ones in the image; the file is in RAM and disappears at a reboot.
+- `ui/selftest`: draws both scenes to image files on the build machine, for a first look.
+- Frame rate of the Linux UI: `lxfps=N` on the kernel command line in `guests/linux-guest/linux_guest.qvmconf` (default 30).
+- File transfers to and from the Pi: use `ssh ... cat file` rather than `scp`; `scp` stalled on files from a few hundred KB up on this image.
+

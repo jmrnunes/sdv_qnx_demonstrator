@@ -41,3 +41,7 @@ spike and link them.
 | [S04](S04_display_ownership_under_the_hypervisor.md) | Who owns the screens when a guest runs the infotainment | hypothesis; steps 1 to 4 pass in short runs (2026-11-12) |
 | [S05](S05_linux_guest_on_the_pi4_hypervisor.md) | A Linux guest on the Pi 4 hypervisor host | Linux guest boots with a GICv2 device-tree workaround; shared memory works with scalar accesses (2026-11-13) |
 | [S06](S06_crude_cluster_and_linux_infotainment_with_touch.md) | A crude cluster on the host, a crude infotainment in the Linux guest, and touch | works in a first test (2026-11-13) |
+| [S07](S07_boot_to_scene_priorities_and_guest_faults.md) | The scene starts by itself, the cluster is protected from the guests, guest faults are recovered | works in first tests (2026-11-18) |
+| [S08](S08_cluster_look_from_a_reference_picture.md) | The cluster's look, adapted from a reference picture | first version drawn on the laptop (2026-11-18) |
+| [S09](S09_infotainment_layout.md) | The infotainment layout: constant column, application bar, music application | drawn, used by hand on the panel: touch works, the knob feels good (2026-11-19) |
+| [S10](S10_attitude_application.md) | The attitude application (aircraft and raw modes, yellow and red warning), simulated data | drawn and checked on the laptop, on the card; not yet used by hand (2026-11-19) |

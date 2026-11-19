@@ -33,7 +33,8 @@ to **15 December 2026 (14:00 ET)**. Requirements that shape this project
   and must show that it genuinely builds for or runs on QNX 8.0;
 - a demonstration video under three minutes, on YouTube, showing the project on
   the device it was built for, with no third-party trademarks or copyrighted music
-  (the material used to make it is in `docs/demo_video/`);
+  (the one exception is the DAF marking on the vehicle model, used with permission, see
+  `NOTICE`; the material used to make the video is in `docs/demo_video/`);
 - build and run instructions stating the QNX version, the target and the toolchain;
 - the project is either new or significantly updated after the period opened. This
   project is new: everything in this repository was created after 2 November 2026.
@@ -63,6 +64,24 @@ The safety analysis covers four vehicle-level functions:
 
 Beyond these, an infotainment system runs on Linux and is **not** safety related.
 Whether anything else (lighting, autonomy) joins the scope is open.
+
+Not planned: pairing a phone with the infotainment (calls, music and contacts over Bluetooth), as
+a real vehicle would offer. Bluetooth is not available ready to use on QNX for this board, and the
+project does not spend its limited time on experimental ports.
+
+**Later features** (ideas for the infotainment, none started; they are extras and none is safety related):
+
+- **Vehicle attitude app**, showing the inclination, acceleration and heading of the vehicle from its
+  motion sensor, with two modes switched by a touch button:
+  - *Aircraft mode*: an artificial horizon with a pitch ladder and roll scale, a heading tape and a
+    slip ball. A ground vehicle tilts only a few degrees, so the scale is limited to a small range
+    (45 degrees) and the ladder is fine.
+  - *Raw mode*: four dials: compass heading, pitch, roll, and acceleration seen from above.
+  - In both modes the display warns before a limit is reached: yellow when close, red at or past it
+    (in aircraft mode the colour of the ground changes). Thresholds are set with real sensor values.
+  - A first version with simulated data exists (`docs/studies/S10_attitude_application.md`); the scale ends at 45 degrees and yellow starts at 30.
+  - Open: how the sensor data reaches the Linux guest (see the open questions); the heading from the
+    magnetometer has to be checked on the vehicle, with the motor under load, before it is relied on.
 
 ## 5. Platform and intended architecture
 

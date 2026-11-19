@@ -1,12 +1,14 @@
 #!/bin/bash
 # Build the hypervisor host image (an IFS) for the Raspberry Pi 4 from the SDP's own BSP build file.
 # Nothing from the BSP is copied into this repository: the stock build file is patched here, at build time.
-# Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [tests_dir [ui_dir]]
+# Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [tests_dir [ui_dir [tools_dir]]]
+#   tools_dir: fdt_gicv2 (built by build.sh) for /bin; with it the image also carries host/demo.sh, which starts the whole scene at boot.
 #   ui_dir (built by ui/build_ui.sh): puts cluster_app in /bin of the image (docs/studies/S06).
 #   tests_dir (built by tests/build_tests.sh): puts shm_host, shm_show and touch_probe in /bin of the image (docs/studies/S04).
 #   needs the SDP environment (source <sdp>/qnxsdp-env.sh) and a Pi 4 BSP on which `make` was already run.
 set -euo pipefail
-BSP=$(realpath "${1:?Pi 4 BSP directory}"); OUT=$(realpath -m "${2:?output directory}"); TESTS=${3:-}; UI=${4:-}
+HERE=$(dirname "$(realpath "$0")")
+BSP=$(realpath "${1:?Pi 4 BSP directory}"); OUT=$(realpath -m "${2:?output directory}"); TESTS=${3:-}; UI=${4:-}; TOOLS=${5:-}
 mkdir -p "$OUT"
 SRC="$BSP/images/rpi4.build"; BUILD="$OUT/rpi4-hyp.build"
 [ -f "$SRC" ] || { echo "$SRC not found"; exit 1; }
@@ -24,6 +26,10 @@ GFX="$QNX_TARGET/aarch64le/usr/lib/graphics/drm-rpi5"
 [ -f "$GFX/graphics-rpi5-2xhdmi.conf" ] || { echo "$GFX/graphics-rpi5-2xhdmi.conf not found (QNX_TARGET set?)"; exit 1; }
 awk '/begin display 1/{d=1} /begin display 2/{d=2} /video-mode/ && d==1 {sub(/=.*/,"= 1280 x 800 @ 60")} /video-mode/ && d==2 {sub(/=.*/,"= 1024 x 600 @ 60")} {print}' \
   "$GFX/graphics-rpi5-2xhdmi.conf" > "$OUT/graphics-2xhdmi.conf"
+# Windows go to hardware planes instead of being composed by the GPU: with GPU composition the cluster and the viewer's window
+# slowed each other down (cluster 32 to 60 frames per second, docs/studies/S07); with planes it holds about 58.
+sed -i 's/force-composition = true/force-composition = false/' "$OUT/graphics-2xhdmi.conf"
+[ "$(grep -c 'force-composition = false' "$OUT/graphics-2xhdmi.conf")" = 2 ] || { echo "force-composition not patched"; exit 1; }
 [ "$(grep -c 'video-mode' "$OUT/graphics-2xhdmi.conf")" = 2 ] && grep -q '1280 x 800' "$OUT/graphics-2xhdmi.conf" && grep -q '1024 x 600' "$OUT/graphics-2xhdmi.conf" \
   || { echo "screen configuration not patched"; exit 1; }
 # 3b. Touch for the 10.1 inch panel (ILITEK controller, USB 222a:0001, coordinate range 0 to 16384, S03): the mtouch service
@@ -71,6 +77,8 @@ mount -t dos /dev/sd0t12 /boot && echo "FAT boot partition mounted on /boot (gue
 [uid=0 gid=0 perms=0755] /sbin/drm-rpi5=drm-rpi5
 [uid=0 gid=0 perms=0755] /bin/drm_modetest=drm_modetest
 [uid=0 gid=0 perms=0755] /bin/gles2-gears=gles2-gears
+[uid=0 gid=0 perms=0755] /bin/vcgencmd=vcgencmd
+[uid=0 gid=0 perms=0755] /bin/screenshot=screenshot
 libEGL.so.1
 libGLESv2.so.1
 libWFD.so.1
@@ -106,6 +114,8 @@ sleep 2
 io-hid -dusb > /tmp/iohid.log 2>&1 &
 waitfor /dev/io-hid/io-hid 10
 mtouch -c /etc/system/config/mtouch.conf > /tmp/mtouch.log 2>&1 &
+# the scene (cluster, viewer, Linux guest), if the image was built with it
+[ -x /scripts/demo.sh ] && /scripts/demo.sh &
 }
 [uid=0 gid=0 perms=0755] /sbin/io-hid=io-hid
 [uid=0 gid=0 perms=0755] /sbin/hidview=hidview
@@ -121,7 +131,7 @@ EOF
 if [ -n "$TESTS" ]; then
   [ -x "$TESTS/shm_host" ] || { echo "$TESTS/shm_host not found"; exit 1; }
   # in the image, not on the SD card: the FAT partition has no execute permission
-  for t in shm_host shm_show touch_probe; do
+  for t in shm_host shm_show touch_probe shm_latest; do
     [ -x "$TESTS/$t" ] && printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$TESTS")/$t" >> "$BUILD"
   done
 fi
@@ -130,6 +140,10 @@ cd "$OUT"
 if [ -n "$UI" ]; then
   [ -x "$UI/cluster_app" ] || { echo "$UI/cluster_app not found"; exit 1; }
   printf '\n[uid=0 gid=0 perms=0755] /bin/cluster_app=%s\n' "$(realpath "$UI")/cluster_app" >> "$BUILD"
+fi
+if [ -n "$TOOLS" ]; then
+  [ -x "$TOOLS/fdt_gicv2" ] || { echo "$TOOLS/fdt_gicv2 not found"; exit 1; }
+  printf '\n[uid=0 gid=0 perms=0755] /bin/fdt_gicv2=%s\n[uid=0 gid=0 perms=0755] /scripts/demo.sh=%s\n' "$(realpath "$TOOLS")/fdt_gicv2" "$HERE/host/demo.sh" >> "$BUILD"
 fi
 mkifs -v -r"$BSP/install" "$BUILD" "$OUT/ifs-rpi4-hyp.bin" > "$OUT/mkifs.log" 2>&1 \
   || { tail -20 "$OUT/mkifs.log"; exit 1; }

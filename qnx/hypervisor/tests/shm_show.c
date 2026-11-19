@@ -1,6 +1,6 @@
 /* Host side of the display test (docs/studies/S04, step 3): shows the frames a guest writes into the shared
  * region in a Screen window on one display.
- *   shm_show <name> <display-index> <seconds> [touch-region-name]     (display index as Screen lists it: 0, 1)
+ *   shm_show <name> <display-index> <seconds, 0 = for ever> [touch-region-name]     (display index as Screen lists it: 0, 1)
  * With a touch region name, touch events on the window are forwarded into that region's ring (shm_touch.h), once the
  * guest has created it (the viewer keeps trying).
  * Opens the region (see shm_host.c for the layout), makes a window the size of the frames on that display, and
@@ -116,7 +116,7 @@ int main(int argc, char **argv)
     struct shm_touch_ring *tring = NULL; uint32_t tseq = 0; double ttry = 0; unsigned long tfwd = 0, tshown = 0;
     double tnew = now(), treopen = 0; int stale = 0;
     uint64_t last = 0, shown = 0, skipped = 0, shown2 = 0; double t0 = now(), tl = t0, tcopy = 0, tcopy2 = 0, tmax = 0, tpost = 0, tpost2 = 0, tpmax = 0; int b = 0;
-    while (now() - t0 < secs) {
+    while (secs <= 0 || now() - t0 < secs) {
         if (touch_name) {
             if (!tring && now() - ttry > 0.5) { ttry = now(); tring = touch_open(touch_name); if (tring) printf("touch ring %s opened\n", touch_name); }
             while (screen_get_event(ctx, sev, 1000000LL) == 0) {      /* waits up to 1 ms: this is also the loop's idle wait */
@@ -150,6 +150,7 @@ int main(int argc, char **argv)
                     munmap(base, rsize); base = nb; rsize = ns; hdr = nh;
                     slot[0] = (uint32_t *)(hdr + 1); slot[1] = slot[0] + npix; last = 0;
                     printf("wall %.3f: region opened again by name\n", wall());
+                    tring = NULL; ttry = 0;                 /* a restarted guest makes a new touch ring too: open it again */
                 }
             }
             usleep(1000); continue;
