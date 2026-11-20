@@ -45,3 +45,4 @@ spike and link them.
 | [S08](S08_cluster_look_from_a_reference_picture.md) | The cluster's look, adapted from a reference picture | first version drawn on the laptop (2026-11-18) |
 | [S09](S09_infotainment_layout.md) | The infotainment layout: constant column, application bar, music application | drawn, used by hand on the panel: touch works, the knob feels good (2026-11-19) |
 | [S10](S10_attitude_application.md) | The attitude application (aircraft and raw modes, yellow and red warning), simulated data | drawn and checked on the laptop, on the card; not yet used by hand (2026-11-19) |
+| [S11](S11_audio_from_the_linux_guest.md) | Sound from the infotainment (Linux guest) to the host's USB dongle through a shared-memory ring | works in a first test, started by hand (2026-11-19) |

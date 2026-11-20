@@ -28,7 +28,7 @@ def main():
     if len(sys.argv) < 4:
         sys.exit(__doc__)
     busybox, init, out = sys.argv[1:4]
-    for d in ("bin", "proc", "sys", "dev", "tmp", "etc"):
+    for d in ("bin", "proc", "sys", "dev", "tmp", "etc", "music"):
         add(d, stat.S_IFDIR | 0o755)
     add("dev/console", stat.S_IFCHR | 0o600, rmaj=5, rmin=1)
     add("dev/null", stat.S_IFCHR | 0o666, rmaj=1, rmin=3)

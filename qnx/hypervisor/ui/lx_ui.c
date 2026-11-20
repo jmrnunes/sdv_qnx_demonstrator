@@ -16,6 +16,7 @@
 #include "infotainment_ui.h"
 #include "../tests/shm_frame.h"
 #include "../tests/shm_touch.h"
+#include "lx_audio.h"
 
 #define W 1280
 #define H 800
@@ -88,6 +89,12 @@ int main(int argc, char **argv)
     uint8_t *tr = make_region(memfd, fac, argv[3], sizeof(struct shm_touch_ring));
     struct shm_frame_hdr *hdr = (struct shm_frame_hdr *)(fr + SHM_CTRL_BYTES);
     struct shm_touch_ring *ring = (struct shm_touch_ring *)(tr + SHM_CTRL_BYTES);
+    /* optional audio (S11): the WAV file named by the environment variable LX_WAV; the audio ring is created only if it is set and loads */
+    const char *wav = getenv("LX_WAV"); int have_audio = 0, autoplay = getenv("LX_AUTOPLAY") != NULL;      /* LX_AUTOPLAY: test aid, plays without the play button */
+    if (wav) {
+        uint8_t *ar = make_region(memfd, fac, "lxaudio", sizeof(struct shm_audio_ring));
+        have_audio = lx_audio_start((struct shm_audio_ring *)(ar + SHM_CTRL_BYTES), wav) == 0;
+    }
     uint8_t *slot[2] = { (uint8_t *)(hdr + 1), (uint8_t *)(hdr + 1) + pixb };
     hdr->width = W; hdr->height = H; hdr->latest = 0; hdr->magic = SHM_FRAME_MAGIC;
     ring->head = 0; ring->tail = 0; ring->dropped = 0; ring->cap = SHM_TOUCH_CAP; ring->magic = SHM_TOUCH_MAGIC;
@@ -112,6 +119,7 @@ int main(int argc, char **argv)
         }
         ring->magic = SHM_TOUCH_MAGIC; ring->cap = SHM_TOUCH_CAP;      /* again every frame, so a reader that opens late (or sees an old copy) finds it */
         st.dropped = ring->dropped;
+        if (have_audio) lx_audio_set(autoplay || st.playing, st.volume, st.track);       /* the music app and the knob drive the audio thread */
         double d0 = now(); info_tick(&st, d0 - t0, d0 - tprev); tprev = d0;
         memcpy(back, bg, pixb); info_dyn(&f, &st); tdraw += now() - d0;
         n++;

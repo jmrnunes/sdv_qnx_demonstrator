@@ -15,6 +15,6 @@ if command -v qcc >/dev/null; then
   qcc -Vgcc_ntoaarch64le -O2 -Wall -Wextra -I"$OUT/gen" -o "$OUT/cluster_app" "$HERE/cluster_app.c" -lscreen -lm
 else echo "no qcc: source <sdp>/qnxsdp-env.sh to build cluster_app"; fi
 if command -v aarch64-linux-gnu-gcc >/dev/null && [ -f "$HERE/lx_ui.c" ]; then
-  aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -I"$OUT/gen" -o "$OUT/lx_ui" "$HERE/lx_ui.c" -lm
+  aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -I"$OUT/gen" -o "$OUT/lx_ui" "$HERE/lx_ui.c" -lm -pthread
 else echo "lx_ui not built (needs aarch64-linux-gnu-gcc and lx_ui.c)"; fi
 ls -la "$OUT"

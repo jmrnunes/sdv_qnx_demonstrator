@@ -1,6 +1,6 @@
 # Infotainment design (draft)
 
-Status: draft, 2026-11-18. This is the design of the infotainment screen (10.1 inch, 1280 x 800
+Status: draft, 2026-11-19. This is the design of the infotainment screen (10.1 inch, 1280 x 800
 touchscreen), written down as it was agreed, so that it does not depend on anyone remembering it.
 The infotainment is **not safety related** (README section 4). What is decided and what is open
 is marked in each section. The first version of the screen is built from this note (`qnx/hypervisor/ui/`,
@@ -50,10 +50,14 @@ is marked in each section. The first version of the screen is built from this no
 - It controls the sound of the infotainment **only**. Warning sounds (README section 4) are not
   controlled by it, and turning the music down must never make a warning inaudible.
 
+**Built for the first version** ([S11](../studies/S11_audio_from_the_linux_guest.md)): the music application's play state and the knob's level go
+to the host through a shared-memory ring; the host plays the sound through the USB sound dongle and applies the level. The Linux guest owns the media, the
+QNX host owns the sound hardware (so that warnings can be mixed in on the host).
+
 **Open**
 
-- Everything about audio: no sound path has been looked at yet (the host owns the audio hardware).
-  The knob shows and stores a level; it controls nothing until a sound path exists.
+- Not started at boot yet; one test track only; MP3 decoding, real tracks, video, and the priority of the audio programs next to the cluster.
+- The screen's own speakers cannot be used: they play only HDMI sound and the SDK has no HDMI audio driver for this board (S11).
 
 ## 3. The hazard button
 
