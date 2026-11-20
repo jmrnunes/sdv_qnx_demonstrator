@@ -27,10 +27,10 @@ QNX host, which owns the USB sound dongle, through a shared-memory ring like the
   a header (format, `playing`, `volume`, `head`, `tail`, a gap counter) and 256 KB of 16-bit PCM (1.5 s at 44.1 kHz stereo).
   Considered and not chosen: PCM over a virtual network with TCP (needs a network between guest and host, a network stack and its device thread on the host, and a larger interface to argue about in the safety analysis).
   SOME/IP is meant for service calls and signals, not a sample stream. **This choice rests on reasoning about the load and the interference, not on a measurement of the alternatives.**
-- **Guest** (`qnx/hypervisor/ui/lx_audio.h`, used by `lx_ui`): reads a 16-bit PCM WAV file into memory and, in its own thread, keeps about 90 ms queued in the ring while the music application plays; it publishes the knob level and the play state.
+- **Guest** (`qnx/hypervisor/ui/guest/audio_player.cpp`, class `AudioPlayer`, used by `lx_ui`; first written in C as `ui/lx_audio.h` and then converted, S12): reads a 16-bit PCM WAV file into memory and, in its own thread, keeps about 90 ms queued in the ring while the music application plays; it publishes the knob level and the play state.
   The ring is written in 64-byte blocks at 64-byte positions, like the frame copy (device memory). The track loops. One track only for now: every list entry plays the same file.
-  The WAV file is `/music/track.wav` in the guest's image, if there is one; without it there is no audio ring and nothing changes.
-- **Host** (`qnx/hypervisor/audio/audio_sink.c`): maps the region, applies the volume (squared curve) to the PCM and pipes it to `aplay`. The guest is not safety related, so nothing in the region is trusted: format, counters and volume are checked before use,
+  The WAV file is `/music/track.wav` in the guest's image, if there is one; `init` then starts `lx_ui` with `wav=/music/track.wav`. Without the file there is no audio ring and nothing changes.
+- **Host** (`qnx/hypervisor/host/audio_sink.cpp`): maps the region, applies the volume (squared curve) to the PCM and pipes it to `aplay`. The guest is not safety related, so nothing in the region is trusted: format, counters and volume are checked before use,
   the sink never waits for the guest (an empty ring is silence, out-of-range counters make it drop the ring and go on), it plays only while `playing` is set, and it maps the region again if the guest was restarted and made a new one.
   A gap is counted when the sound card has played everything written and the next data is late.
 - Warning sounds are not part of this and do not pass through the sink; the knob does not affect them.
@@ -38,7 +38,7 @@ QNX host, which owns the USB sound dongle, through a shared-memory ring like the
 ## Results (2026-11-19, Raspberry Pi 4, the dongle with headphones)
 
 - Played from the touchscreen: the author pressed play, turned the knob and paused ("seems ok"). Details such as the delay of pause were not measured.
-- **Timed test, 5 minutes each, one guest start** (test aid: `LX_AUTOPLAY=1` in the guest makes it play without the button; the second phase stops the host's sink, so the guest queues up to 16 KB and then writes nothing; no touch during the test):
+- **Timed test, 5 minutes each, one guest start** (test aid: the argument `autoplay` of `lx_ui` makes the guest play without the button; the second phase stops the host's sink, so the guest queues up to 16 KB and then writes nothing; no touch during the test):
 
   | | cluster frame rate (2-second samples) | audio |
   |---|---|---|

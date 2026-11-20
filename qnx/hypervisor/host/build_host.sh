@@ -1,0 +1,24 @@
+#!/bin/bash
+# Build the programs that run on the QNX host (C++17, docs/studies/S12). Usage: build_host.sh <out_dir> <font_gen_dir>
+#   cluster_app   the instrument cluster (docs/studies/S06, S08)
+#   shm_show      the viewer: shows the Linux guest's frames in a Screen window and forwards the touch (S04, S06, S07)
+#   shm_host, shm_guest, touch_probe   the frame test of S04 (shm_guest runs in the QNX guest) and the touch probe of S06
+#   shm_latest    the number of the newest frame in a shared frame region, for the supervisor's watchdog (S07)
+#   audio_sink    plays the sound the Linux guest sends through the shared audio ring (S11)
+# <font_gen_dir> holds font_data.h made by ui/build_ui.sh from ui/third_party/. Needs the SDP environment (q++). The third-party
+# rasteriser is compiled as C on its own; everything else is held to the strict warnings below, as errors.
+set -euo pipefail
+HERE=$(dirname "$(realpath "$0")"); OUT=$(realpath -m "${1:?output directory}"); GEN=$(realpath "${2:?directory of font_data.h}"); mkdir -p "$OUT"
+command -v q++ >/dev/null || { echo "no q++: source <sdp>/qnxsdp-env.sh to build the host programs"; exit 1; }
+cd "$HERE"
+STRICT="-std=gnu++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror"
+qcc -Vgcc_ntoaarch64le -O2 -c ../ui/common/stb_impl.c -o "$OUT/stb.o"
+COMMON="../ui/common/canvas.cpp ../ui/common/font.cpp $OUT/stb.o"
+q++ -Vgcc_ntoaarch64le $STRICT -I"$GEN" -o "$OUT/cluster_app" cluster_app.cpp screen_window.cpp ../ui/cluster/cluster_scene.cpp $COMMON -lscreen
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_show" shm_show.cpp mapped_region.cpp screen_window.cpp -lscreen
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_latest" shm_latest.cpp mapped_region.cpp
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/audio_sink" audio_sink.cpp mapped_region.cpp
+# the shared-memory frame test and the touch probe (docs/studies/S04, S06); shm_guest runs in the QNX guest
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_host" ../tests/shm_host.cpp mapped_region.cpp
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_guest" ../tests/shm_guest.cpp
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/touch_probe" ../tests/touch_probe.cpp screen_window.cpp -lscreen

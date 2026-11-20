@@ -1,6 +1,8 @@
 # S10: the attitude application of the infotainment (simulated data)
 
 Status: **drawn and checked on the laptop with scripted touches; on the Pi's card since 2026-11-19; not yet used by hand, and its cost on the Pi not yet measured** (2026-11-19).
+
+Note (2026-11-19, [S12](S12_conversion_to_cpp.md)): the C files named below were converted to C++ and moved: the infotainment and the attitude application to `qnx/hypervisor/ui/guest/` (`infotainment.cpp`, `attitude.cpp`, `music.cpp`, `lx_ui.cpp`), the cluster scene to `ui/cluster/`, the cluster app and the viewer to `host/`, the drawing code to `ui/common/`. This study describes what was built and measured at the time, with the C names.
 Risk register: none directly; follows [S09](S09_infotainment_layout.md). The idea is the first of the later features in the README.
 
 ## Hypothesis

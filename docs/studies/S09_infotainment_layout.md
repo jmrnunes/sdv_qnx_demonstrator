@@ -1,6 +1,8 @@
 # S09: the infotainment layout: a constant column, an application bar and a music application
 
 Status: **first version drawn, checked on the laptop with scripted touches, and seen and used on the 10.1 inch panel: the author touched it and reported that touch works and the knob feels good** (2026-11-19). Accuracy, latency and a long run have not been measured.
+
+Note (2026-11-19, [S12](S12_conversion_to_cpp.md)): the C files named below were converted to C++ and moved: the infotainment and the attitude application to `qnx/hypervisor/ui/guest/` (`infotainment.cpp`, `attitude.cpp`, `music.cpp`, `lx_ui.cpp`), the cluster scene to `ui/cluster/`, the cluster app and the viewer to `host/`, the drawing code to `ui/common/`. This study describes what was built and measured at the time, with the C names.
 Risk register: none directly; follows [S06](S06_crude_cluster_and_linux_infotainment_with_touch.md) (a crude infotainment) and implements the first version of
 [the infotainment design](../architecture/infotainment_design.md).
 

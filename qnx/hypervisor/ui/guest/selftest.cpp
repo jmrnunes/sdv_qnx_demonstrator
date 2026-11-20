@@ -1,0 +1,163 @@
+/* Native self test of the guest's user interface (run on the laptop; C++17, docs/studies/S12): draws a scene of the infotainment into a PPM
+ * file so that it can be looked at without the Pi, and compares nothing by itself: the files are compared with the ones the C version
+ * drew (tools in docs/studies/S12).
+ *   selftest out.ppm [scene]
+ * Scenes: 0 home, 1 music playing, 2 music scrolled, 3 open-applications list, 4 attitude application, 5 touch sequence (music, scroll, tap,
+ * knob, hazard, open applications, back), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch. */
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <vector>
+
+#include "infotainment.hpp"
+
+using sdv::ui::AppId;
+using sdv::ui::AttitudeData;
+using sdv::ui::AttitudeMode;
+using sdv::ui::Canvas;
+using sdv::ui::Infotainment;
+using sdv::ui::TouchPhase;
+
+namespace {
+
+constexpr int kMusic = static_cast<int>(AppId::Music);
+constexpr int kAttitude = static_cast<int>(AppId::Attitude);
+constexpr int kClimate = static_cast<int>(AppId::Climate);
+
+void press(Infotainment& s, int x, int y)
+{
+    s.touch(x, y, TouchPhase::Down);
+    s.touch(x, y, TouchPhase::Up);
+}
+
+void touchSequence(Infotainment& s)
+{
+    namespace ui = sdv::ui;
+    press(s, Infotainment::slotX(kMusic) + 50, ui::kBarY + 40);
+    s.touch(300, 500, TouchPhase::Down);
+    for (int y = 500; y > 250; y -= 25) {
+        s.touch(300, y, TouchPhase::Move);
+    }
+    s.touch(300, 250, TouchPhase::Up);   // a drag: scrolls, selects nothing
+    std::cerr << "after drag: scroll " << static_cast<int>(s.music().scroll()) << " track " << s.track() << " playing " << s.playing() << '\n';
+    press(s, 300, 200);                  // a tap
+    std::cerr << "after tap: track " << s.track() << " playing " << s.playing() << '\n';
+    s.touch(60, 78 - 40, TouchPhase::Down);
+    s.touch(60 + 40, 78, TouchPhase::Move);
+    s.touch(60 + 40, 78, TouchPhase::Up);   // the knob: top, then right
+    std::cerr << "after knob: volume " << s.volume() << '\n';
+    press(s, 60, 700);
+    s.music().setLevel(1.0);
+    std::cerr << "after hazard press: on " << s.hazardOn() << '\n';
+    press(s, Infotainment::slotX(kClimate) + 50, ui::kBarY + 40);
+    press(s, 60, ui::kColumnIconY[2]);
+    std::cerr << "after open-apps press: switcher " << s.switcherShown() << " cur " << s.current() << " open music " << s.isOpen(kMusic) << " climate " << s.isOpen(kClimate) << '\n';
+    press(s, 60, ui::kColumnIconY[1]);
+    std::cerr << "after back: switcher " << s.switcherShown() << " cur " << s.current() << '\n';
+    press(s, 60, ui::kColumnIconY[1]);
+    std::cerr << "after back again: cur " << s.current() << '\n';
+    s.show(kMusic);
+}
+
+/* Playing music keeps playing when the user goes home, and stops when its card is closed in the list of open applications. */
+void closeStopsMusic(Infotainment& s)
+{
+    namespace ui = sdv::ui;
+    press(s, Infotainment::slotX(kMusic) + 50, ui::kBarY + 40);
+    press(s, ui::kPlayCx, ui::kPlayCy);
+    std::cerr << "music opened and started: playing " << s.playing() << '\n';
+    press(s, 60, ui::kColumnIconY[0]);
+    std::cerr << "after home: playing " << s.playing() << " (keeps playing)\n";
+    press(s, 60, ui::kColumnIconY[2]);
+    press(s, ui::kAreaX + 60 + ui::kCardW - 28, ui::kCardY + 28);
+    std::cerr << "after closing the card: playing " << s.playing() << " open music " << s.isOpen(kMusic) << '\n';
+}
+
+void attitudeSwitch(Infotainment& s)
+{
+    namespace ui = sdv::ui;
+    press(s, Infotainment::slotX(kAttitude) + 50, ui::kBarY + 40);
+    std::cerr << "attitude opened: cur " << s.current() << " mode " << static_cast<int>(s.attitude().mode()) << '\n';
+    press(s, 1000 + 250 - 20, 20 + 20);
+    std::cerr << "right half touched: mode " << static_cast<int>(s.attitude().mode()) << '\n';
+    press(s, 1000 + 20, 20 + 20);
+    std::cerr << "left half touched: mode " << static_cast<int>(s.attitude().mode()) << '\n';
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc < 2) {
+        return 2;
+    }
+    const int scene = (argc > 2) ? std::atoi(argv[2]) : 0;
+    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(sdv::ui::kWidth) * static_cast<std::size_t>(sdv::ui::kHeight), 0U);
+    const Canvas canvas(pixels.data(), sdv::ui::kWidth, sdv::ui::kHeight, sdv::ui::kWidth);
+
+    Infotainment s;
+    if (!s.init()) {
+        std::cerr << "selftest: a font could not be baked\n";
+        return 1;
+    }
+    s.setVolume(0.5);
+    s.setTime(7.3);
+    s.drawBackground(canvas);
+    if ((scene == 1) || (scene == 2)) {
+        s.show(kMusic);
+        s.setOpen(kMusic, true);
+        s.music().setPlaying(true);
+        s.music().setTrack(2);
+        s.music().setLevel(1.0);
+        s.setVolume(0.85);
+        s.setHazard(true);
+        if (scene == 2) {
+            s.music().setScroll(300.0);
+        }
+    }
+    if (scene == 3) {
+        s.setOpen(kMusic, true);
+        s.setOpen(kAttitude, true);
+        s.setOpen(kClimate, true);
+        s.show(kAttitude);
+        s.setSwitcher(true);
+        s.setVolume(0.15);
+    }
+    if (scene == 4) {
+        s.show(kAttitude);
+        s.setOpen(kAttitude, true);
+        s.setVolume(0.6);
+    }
+    if ((scene >= 6) && (scene <= 11)) {   // the attitude application
+        s.show(kAttitude);
+        s.setOpen(kAttitude, true);
+        s.attitude().setMode((scene >= 9) ? AttitudeMode::Raw : AttitudeMode::Aircraft);
+        const int level = (scene - 6) % 3;
+        AttitudeData a;
+        a.heading = 247.0;
+        a.lateral = 0.18;
+        a.longitudinal = -0.12;
+        a.pitch = (level == 0) ? 7.5 : ((level == 1) ? 33.0 : -22.0);
+        a.roll = (level == 0) ? -12.4 : ((level == 1) ? -36.0 : 47.0);
+        s.attitude().setData(a);
+    }
+    if (scene == 12) {
+        attitudeSwitch(s);
+    }
+    if (scene == 5) {
+        touchSequence(s);
+    }
+    if (scene == 13) {
+        closeStopsMusic(s);
+    }
+    s.draw(canvas);
+
+    std::ofstream out(argv[1], std::ios::binary);
+    out << "P6\n" << sdv::ui::kWidth << ' ' << sdv::ui::kHeight << "\n255\n";
+    for (const std::uint32_t p : pixels) {   // 0xAARRGGBB
+        const char rgbBytes[3] = {static_cast<char>((p >> 16U) & 255U), static_cast<char>((p >> 8U) & 255U), static_cast<char>(p & 255U)};
+        out.write(rgbBytes, 3);
+    }
+    return out.good() ? 0 : 1;
+}

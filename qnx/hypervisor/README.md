@@ -98,10 +98,12 @@ name every 0.5 s until a new guest's frames appear. Stop a guest with `slay -f q
 
 ## Crude cluster, Linux infotainment and touch (S06)
 
-`build.sh` also builds `ui/` (`cluster_app` for the QNX host, `lx_ui` for the Linux guest, and a native `selftest` that
-draws the scenes into image files on the laptop). `lx_ui` needs the aarch64 Linux cross compiler (Ubuntu:
-`sudo apt install gcc-aarch64-linux-gnu libc6-dev-arm64-cross`); without it the step says so and skips `lx_ui`. Put `lx_ui`
-into the Linux guest with `linux-guest/make_linux_guest.sh <cache> <out> <ui_dir>`; its `init` starts it.
+`build.sh` also builds `ui/`: `cluster_app` for the QNX host, a native `selftest` that draws the cluster scene into an image file on the
+laptop, and, from `ui/guest/` (C++17, S12), `lx_ui` for the Linux guest and a native `infotainment_selftest` for the infotainment scenes.
+`lx_ui` needs the aarch64 Linux C++ cross compiler (Ubuntu: `sudo apt install g++-aarch64-linux-gnu`); without it the step says so and skips
+`lx_ui`. Put `lx_ui` into the Linux guest with `linux-guest/make_linux_guest.sh <cache> <out> <ui_dir>`; its `init` starts it
+(`lx_ui <factory-hex> <frames-name> <touch-name> <seconds> <fps> [full] [verify] [wav=<file>] [autoplay]`, see the head of `ui/guest/lx_ui.cpp`).
+The sound goes through `host/audio_sink` on the host (S11; built with the other host programs by `host/build_host.sh`: `cluster_app`, `shm_show`, `shm_latest`, `audio_sink`, C++, S12).
 
 On the Pi, as root and detached (the processes end with the SSH session otherwise), after `shm_*` regions were removed with
 `rm -f /dev/shmem/QVMSHM-*` and with the Linux guest's device tree made as in `linux-guest/README.md`:

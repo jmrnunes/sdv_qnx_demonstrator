@@ -1,14 +1,13 @@
 #!/bin/bash
 # Build the hypervisor host image (an IFS) for the Raspberry Pi 4 from the SDP's own BSP build file.
 # Nothing from the BSP is copied into this repository: the stock build file is patched here, at build time.
-# Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [tests_dir [ui_dir [tools_dir]]]
+# Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [hostbin_dir [tools_dir]]
 #   tools_dir: fdt_gicv2 (built by build.sh) for /bin; with it the image also carries host/demo.sh, which starts the whole scene at boot.
-#   ui_dir (built by ui/build_ui.sh): puts cluster_app in /bin of the image (docs/studies/S06).
-#   tests_dir (built by tests/build_tests.sh): puts shm_host, shm_show and touch_probe in /bin of the image (docs/studies/S04).
+#   hostbin_dir (built by host/build_host.sh): puts cluster_app, shm_show, shm_latest, shm_host and touch_probe in /bin of the image (docs/studies/S04, S06, S07, S12).
 #   needs the SDP environment (source <sdp>/qnxsdp-env.sh) and a Pi 4 BSP on which `make` was already run.
 set -euo pipefail
 HERE=$(dirname "$(realpath "$0")")
-BSP=$(realpath "${1:?Pi 4 BSP directory}"); OUT=$(realpath -m "${2:?output directory}"); TESTS=${3:-}; UI=${4:-}; TOOLS=${5:-}
+BSP=$(realpath "${1:?Pi 4 BSP directory}"); OUT=$(realpath -m "${2:?output directory}"); HOSTBIN=${3:-}; TOOLS=${4:-}
 mkdir -p "$OUT"
 SRC="$BSP/images/rpi4.build"; BUILD="$OUT/rpi4-hyp.build"
 [ -f "$SRC" ] || { echo "$SRC not found"; exit 1; }
@@ -128,18 +127,14 @@ libmtouch-hid.so
 /etc/system/config/mtouch.conf=$OUT/mtouch.conf
 /etc/system/config/scaling.conf=$OUT/scaling.conf
 EOF
-if [ -n "$TESTS" ]; then
-  [ -x "$TESTS/shm_host" ] || { echo "$TESTS/shm_host not found"; exit 1; }
-  # in the image, not on the SD card: the FAT partition has no execute permission
-  for t in shm_host shm_show touch_probe shm_latest; do
-    [ -x "$TESTS/$t" ] && printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$TESTS")/$t" >> "$BUILD"
-  done
-fi
 # mkifs writes .sym files (symbols of QNX binaries) into the current directory: run it in the output folder
 cd "$OUT"
-if [ -n "$UI" ]; then
-  [ -x "$UI/cluster_app" ] || { echo "$UI/cluster_app not found"; exit 1; }
-  printf '\n[uid=0 gid=0 perms=0755] /bin/cluster_app=%s\n' "$(realpath "$UI")/cluster_app" >> "$BUILD"
+if [ -n "$HOSTBIN" ]; then
+  # in the image, not on the SD card: the FAT partition has no execute permission
+  for t in cluster_app shm_show shm_latest shm_host touch_probe; do
+    [ -x "$HOSTBIN/$t" ] || { echo "$HOSTBIN/$t not found"; exit 1; }
+    printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$HOSTBIN")/$t" >> "$BUILD"
+  done
 fi
 if [ -n "$TOOLS" ]; then
   [ -x "$TOOLS/fdt_gicv2" ] || { echo "$TOOLS/fdt_gicv2 not found"; exit 1; }

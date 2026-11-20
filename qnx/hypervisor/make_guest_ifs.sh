@@ -2,8 +2,8 @@
 # Build a QNX guest image from the SDP's hypervisor guest BSP build file, with the shared-memory test program
 # added and started at boot (docs/studies/S04). Nothing from the BSP is copied into this repository: the BSP's
 # build file is patched here, at build time. The image is built here, NOT packed into the host image (S01, problem 1).
-# Usage: make_guest_ifs.sh <guest_bsp_dir> <tests_dir> <out_file> [seconds [fps [mode]]]
-#   needs the SDP environment, a guest BSP on which `make` was already run, and tests built by tests/build_tests.sh.
+# Usage: make_guest_ifs.sh <guest_bsp_dir> <hostbin_dir> <out_file> [seconds [fps [mode]]]
+#   needs the SDP environment, a guest BSP on which `make` was already run, and the programs built by host/build_host.sh.
 set -euo pipefail
 BSP=$(realpath "${1:?guest BSP directory}"); TESTS=$(realpath "${2:?directory with shm_guest}"); OUT=$(realpath -m "${3:?output ifs}")
 SECS=${4:-30}; FPS=${5:-60}; MODE=${6:-0}   # mode 0: frames a reader can check, 1: a picture to look at (tests/shm_guest.c)

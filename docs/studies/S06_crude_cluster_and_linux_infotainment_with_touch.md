@@ -1,6 +1,8 @@
 # S06: a crude cluster on the host, a crude infotainment in the Linux guest, and touch
 
 Status: **works in a first test** (2026-11-13). Looks are deliberately crude; the point was to see the paths work.
+
+Note (2026-11-19, [S12](S12_conversion_to_cpp.md)): the C files named below were converted to C++ and moved: the infotainment and the attitude application to `qnx/hypervisor/ui/guest/` (`infotainment.cpp`, `attitude.cpp`, `music.cpp`, `lx_ui.cpp`), the cluster scene to `ui/cluster/`, the cluster app and the viewer to `host/`, the drawing code to `ui/common/`. This study describes what was built and measured at the time, with the C names.
 Risk register: R2 (Linux guest and shared memory), R4 (the two screens), and the plan's split of cluster and infotainment.
 Follows [S04](S04_display_ownership_under_the_hypervisor.md) (who owns the screens) and
 [S05](S05_linux_guest_on_the_pi4_hypervisor.md) (the Linux guest).

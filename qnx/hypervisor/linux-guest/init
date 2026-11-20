@@ -35,12 +35,12 @@ if cmp /tmp/pat /tmp/back; then echo "R2: bulk 4 KB write/read equal"; else echo
 echo "R2: done"
 if [ -x /bin/lx_ui ]; then
     # bulk access through the /dev/mem mapping (R2): 3 s with the C library's memcpy, then the UI itself, also with memcpy (faster than a loop of 64-bit stores, S09)
-    echo "R2: memcpy probe"; /bin/lx_ui 1c050000 lxprobe lxprobet 3 30 memcpy; echo "R2: memcpy probe exit status $?"
+    echo "R2: memcpy probe"; /bin/lx_ui 1c050000 lxprobe lxprobet 3 30; echo "R2: memcpy probe exit status $?"
     # frame rate of the UI: lxfps=N on the kernel command line (linux_guest.qvmconf), default 30
     FPS=$(sed -n 's/.*lxfps=\([0-9][0-9]*\).*/\1/p' /proc/cmdline); [ -n "$FPS" ] || FPS=30
     echo "R2: UI frame rate $FPS"
     # the music app's audio (S11): a track in /music, if the image has one, is played into the shared audio ring
-    [ -f /music/track.wav ] && export LX_WAV=/music/track.wav
-    /bin/lx_ui 1c050000 lxfb lxtouch 0 $FPS memcpy &
+    WAV=; [ -f /music/track.wav ] && WAV=wav=/music/track.wav
+    /bin/lx_ui 1c050000 lxfb lxtouch 0 $FPS $WAV &
 fi
 while true; do sleep 3600; done
