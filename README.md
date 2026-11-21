@@ -341,7 +341,7 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
   fault injection, or analysis only?
 - Is QEMU a second target, so that the project runs without any hardware?
 - The panels: how both are connected to the Pi 4 and driven under QNX, and which one takes the touch input (sizes and resolutions are decided).
-- The remaining hardware: the remote's power and board, the ESP32 board model, the
+- The remaining hardware: the remote's power and board, the
   lidar's mechanics and the sensor mounting height.
 - How the I2C devices on the vehicle board are split across buses, how the lidar's
   range sensors get their addresses at start-up, and how the lidar's position is

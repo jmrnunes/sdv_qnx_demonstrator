@@ -36,17 +36,17 @@ CHANNEL_USE = {0: "right blinker", 1: "left blinker", 2: "brake / rear presence"
 # one plug per corner (a channel can feed two plugs), the beams and fog are front only, brake and reverse
 # rear only. The two-LED plugs carry the left and right LED of the pair, one wire each.
 GROUPS = [
-    ("J_BLINK_R_F", "BLINK FR", 0, 1, 270), ("J_BLINK_R_R", "BLINK RR", 0, 1, 270),
-    ("J_BLINK_L_F", "BLINK FL", 1, 1, 270), ("J_BLINK_L_R", "BLINK RL", 1, 1, 270),
-    ("J_BRAKE", "BRAKE+POS", 2, 2, 270), ("J_LOW", "LOW BEAM", 3, 2, 47),
+    ("J_BLINK_R_F", "BLINK FR", 0, 1, 330), ("J_BLINK_R_R", "BLINK RR", 0, 1, 330),
+    ("J_BLINK_L_F", "BLINK FL", 1, 1, 330), ("J_BLINK_L_R", "BLINK RL", 1, 1, 330),
+    ("J_BRAKE", "BRAKE+POS", 2, 2, 330), ("J_LOW", "LOW BEAM", 3, 2, 47),
     ("J_HIGH", "HIGH BEAM", 4, 2, 47), ("J_FOG", "FOG FRONT", 5, 4, 100),
     ("J_REV", "REVERSE", 6, 2, 47),
-    ("J_FOG_REAR", "FOG REAR", 5, 2, 470),             # same channel as the front fog (Jorge); red about 2.0 V; 470 not 270 because the channel now feeds 6 LEDs
+    ("J_FOG_REAR", "FOG REAR", 5, 2, 470),             # same channel as the front fog (Jorge); red about 2.0 V; 470 not 330 because the channel now feeds 6 LEDs
     # Spare plugs for the two free channels (Jorge: "just in case"): one LED each, WITH a series resistor so an
     # LED can never be plugged straight onto an output; the value is a placeholder, change it for the LED used.
-    ("J_SPARE1", "SPARE 1", 10, 1, 270), ("J_SPARE2", "SPARE 2", 11, 1, 270),
+    ("J_SPARE1", "SPARE 1", 10, 1, 330), ("J_SPARE2", "SPARE 2", 11, 1, 330),
 ]
-RGB = ("J_RGB", "RGB", (7, 8, 9), (270, 47, 47))      # common-cathode RGB: red about 2.0 V, green and blue about 3.0 V
+RGB = ("J_RGB", "RGB", (7, 8, 9), (330, 47, 47))      # common-cathode RGB: red about 2.0 V, green and blue about 3.0 V
 
 XH = "Connector_JST:JST_XH_B{n}B-XH-A_1x{n:02d}_P2.50mm_Vertical"
 SOCK4 = "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical"

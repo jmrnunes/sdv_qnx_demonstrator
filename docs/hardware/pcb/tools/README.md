@@ -17,6 +17,7 @@ file). Do not overwrite the committed files without reviewing the new board.
 | `make_pcb.py` | Places the footprints (reads the placement file) and checks overlaps and edges. |
 | `route_pcb.py`, `ses_import.py` | Route with Freerouting, import the result, fill the ground plane, run KiCad's design-rule check. |
 | `render_pcb.py` | Draws a preview image of a board file. |
+| `add_esp32_silk.py` | Adds the ESP32 pin names as silkscreen to the vehicle board file (`python3 add_esp32_silk.py in.kicad_pcb out.kicad_pcb`). Run on the committed file after routing; the generators above do not produce these labels. |
 | `make_connector_table.py`, `make_resistor_table.py`, `make_connection_list.py` | Write the connector table (vehicle), resistor table (LED) and the connection list (vehicle). |
 | `placement.json`, `led_placement.json` | Saved placements (reference to x, y, rotation). |
 

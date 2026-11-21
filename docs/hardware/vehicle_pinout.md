@@ -5,9 +5,9 @@ wiring can be done by hand or drawn into a custom board without redoing the
 reasoning. It follows the decisions in section 6 and the decision log of the
 [README](../../README.md) and the parts in the [shopping list](shopping_list.md).
 
-The GPIO numbers are what matters. They do not depend on the board. The drawing in
-section 1 assumes the common 38-pin ESP32-DevKitC pin order, with the antenna end at
-the top. If the board that is bought differs, redraw the drawing from the table in
+The GPIO numbers are what matters. They do not depend on the board. The board is the
+ESP32-DevKitC V4 (38 pins); the drawing in section 1 follows its pin order, with the
+antenna end at the top. If another board is used, redraw the drawing from the table in
 section 2.
 
 ## 1. Drawing
@@ -166,7 +166,7 @@ console and the reserved UART stay as plain pin headers.
 
 ## 7. Open points
 
-- The ESP32 board model, which fixes the drawing in section 1.
+- The row spacing of the ESP32 board's two sockets on the vehicle board is assumed to be 25.4 mm (caliper check pending).
 - The Pico's I2C address, and the INA219's.
 - The ultrasonic supply voltage (5 V with dividers is the plan).
 - Channel 12 is free; 10 and 11 are the carrier's spare plugs.

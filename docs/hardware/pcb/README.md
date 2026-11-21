@@ -28,6 +28,7 @@ and these files must agree, and the pinout is the place for the reasoning.
 
 ## Vehicle board: decisions
 
+- The ESP32 is the ESP32-DevKitC V4 dev board (38 pins), in two 19-pin female sockets.
 - 5 V is the only supply that enters the board (screw terminal J1, from an external step-down).
   There is no converter, battery input or reverse-polarity protection on the board; a fuse and
   polarity protection belong outside it. A Schottky diode (D1) feeds the ESP32's 5 V pin.
@@ -50,22 +51,32 @@ common ground. The resistor values are starting values from typical LED voltages
 
 | Plug | LEDs | PCA9685 channel | Resistor |
 |---|---|---|---|
-| BLINK FR, BLINK RR (right, front/rear) | 1 amber each | 0 | 270 |
-| BLINK FL, BLINK RL (left, front/rear) | 1 amber each | 1 | 270 |
-| BRAKE+POS (rear) | 2 red; dim = presence, full = brake | 2 | 270 |
+| BLINK FR, BLINK RR (right, front/rear) | 1 amber each | 0 | 330 |
+| BLINK FL, BLINK RL (left, front/rear) | 1 amber each | 1 | 330 |
+| BRAKE+POS (rear) | 2 red; dim = presence, full = brake | 2 | 330 |
 | LOW BEAM (front) | 2 white; dimmed = front presence | 3 | 47 |
 | HIGH BEAM (front) | 2 white | 4 | 47 |
 | FOG FRONT | 4 white | 5 | 100 |
 | FOG REAR | 2 red, on the same channel 5 as the front fog | 5 | 470 |
 | REVERSE (rear) | 2 white | 6 | 47 |
-| RGB (cabin, common cathode) | red, green, blue | 7, 8, 9 | 270 / 47 / 47 |
-| SPARE 1, SPARE 2 | 1 LED each, with a series resistor | 10, 11 | 270 (placeholder) |
+| RGB (cabin, common cathode) | red, green, blue | 7, 8, 9 | 330 / 47 / 47 |
+| SPARE 1, SPARE 2 | 1 LED each, with a series resistor | 10, 11 | 330 (placeholder) |
 
 Channels 12 to 15 (module group 4) stay free: the servos plug onto them from above, through the
 notch in the carrier (steering servos and the Park lock on 13 to 15). The front plugs are on the
 left edge of the carrier and the rear plugs on the right edge; which side is the truck's front
 depends on how the carrier sits in the vehicle and is not fixed by the design.
 Full list: [led_carrier/resistor_table.md](led_carrier/resistor_table.md).
+
+## Pin labels added after the order (2026-11-12)
+
+`vehicle_board/vehicle_board.kicad_pcb` now carries the ESP32 pin names as front silkscreen between the
+two socket rows (38 texts, added with `tools/add_esp32_silk.py`), so each terminal can be identified in a
+later review of the board. Nothing else in the file changed (same footprints, tracks and nets; the design-rule
+check gives the same result). **The gerbers, the PDFs and the renders in this folder were made before this and do not
+show the labels**; they are to be regenerated from the `.kicad_pcb`. Until then, the `.kicad_pcb` is the
+current design and the gerbers are the files sent to the fabricator. The dev board covers these labels once
+it is plugged in.
 
 ## Checks done (2026-11-11) and not done
 
