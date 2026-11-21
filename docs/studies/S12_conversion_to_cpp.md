@@ -45,7 +45,7 @@ The applications of the infotainment implement an interface (`Application`); the
 ## Changes of behaviour made together with the conversion
 
 - Closing an application from the list of open applications now stops it: the music stops (found in use; it was the same in the C version). Going home or back does not stop it.
-- `lx_ui`: the `u64` copy option is gone (only `memcpy` has been used since S09); options are `full`, `verify`, `wav=<file>` and `autoplay` instead of environment variables.
+- `lx_ui`: the `u64` copy option is gone (only `memcpy` has been used since S09); options are `full`, `verify`, `wav=<file>` (later `track=<file>`, S11: a WAV or MP3 file) and `autoplay` instead of environment variables.
 - The viewer (`shm_show`) checks that the frame size the guest announces fits the region (and is at most 4096 pixels a side) before it reads the frames; the C version trusted the guest's header.
 - The cluster's random data uses a different random generator (the values differ, the behaviour does not).
 
@@ -85,4 +85,4 @@ phases of the same version is larger than the difference between the versions. T
 - No MISRA checker was run, and the deviation list above comes from reading the code, not from a tool. The conversion cannot be called compliant until a checker with the licensed rules has been run.
 - `tests/shm_guest` (runs in the QNX guest) and the other test programs were compiled and linked into the images, but not run after the conversion. The guest BSP's build file names `libc++.so` where the
   loader looks for `libc++.so.2`: not checked whether the guest finds it.
-- The host supervisor (`host/demo.sh`) is a shell script and was not changed; `io-snd` and `audio_sink` are still started by hand (S11).
+- The host supervisor (`host/demo.sh`) is a shell script and was not converted. It was changed afterwards to start `io-snd` and `audio_sink` at boot (S11).

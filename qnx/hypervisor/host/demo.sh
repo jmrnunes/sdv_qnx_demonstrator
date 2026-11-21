@@ -1,8 +1,9 @@
 #!/bin/ksh
 # Host supervisor for the demonstrator scene (docs/studies/S07): started at boot by /scripts/graphics_start.sh, after Screen
 # and the touch service are up. Starts the cluster (7 inch panel), the viewer for the Linux guest's frames and touch (10.1 inch
-# panel) and the Linux guest, and starts each of them again a second after it exits. Everything is logged in /tmp:
-# /tmp/demo.log (starts and exits), /tmp/cluster.log, /tmp/viewer.log, /tmp/linux.log (the guest's console).
+# panel) and the Linux guest, and starts each of them again a second after it exits. Last of all it starts the sound (S11): io-snd
+# for the USB dongle and audio_sink, which plays what the guest puts in the audio ring. Everything is logged in /tmp:
+# /tmp/demo.log (starts and exits), /tmp/cluster.log, /tmp/viewer.log, /tmp/linux.log (the guest's console), /tmp/iosnd.log, /tmp/audio.log.
 # Create /boot/no-demo on the card to switch this off (for example to start things by hand). Creating /tmp/demo.stop makes the
 # supervisors and the watchdog stop after the processes they run have exited (remove it again before restarting).
 export LD_LIBRARY_PATH=/proc/boot:/usr/lib/graphics/drm-rpi5
@@ -87,8 +88,26 @@ soc_temp() {
     done
 }
 
+# Sound (S11). Started last and in the background, after SOUND_DELAY seconds (default 15, can be set in /boot/demo.local) so that
+# it does not compete with the start of the scene, and nothing in the scene waits for it: with no dongle, or if io-snd fails, the
+# scene runs as before, only without sound. io-snd puts itself in the background and returns; audio_sink is supervised like the
+# others (names audio_PRIO, audio_CPU, audio_RUNMASK in /boot/demo.local; it runs at the default priority, below the cluster) and
+# waits by itself for the region that the guest creates. The folder of the driver .so files is added to the library path for
+# these two only.
+sound() {
+    [ -f /boot/demo.local ] && . /boot/demo.local
+    sleep ${SOUND_DELAY:-15}
+    [ -f /tmp/demo.stop ] && return
+    export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/lib/dll
+    echo "$(date): start io-snd" >> $LOG
+    io-snd -c /etc/system/config/sound/io_snd_usb.conf >> /tmp/iosnd.log 2>&1 < /dev/null
+    echo "$(date): io-snd returned with status $?" >> $LOG
+    supervise audio audio_sink QVMSHM-lxaudio
+}
+
 soc_temp &
 supervise cluster cluster_app 1 0 &
 [ -n "$LX" ] && supervise viewer shm_show QVMSHM-lxfb 0 0 QVMSHM-lxtouch &
 [ -n "$LX" ] && supervise linux linux_guest &
 [ -n "$LX" ] && watchdog &
+[ -n "$LX" ] && sound &

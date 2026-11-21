@@ -1,6 +1,6 @@
 # S11: sound from the infotainment (Linux guest) through the host's USB sound dongle
 
-Status: **works in a first test on the Pi (2026-11-19); started by hand, not yet started at boot; the track is a 40 s clip of the author's own soundtrack, converted for the test.**
+Status: **works on the Pi (tested 2026-11-19) and starts at boot (2026-11-20; a boot without the dongle is not tested); the guest decodes MP3 files (the full 190 s soundtrack of the author's own) since 2026-11-20.**
 Risk register: none directly; follows [S09](S09_infotainment_layout.md). The knob and the music application's play button were meant to control sound
 (`docs/architecture/infotainment_design.md`, section 2).
 
@@ -27,9 +27,9 @@ QNX host, which owns the USB sound dongle, through a shared-memory ring like the
   a header (format, `playing`, `volume`, `head`, `tail`, a gap counter) and 256 KB of 16-bit PCM (1.5 s at 44.1 kHz stereo).
   Considered and not chosen: PCM over a virtual network with TCP (needs a network between guest and host, a network stack and its device thread on the host, and a larger interface to argue about in the safety analysis).
   SOME/IP is meant for service calls and signals, not a sample stream. **This choice rests on reasoning about the load and the interference, not on a measurement of the alternatives.**
-- **Guest** (`qnx/hypervisor/ui/guest/audio_player.cpp`, class `AudioPlayer`, used by `lx_ui`; first written in C as `ui/lx_audio.h` and then converted, S12): reads a 16-bit PCM WAV file into memory and, in its own thread, keeps about 90 ms queued in the ring while the music application plays; it publishes the knob level and the play state.
+- **Guest** (`qnx/hypervisor/ui/guest/audio_player.cpp`, class `AudioPlayer`, used by `lx_ui`; first written in C as `ui/lx_audio.h` and then converted, S12): opens a track (a WAV or an MP3 file, class `PcmSource` in `ui/guest/pcm_source.cpp`) and, in its own thread, keeps about 90 ms queued in the ring while the music application plays; it publishes the knob level and the play state.
   The ring is written in 64-byte blocks at 64-byte positions, like the frame copy (device memory). The track loops. One track only for now: every list entry plays the same file.
-  The WAV file is `/music/track.wav` in the guest's image, if there is one; `init` then starts `lx_ui` with `wav=/music/track.wav`. Without the file there is no audio ring and nothing changes.
+  The track is `/music/track.mp3` (or `/music/track.wav`) in the guest's image, if there is one; `init` then starts `lx_ui` with `track=<that file>`. Without a track there is no audio ring and nothing changes. `linux-guest/make_linux_guest.sh <cache> <out> <ui_build_dir> <track>` puts the track in the image.
 - **Host** (`qnx/hypervisor/host/audio_sink.cpp`): maps the region, applies the volume (squared curve) to the PCM and pipes it to `aplay`. The guest is not safety related, so nothing in the region is trusted: format, counters and volume are checked before use,
   the sink never waits for the guest (an empty ring is silence, out-of-range counters make it drop the ring and go on), it plays only while `playing` is set, and it maps the region again if the guest was restarted and made a new one.
   A gap is counted when the sound card has played everything written and the next data is late.
@@ -57,10 +57,15 @@ QNX host, which owns the USB sound dongle, through a shared-memory ring like the
 
 ## Not done / open
 
-- Not started at boot: `io-snd` and `audio_sink` are started by hand (and live in RAM). To be started last and without waiting for the dongle in `host/demo.sh`, so that a missing dongle can never stop the scene.
+- **Started at boot**: `host/demo.sh` starts `io-snd` and then `audio_sink` last, in the background, 15 s after the scene (`SOUND_DELAY`), and the scene never waits for them. The host image carries `io-snd`, `aplay`, `libasound`, the dongle's driver and the SDP's `io_snd_usb.conf` (`make_host_ifs.sh`). Checked on the Pi after a reboot from the card: `io-snd` returned 0 and stayed up, `/dev/snd` appeared, `audio_sink` mapped the region, and the author confirmed that the sound plays and the touch works.
+  The first image built for this did not work: `io-snd` exited at once with status 255 and the system log said "Unable to open swmix DLL". The SDP's USB configuration switches on a software mixer (`sw_mixer_ms`) and an input splitter, so `snd-swmix.so` and `snd-splitter.so` have to be in the image as well; with them it works. (`snd-restore.so` was not loaded in the log, so it is not included.)
+  **Not tested: no dongle plugged in.** `demo.sh` is written so that the scene cannot wait for the sound, but a boot without the dongle has not been tried; to be tested by the author.
 - The knob level is scaled in the host only; whether the level goes to the mixer as well, the audio of the real tracks, how tracks are chosen, and video are open.
 - The track: the test clip is the first 40 seconds of the author's own track made for the demonstration video, which he owns (the ownership certificate is in the repository, next to the track). The track and the certificate are in `docs/demo_video/soundtrack/`; a note about them may be added later. Video playback is for later.
-  MP3 decoding in the guest needs a decoder (a candidate, not checked or added: the single-header dr_mp3, public domain or MIT-0); the test used a WAV made on the laptop (a 40 s clip is 7 MB in the guest's image).
+  **MP3 (2026-11-20):** the guest decodes MP3 with **dr_mp3** (David Reid, public domain or MIT-0, built on minimp3, CC0; `ui/third_party/dr_mp3.h`, notice in `NOTICE`, implementation compiled as C in `ui/guest/mp3_impl.c`). The file is held in memory (6 MB) and decoded as it is read, so the image carries the file and not the decoded sound (the earlier 40 s WAV clip was 7 MB). Decoding is part of the audio thread; there are no other threads, no files and no C stdio in the decoder.
+  A WAV file still works. Checked on the laptop with `ui/guest/audio_selftest` (it runs the guest's source code natively) against an independent decoder (the Python library `soundfile`, on libsndfile) on the 189.79 s track: the largest difference over all 8,369,739 frames is 1 of 32768 and there is no offset; one pass is exactly the file's frame count and the second pass is identical to the first, so the loop has no gap. A missing, corrupt or unsupported file gives a message and no audio (the rest of the screen runs); a truncated MP3 plays and loops.
+  On the Pi: the guest opened the MP3 (44.1 kHz, 2 channels) from the image and the author listened to it for a while and said it sounded fine so far (a long listen is not recorded). The processor load of decoding in the guest on the Pi was not measured; a long run with the full track, and the loop at the track's end on the Pi, are not checked.
+  The music app shows the real title, length and format and its bars follow the sound (S13).
 - Priority of the sink and of `aplay` relative to the cluster is not set; the cluster runs at 25 and these run at the default 10.
 - The right channel of the dongle's mixer read as muted once (unexplained); the sink scales the samples itself and does not use the mixer.
 - A long run (hours) and a restart of the guest while playing were not tested.

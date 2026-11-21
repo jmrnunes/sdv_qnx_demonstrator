@@ -1,13 +1,15 @@
 /* Infotainment for the Linux guest (docs/studies/S06; layout in S09 and docs/architecture/infotainment_design.md; C++17, S12). Runs inside the
  * guest (a static aarch64 Linux program).
- *   lx_ui <factory-paddr-hex> <frames-name> <touch-name> <seconds (0 = forever)> <fps> [full] [verify] [wav=<file>] [autoplay]
+ *   lx_ui <factory-paddr-hex> <frames-name> <touch-name> <seconds (0 = forever)> <fps> [full] [verify] [track=<file>] [viz-delay=<ms>] [autoplay]
  * Creates two shared regions through the shmem vdev's factory page (MMIO, /dev/mem): one for frames (layout in tests/shm_frame.h, 1280 x 800,
  * two slots) and one for touch events (tests/shm_touch.h). Draws the infotainment (a static background once, then the changing parts every
  * frame) into ordinary memory, copies the frame into the shared slot, publishes it, and reads the touch events the host forwards.
  * The copy into the shared region goes through a /dev/mem mapping, which the kernel maps as device memory; it uses memcpy (S09). Only what
  * changed since the slot was last written is copied, unless `full` is given: the copy through the mapping is the slowest step (S06, S09).
- * `verify` reads every 50th slot back and compares it (a test aid). With `wav=` the music application's sound is sent to the host through a
- * third region, `lxaudio` (S11); `autoplay` plays without the play button (a test aid). */
+ * `verify` reads every 50th slot back and compares it (a test aid). With `track=` (a .wav or .mp3 file) the music application's sound is sent to the host through a
+ * third region, `lxaudio` (S11); `autoplay` plays without the play button (a test aid). The music
+ * application's bars follow the sound (S13); `viz-delay=<ms>` (default 250) is how long after it is written to the ring the sound is heard, besides what is queued
+ * there, so that the bars and the sound agree. */
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -82,8 +84,9 @@ struct Options {
     double fps{30.0};
     bool changedOnly{true};
     bool verify{false};
-    std::string wav;
+    std::string track;
     bool autoplay{false};
+    double vizDelayMs{250.0};
 };
 
 bool parseOptions(int argc, char** argv, Options& o)
@@ -104,8 +107,12 @@ bool parseOptions(int argc, char** argv, Options& o)
             o.verify = true;
         } else if (arg == "autoplay") {
             o.autoplay = true;
-        } else if (arg.substr(0, 4) == "wav=") {
-            o.wav = std::string(arg.substr(4));
+        } else if (arg.substr(0, 6) == "track=") {
+            o.track = std::string(arg.substr(6));
+        } else if (arg.substr(0, 10) == "viz-delay=") {
+            if (!sdv::ui::parseDouble(arg.substr(10), o.vizDelayMs) || (o.vizDelayMs < 0.0) || (o.vizDelayMs > 2000.0)) {
+                return false;
+            }
         } else if (arg == "memcpy") {
             // accepted and ignored: memcpy is the only copy there is (S09)
         } else {
@@ -259,7 +266,7 @@ int main(int argc, char** argv)
 {
     Options options;
     if (!parseOptions(argc, argv, options)) {
-        std::cerr << "usage: " << argv[0] << " factory-hex frames-name touch-name seconds fps [full] [verify] [wav=<file>] [autoplay]\n";
+        std::cerr << "usage: " << argv[0] << " factory-hex frames-name touch-name seconds fps [full] [verify] [track=<file>] [viz-delay=<ms>] [autoplay]\n";
         return 2;
     }
     const PhysicalMemory memory;
@@ -284,9 +291,9 @@ int main(int argc, char** argv)
 
     AudioPlayer audio;
     bool haveAudio = false;
-    if (!options.wav.empty()) {   // the audio ring is made only if a track was named and loads
+    if (!options.track.empty()) {   // the audio ring is made only if a track was named and loads
         const Region ring = factory.create("lxaudio", sizeof(shm_audio_ring));
-        haveAudio = ring.valid() && audio.start(ring.at<shm_audio_ring>(0U), options.wav);
+        haveAudio = ring.valid() && audio.start(ring.at<shm_audio_ring>(0U), options.track);
     }
     std::cout << "lx_ui: frames " << kWidth << 'x' << kHeight << " at " << std::fixed << std::setprecision(0) << options.fps << " fps, copy memcpy"
               << (options.changedOnly ? ", changed parts only" : ", whole frame") << std::endl;
@@ -295,6 +302,9 @@ int main(int argc, char** argv)
     if (!ui.init()) {
         std::cerr << "lx_ui: a font could not be baked\n";
         return 1;
+    }
+    if (haveAudio) {   // the music application shows the real track as the first entry of its list
+        ui.music().setTrackInfo(audio.title(), audio.seconds(), audio.kind());
     }
     const std::size_t pixelCount = static_cast<std::size_t>(kWidth) * static_cast<std::size_t>(kHeight);
     PixelBuffer back(pixelCount);
@@ -333,6 +343,7 @@ int main(int argc, char** argv)
         tPrev = d0;
         if (haveAudio) {   // the music application and the knob drive the audio thread
             audio.set(options.autoplay || ui.playing(), ui.volume(), ui.track());
+            ui.music().setSpectrum(audio.spectrum(options.vizDelayMs));
         }
         std::memcpy(back.bytes(), background.bytes(), back.size());
         ui.draw(backCanvas);

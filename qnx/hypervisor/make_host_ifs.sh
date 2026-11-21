@@ -3,7 +3,8 @@
 # Nothing from the BSP is copied into this repository: the stock build file is patched here, at build time.
 # Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [hostbin_dir [tools_dir]]
 #   tools_dir: fdt_gicv2 (built by build.sh) for /bin; with it the image also carries host/demo.sh, which starts the whole scene at boot.
-#   hostbin_dir (built by host/build_host.sh): puts cluster_app, shm_show, shm_latest, shm_host and touch_probe in /bin of the image (docs/studies/S04, S06, S07, S12).
+#   hostbin_dir (built by host/build_host.sh): puts cluster_app, shm_show, shm_latest, audio_sink, shm_host and touch_probe in /bin of the image (docs/studies/S04, S06, S07, S11, S12).
+#   The image also carries the SDP's sound server io-snd, its USB driver, mixer and splitter libraries, libasound, aplay and the SDP's io_snd_usb.conf, for the guest's audio (S11).
 #   needs the SDP environment (source <sdp>/qnxsdp-env.sh) and a Pi 4 BSP on which `make` was already run.
 set -euo pipefail
 HERE=$(dirname "$(realpath "$0")")
@@ -41,6 +42,9 @@ begin mtouch
 end mtouch
 CONF
 printf '1280x800:mode=scale\n1024x600:mode=scale\n' > "$OUT/scaling.conf"
+# 3c. Sound (S11): the SDP's own configuration file for a USB sound dongle is used where it is, not copied into the repository.
+SNDCONF="$QNX_TARGET/etc/system/config/sound/io_snd_usb.conf"
+[ -f "$SNDCONF" ] || { echo "$SNDCONF not found (QNX_TARGET set?)"; exit 1; }
 # 3. Add the hypervisor and the virtual devices. The guest images are NOT put inside this image: mkifs rewrites
 #    the physical address of an ELF file it packs, and qvm then cannot place the guest (see docs/studies/S01).
 #    They live on the SD card's FAT partition, which a startup script mounts at /boot.
@@ -126,12 +130,26 @@ libmtouch-calib.so.1
 libmtouch-hid.so
 /etc/system/config/mtouch.conf=$OUT/mtouch.conf
 /etc/system/config/scaling.conf=$OUT/scaling.conf
+
+################################################################################################
+## Sound for the Linux guest's audio (docs/studies/S11): io-snd with the USB dongle's driver, the software mixer and the input
+## splitter that the SDP's USB configuration switches on (without the mixer io-snd exits at once), and aplay, which
+## audio_sink starts to play the guest's PCM. Started by /scripts/demo.sh; the libraries they need besides
+## libasound (libusbdi, libslog2, libsecpol, libgcc_s, libc, libm) are already in the BSP's image.
+################################################################################################
+[uid=0 gid=0 perms=0755] /sbin/io-snd=io-snd
+[uid=0 gid=0 perms=0755] /bin/aplay=aplay
+/lib/dll/sndrv-ctrl-usb.so=sndrv-ctrl-usb.so
+/lib/dll/snd-swmix.so=snd-swmix.so
+/lib/dll/snd-splitter.so=snd-splitter.so
+libasound.so.5
+/etc/system/config/sound/io_snd_usb.conf=$SNDCONF
 EOF
 # mkifs writes .sym files (symbols of QNX binaries) into the current directory: run it in the output folder
 cd "$OUT"
 if [ -n "$HOSTBIN" ]; then
   # in the image, not on the SD card: the FAT partition has no execute permission
-  for t in cluster_app shm_show shm_latest shm_host touch_probe; do
+  for t in cluster_app shm_show shm_latest audio_sink shm_host touch_probe; do
     [ -x "$HOSTBIN/$t" ] || { echo "$HOSTBIN/$t not found"; exit 1; }
     printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$HOSTBIN")/$t" >> "$BUILD"
   done

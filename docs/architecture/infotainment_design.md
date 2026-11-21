@@ -56,7 +56,7 @@ QNX host owns the sound hardware (so that warnings can be mixed in on the host).
 
 **Open**
 
-- Not started at boot yet; one test track only; MP3 decoding, real tracks, video, and the priority of the audio programs next to the cluster.
+- One test track only; MP3 decoding, real tracks, video, and the priority of the audio programs next to the cluster. (The audio programs start at boot, S11; a boot without the dongle is not tested yet.)
 - The screen's own speakers cannot be used: they play only HDMI sound and the SDK has no HDMI audio driver for this board (S11).
 
 ## 3. The hazard button

@@ -2,12 +2,13 @@
  * file so that it can be looked at without the Pi, and compares nothing by itself: the files are compared with the ones the C version
  * drew (tools in docs/studies/S12).
  *   selftest out.ppm [scene]
- * Scenes: 0 home, 1 music playing, 2 music scrolled, 3 open-applications list, 4 attitude application, 5 touch sequence (music, scroll, tap,
- * knob, hazard, open applications, back), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch. */
+ * Scenes: 0 home, 1 music playing (list with the real track as first entry, bars from a made-up test spectrum), 2 music scrolled, 3 open-applications list, 4 attitude application, 5 touch sequence (music, scroll, tap,
+ * knob, hazard, open applications, back), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch, 13 closing the music card stops the music, 14 music with the real track selected. */
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <cmath>
 #include <vector>
 
 #include "infotainment.hpp"
@@ -31,6 +32,22 @@ void press(Infotainment& s, int x, int y)
     s.touch(x, y, TouchPhase::Up);
 }
 
+/* A test spectrum for the bars (a falling shape with some ripple) and, if `real`, the track's information as the program sets it from the file.
+ * The bars follow the levels over a tick, so one long tick makes them reach it. */
+void showSound(sdv::ui::Infotainment& s, bool real)
+{
+    sdv::ui::Spectrum levels{};
+    for (std::size_t i = 0U; i < levels.size(); ++i) {
+        const double k = static_cast<double>(i) / static_cast<double>(levels.size() - 1U);
+        levels[i] = static_cast<float>(0.85 - (0.45 * k) - (0.2 * std::fabs(std::sin(static_cast<double>(i) * 0.9))));
+    }
+    s.music().setSpectrum(levels);
+    if (real) {
+        s.music().setTrackInfo("Half time ascent", 189.79, "MP3, 44.1 kHz, stereo");
+    }
+    s.music().tick(0.0, 1.0);
+}
+
 void touchSequence(Infotainment& s)
 {
     namespace ui = sdv::ui;
@@ -48,7 +65,7 @@ void touchSequence(Infotainment& s)
     s.touch(60 + 40, 78, TouchPhase::Up);   // the knob: top, then right
     std::cerr << "after knob: volume " << s.volume() << '\n';
     press(s, 60, 700);
-    s.music().setLevel(1.0);
+    showSound(s, false);
     std::cerr << "after hazard press: on " << s.hazardOn() << '\n';
     press(s, Infotainment::slotX(kClimate) + 50, ui::kBarY + 40);
     press(s, 60, ui::kColumnIconY[2]);
@@ -109,7 +126,7 @@ int main(int argc, char** argv)
         s.setOpen(kMusic, true);
         s.music().setPlaying(true);
         s.music().setTrack(2);
-        s.music().setLevel(1.0);
+        showSound(s, true);
         s.setVolume(0.85);
         s.setHazard(true);
         if (scene == 2) {
@@ -150,6 +167,13 @@ int main(int argc, char** argv)
     }
     if (scene == 13) {
         closeStopsMusic(s);
+    }
+    if (scene == 14) {   // the real track is selected and plays
+        s.show(kMusic);
+        s.setOpen(kMusic, true);
+        s.music().setPlaying(true);
+        s.music().setTrack(0);
+        showSound(s, true);
     }
     s.draw(canvas);
 

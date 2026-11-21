@@ -1,6 +1,7 @@
 /* See music.hpp. */
 #include "music.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -57,10 +58,13 @@ void MusicApp::touchUp()
 
 void MusicApp::tick(double /*now*/, double dt)
 {
-    level_ = clampValue(level_ + ((playing_ ? 1.0 : -1.0) * dt * 2.5), 0.0, 1.0);   // the animation swells and settles in about 0.4 s
+    const float fall = static_cast<float>(dt * 2.0);   // a bar falls from the top to the bottom in half a second
+    for (std::size_t i = 0U; i < bars_.size(); ++i) {
+        bars_[i] = (target_[i] >= bars_[i]) ? target_[i] : std::max(target_[i], bars_[i] - fall);
+    }
 }
 
-void MusicApp::draw(const Canvas& f, const Fonts& fonts, double time) const
+void MusicApp::draw(const Canvas& f, const Fonts& fonts, double /*time*/) const
 {
     f.rect(kListX, kListY, kListW, kListH, kPanelDark);
     for (int i = 0; i < kTracks; ++i) {
@@ -77,12 +81,21 @@ void MusicApp::draw(const Canvas& f, const Fonts& fonts, double time) const
             f.triangle(static_cast<float>(kListX + 26), static_cast<float>((y + (kItemH / 2)) - 12), static_cast<float>(kListX + 26), static_cast<float>(y + (kItemH / 2) + 10),
                        static_cast<float>(kListX + 44), static_cast<float>((y + (kItemH / 2)) - 1), kAccent);
         }
-        TextBuffer<48> name;
-        name.append("Track ").appendInt(i + 1, 2);
+        const bool real = hasTrack_ && (i == 0);
+        TextBuffer<64> name;
+        if (real) {
+            name.append(title_.c_str());
+        } else {
+            name.append("Track ").appendInt(i + 1, 2);
+        }
         static_cast<void>(fonts.item.draw(f, static_cast<float>(kListX + 64), static_cast<float>(y + 42), sel ? kText : rgb(200U, 208U, 225U), name.c_str()));
-        static_cast<void>(fonts.sub.draw(f, static_cast<float>(kListX + 64), static_cast<float>(y + 72), kDim, "placeholder"));
+        static_cast<void>(fonts.sub.draw(f, static_cast<float>(kListX + 64), static_cast<float>(y + 72), kDim, real ? format_.c_str() : "placeholder"));
         TextBuffer<48> length;
-        length.appendInt(2 + ((i * 7) % 3)).append(":").appendInt((i * 17) % 60, 2);
+        if (real) {
+            length.appendInt(seconds_ / 60).append(":").appendInt(seconds_ % 60, 2);
+        } else {
+            length.appendInt(2 + ((i * 7) % 3)).append(":").appendInt((i * 17) % 60, 2);
+        }
         static_cast<void>(fonts.sub.draw(f, static_cast<float>(kListX + kListW - 24) - fonts.sub.width(length.c_str()), static_cast<float>(y + 42), kDim, length.c_str()));
     }
     f.rect(kListX, 0, kListW, kListY, kBackground);                                     // hides what the scroll pushed outside the list
@@ -93,21 +106,22 @@ void MusicApp::draw(const Canvas& f, const Fonts& fonts, double time) const
     f.rect((kListX + kListW) - 6, ty, 4, th, kDim);
     static_cast<void>(fonts.title.draw(f, static_cast<float>(kAreaX + 30), 56.0F, kText, "Music"));
 
-    f.rect(kVisX, kVisY, kVisW, kVisH, kPanelDark);                                     // the animation: bars that dance when playing
-    constexpr int bars = 28;
-    constexpr int barWidth = (kVisW - 40) / bars;
-    for (int i = 0; i < bars; ++i) {
-        const double t = time;
-        const double k = static_cast<double>(i) / static_cast<double>(bars - 1);
-        const double m = (0.5 + (0.5 * std::sin((t * 2.3) + (static_cast<double>(i) * 0.7)) * std::sin((t * 1.1) + (static_cast<double>(i) * 0.31)))) + (0.25 * std::sin((t * 4.1) - (static_cast<double>(i) * 0.9)));
-        const double h = 6.0 + (static_cast<double>(kVisH - 60) * clampValue(m * (1.0 - (0.45 * k)) * level_, 0.0, 1.0));
+    f.rect(kVisX, kVisY, kVisW, kVisH, kPanelDark);                                     // the animation: bars that follow the sound
+    constexpr int barWidth = (kVisW - 40) / kSpectrumBands;
+    for (int i = 0; i < kSpectrumBands; ++i) {
+        const double k = static_cast<double>(i) / static_cast<double>(kSpectrumBands - 1);
+        const double h = 6.0 + (static_cast<double>(kVisH - 60) * clampValue(static_cast<double>(bars_[static_cast<std::size_t>(i)]), 0.0, 1.0));
         const Colour c = rgb(static_cast<std::uint32_t>(40.0 + (215.0 * k)), static_cast<std::uint32_t>(120.0 + (70.0 * (1.0 - std::fabs((2.0 * k) - 1.0)))), static_cast<std::uint32_t>(220.0 - (160.0 * k)));
         f.rect(kVisX + 20 + (i * barWidth) + 2, kVisY + kVisH - 20 - static_cast<int>(h), barWidth - 4, static_cast<int>(h), c);
     }
-    TextBuffer<48> name;
-    name.append("Track ").appendInt(track_ + 1, 2);
+    TextBuffer<64> name;
+    if (hasTrack_ && (track_ == 0)) {
+        name.append(title_.c_str());
+    } else {
+        name.append("Track ").appendInt(track_ + 1, 2);
+    }
     static_cast<void>(fonts.item.draw(f, static_cast<float>(kVisX), 548.0F, kText, name.c_str()));
-    static_cast<void>(fonts.sub.draw(f, static_cast<float>(kVisX), 578.0F, kDim, playing_ ? "playing (made-up animation, no sound yet)" : "paused"));
+    static_cast<void>(fonts.sub.draw(f, static_cast<float>(kVisX), 578.0F, kDim, playing_ ? "playing" : "paused"));
     f.disc(static_cast<float>(kPlayCx), static_cast<float>(kPlayCy), 44.0F, kSelected);
     if (playing_) {
         f.rect(kPlayCx - 14, kPlayCy - 16, 8, 32, kText);

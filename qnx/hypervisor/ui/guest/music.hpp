@@ -3,7 +3,11 @@
  * and which one is read by the program that sends the sound to the host (S11). The animation runs on made-up data. */
 #ifndef SDV_GUEST_MUSIC_HPP
 #define SDV_GUEST_MUSIC_HPP
+#include <string>
+#include <utility>
+
 #include "application.hpp"
+#include "spectrum.hpp"
 
 namespace sdv::ui {
 
@@ -15,7 +19,16 @@ public:
     /* Set-up for the program start and for the self test. */
     void setPlaying(bool isPlaying) noexcept { playing_ = isPlaying; }
     void setTrack(int newTrack) noexcept { track_ = newTrack; }
-    void setLevel(double level) noexcept { level_ = level; }
+    /* The real track, shown as the first entry of the list: its title, its length in seconds and a line about its format. */
+    void setTrackInfo(std::string title, double seconds, std::string format)
+    {
+        title_ = std::move(title);
+        seconds_ = static_cast<int>(seconds + 0.5);
+        format_ = std::move(format);
+        hasTrack_ = true;
+    }
+    /* The levels (0..1) the bars move to; the bars rise at once and fall back over about half a second. */
+    void setSpectrum(const Spectrum& levels) noexcept { target_ = levels; }
     void setScroll(double newScroll) noexcept { scroll_ = newScroll; }
     double scroll() const noexcept { return scroll_; }
 
@@ -30,7 +43,12 @@ private:
     bool playing_{false};
     int track_{0};
     double scroll_{0.0};   // the list's scroll offset in pixels
-    double level_{0.0};    // the animation's strength, 0..1, rises while playing and decays when paused
+    Spectrum target_{};    // the latest levels from the sound
+    Spectrum bars_{};      // what is drawn: follows target_ up at once and down smoothly
+    bool hasTrack_{false};
+    std::string title_;
+    int seconds_{0};
+    std::string format_;
     int dragStartY_{0};    // a drag in the list
     bool dragMoved_{false};
     double dragStartScroll_{0.0};

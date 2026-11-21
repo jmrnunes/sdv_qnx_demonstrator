@@ -45,5 +45,6 @@ spike and link them.
 | [S08](S08_cluster_look_from_a_reference_picture.md) | The cluster's look, adapted from a reference picture | first version drawn on the laptop (2026-11-18) |
 | [S09](S09_infotainment_layout.md) | The infotainment layout: constant column, application bar, music application | drawn, used by hand on the panel: touch works, the knob feels good (2026-11-19) |
 | [S10](S10_attitude_application.md) | The attitude application (aircraft and raw modes, yellow and red warning), simulated data | drawn and checked on the laptop, on the card; not yet used by hand (2026-11-19) |
-| [S11](S11_audio_from_the_linux_guest.md) | Sound from the infotainment (Linux guest) to the host's USB dongle through a shared-memory ring | works in a first test, started by hand (2026-11-19) |
+| [S11](S11_audio_from_the_linux_guest.md) | Sound from the infotainment (Linux guest) to the host's USB dongle through a shared-memory ring | works, starts at boot, plays MP3 (2026-11-20) |
 | [S12](S12_conversion_to_cpp.md) | The conversion of the code under `qnx/` from C to C++17 for MISRA C++:2023: the Linux guest part and the QNX host programs | runs on the Pi, written and checked (2026-11-19) |
+| [S13](S13_music_visualiser_from_the_sound.md) | The music application shows the real track and bars that follow the sound | checked on the laptop, on the card; not yet judged on the Pi (2026-11-20) |
