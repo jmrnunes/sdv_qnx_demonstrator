@@ -5,6 +5,8 @@ available per week are not fixed yet, so these dates are targets to review each 
 not promises. Risks are in [risks.md](risks.md); the items most likely to stop the
 project come first.
 
+The dates below are superseded by the temporary [three-week plan](three_week_plan.md) (2026-11-20); the scope stays.
+
 | By | What is done | How we know |
 |---|---|---|
 | 8 November | Parts ordered, including the display panel. QNX boots on the Pi 4 with the serial console. The item definition is written and the HARA drafted for the first scenarios: no code is needed for this and it runs in parallel with the bench spikes | R1, R4 (panel choice) checked; order list closed; first HARA rows reviewed |
