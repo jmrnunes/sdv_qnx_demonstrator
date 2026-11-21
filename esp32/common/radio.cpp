@@ -11,10 +11,10 @@ namespace {
 ReceiveHandler handler = nullptr;
 const uint8_t kBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-void onPacket(const uint8_t* /*sender*/, const uint8_t* data, int size)
+void onPacket(const uint8_t* /*sender*/, const uint8_t* uncheckedData, int uncheckedSize)
 {
-    if (handler != nullptr && size > 0) {
-        handler(data, static_cast<size_t>(size));
+    if (handler != nullptr && uncheckedSize > 0) {
+        handler(uncheckedData, static_cast<size_t>(uncheckedSize));
     }
 }
 

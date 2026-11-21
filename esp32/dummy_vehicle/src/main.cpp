@@ -25,28 +25,29 @@ constexpr uint32_t kPeriodMs = 50;
 uint32_t counter = 0;
 uint32_t lastSendMs = 0;
 
-/* A triangle wave between low and high with the given period: a distance that closes and opens again. */
-uint16_t triangle(uint32_t timeMs, uint32_t periodMs, uint16_t low, uint16_t high)
+/* A triangle wave between lowValue and highValue (in the unit of the signal: mm for a distance, mm/s for the speed) with the given period:
+ * a distance that closes and opens again. */
+uint16_t triangle(uint32_t timeMs, uint32_t periodMs, uint16_t lowValue, uint16_t highValue)
 {
-    const uint32_t phase = timeMs % periodMs;
-    const uint32_t half = periodMs / 2;
-    const uint32_t up = phase < half ? phase : periodMs - phase;
-    return static_cast<uint16_t>(low + (static_cast<uint32_t>(high - low) * up) / half);
+    const uint32_t phaseMs = timeMs % periodMs;
+    const uint32_t halfMs = periodMs / 2;
+    const uint32_t upMs = phaseMs < halfMs ? phaseMs : periodMs - phaseMs;
+    return static_cast<uint16_t>(lowValue + (static_cast<uint32_t>(highValue - lowValue) * upMs) / halfMs);
 }
 
-void sendState(uint32_t now)
+void sendState(uint32_t nowMs)
 {
     Frame f;
     f.unit = kVehicleUnit;
     f.type = kTypeDummyVehicleState;
     f.counter = counter++;
-    f.timestampMs = now;
+    f.timestampMs = nowMs;
     f.length = 11;
-    putLe16(f.payload.data() + 0, triangle(now, 8000, 150, 2000));
-    putLe16(f.payload.data() + 2, triangle(now, 10000, 150, 2000));
-    putLe16(f.payload.data() + 4, triangle(now, 12000, 150, 2000));
-    putLe16(f.payload.data() + 6, triangle(now, 14000, 150, 2000));
-    putLe16(f.payload.data() + 8, triangle(now, 20000, 0, 1500));
+    putLe16(f.payload.data() + 0, triangle(nowMs, 8000, 150, 2000));
+    putLe16(f.payload.data() + 2, triangle(nowMs, 10000, 150, 2000));
+    putLe16(f.payload.data() + 4, triangle(nowMs, 12000, 150, 2000));
+    putLe16(f.payload.data() + 6, triangle(nowMs, 14000, 150, 2000));
+    putLe16(f.payload.data() + 8, triangle(nowMs, 20000, 0, 1500));
     f.payload[10] = 1;
     std::array<uint8_t, kMaxRawSize> raw{};
     const size_t n = encodeRaw(f, raw.data(), raw.size());
@@ -67,10 +68,10 @@ void setup()
 
 void loop()
 {
-    const uint32_t now = millis();
-    if (now - lastSendMs >= kPeriodMs) {
-        lastSendMs = now;
-        sendState(now);
+    const uint32_t nowMs = millis();
+    if (nowMs - lastSendMs >= kPeriodMs) {
+        lastSendMs = nowMs;
+        sendState(nowMs);
         if (counter % 40 == 0) {
             Serial.printf("dummy vehicle: sent %lu frames\n", static_cast<unsigned long>(counter));
         }

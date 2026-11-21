@@ -10,7 +10,7 @@ namespace sdv::esp32 {
 constexpr uint8_t kRadioChannel = 1;
 
 /* Called from the Wi-Fi task for every received packet: keep it short, copy and return. */
-using ReceiveHandler = void (*)(const uint8_t* data, size_t size);
+using ReceiveHandler = void (*)(const uint8_t* uncheckedData, size_t uncheckedSize);
 
 /* Wi-Fi in station mode on kRadioChannel, ESP-NOW with a broadcast peer. Returns false if any step fails. */
 bool radioStart(ReceiveHandler onReceive);

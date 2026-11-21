@@ -31,8 +31,8 @@ constexpr uint32_t kStatusPeriodMs = 1000;
 constexpr size_t kQueueDepth = 16;
 
 struct RadioItem {
-    uint8_t size;
-    std::array<uint8_t, kMaxRawSize> bytes;
+    uint8_t uncheckedSize;  // the gateway is a relay: it does not look inside, so these bytes stay unchecked until the Pi checks them
+    std::array<uint8_t, kMaxRawSize> uncheckedBytes;
 };
 
 /* The radio task puts frames in, the main loop takes them out. Static storage: nothing is allocated while running. */
@@ -47,14 +47,14 @@ uint32_t statusCounter = 0;
 uint32_t lastStatusMs = 0;
 uint32_t ledOffAtMs = 0;
 
-void onRadio(const uint8_t* data, size_t size)
+void onRadio(const uint8_t* uncheckedData, size_t uncheckedSize)
 {
-    if (size == 0 || size > kMaxRawSize) {
+    if (uncheckedSize == 0 || uncheckedSize > kMaxRawSize) {
         return;  // cannot be a frame of ours; the Pi would refuse it anyway
     }
     RadioItem item;
-    item.size = static_cast<uint8_t>(size);
-    std::memcpy(item.bytes.data(), data, size);
+    item.uncheckedSize = static_cast<uint8_t>(uncheckedSize);
+    std::memcpy(item.uncheckedBytes.data(), uncheckedData, uncheckedSize);
     if (xQueueSend(queue, &item, 0) == pdTRUE) {
         queued.fetch_add(1);
     } else {
@@ -69,10 +69,10 @@ void blink()
 }
 
 /* Never blocks on a USB port that nobody reads: if the whole wire frame does not fit, it is dropped and counted. */
-void writeWire(const uint8_t* raw, size_t rawSize)
+void writeWire(const uint8_t* uncheckedRaw, size_t uncheckedRawSize)
 {
     std::array<uint8_t, kMaxWireSize> wire{};
-    const size_t n = wrapWire(raw, rawSize, wire.data(), wire.size());
+    const size_t n = wrapWire(uncheckedRaw, uncheckedRawSize, wire.data(), wire.size());
     if (n == 0) {
         return;
     }
@@ -133,15 +133,15 @@ void loop()
 {
     RadioItem item;
     while (xQueueReceive(queue, &item, 0) == pdTRUE) {
-        writeWire(item.bytes.data(), item.size);
+        writeWire(item.uncheckedBytes.data(), item.uncheckedSize);
         blink();
     }
-    const uint32_t now = millis();
-    if (now - lastStatusMs >= kStatusPeriodMs) {
-        lastStatusMs = now;
+    const uint32_t nowMs = millis();
+    if (nowMs - lastStatusMs >= kStatusPeriodMs) {
+        lastStatusMs = nowMs;
         sendStatus();
     }
-    if (ledOffAtMs != 0 && static_cast<int32_t>(now - ledOffAtMs) >= 0) {
+    if (ledOffAtMs != 0 && static_cast<int32_t>(nowMs - ledOffAtMs) >= 0) {
         digitalWrite(kLedPin, LOW);
         ledOffAtMs = 0;
     }
