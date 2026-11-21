@@ -165,7 +165,7 @@ the item.
   core fails, and the time after which it enters it.
 - The rates and timeouts, from the requirements.
 - The reset behaviour of the PCA9685 outputs (see the pinout).
-- The channel marker format, how the trigger key is handled, and whether a physical
+- The channel marker is decided (a field of the frame, [link_frame.md](link_frame.md)). How the trigger key is handled, and whether a physical
   enable is added on top of the build mode (proposed, not decided). That the QNX USB
   serial driver (`devc-serusb`, started with the CP210x module) works with our gateway
   board is expected but not yet verified on it.

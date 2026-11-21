@@ -144,6 +144,14 @@ libmtouch-hid.so
 /lib/dll/snd-splitter.so=snd-splitter.so
 libasound.so.5
 /etc/system/config/sound/io_snd_usb.conf=$SNDCONF
+
+################################################################################################
+## Serial port over USB for the radio gateway (an ESP32 board with a CP210x USB-serial chip, USB 10c4:ea60;
+## docs/architecture/link_frame.md). devc-serusb has a built-in CP210x module and talks to the USB stack that
+## usb_start.sh already runs (io-usb-otg); its libraries (libusbdi, libsecpol, libc, libgcc_s) are in the BSP's image.
+## Not started at boot yet: started by hand for the first test, it creates /dev/serusb1.
+################################################################################################
+[uid=0 gid=0 perms=0755] /sbin/devc-serusb=devc-serusb
 EOF
 # mkifs writes .sym files (symbols of QNX binaries) into the current directory: run it in the output folder
 cd "$OUT"

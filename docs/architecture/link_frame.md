@@ -1,0 +1,58 @@
+# The link frame
+
+Status: **decided 2026-11-20 with the author; code written and tested on the laptop (native and with the QNX compiler), run on the gateway ESP32 and its stream read on the Pi (2026-11-20); the radio path and the code on the Pi are not tested.**
+
+Every message between the vehicle, the remote, the gateway board and the safety core is one frame. The format is the same on the radio, on the
+USB cable to the Pi and in the logs. The code is `sdv_common_components/link/` (`frame.hpp`, `frame.cpp`): C++17, no operating system, no heap, no
+exceptions, so the ESP32 firmware and the QNX software use the same source. The gateway only relays frames; the safety core checks every one
+itself (the black channel of [vehicle_api.md](vehicle_api.md)).
+
+## Raw frame
+
+All numbers are little-endian and written byte by byte (no structure overlay, so padding and byte order cannot differ between the two ends).
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 1 | version | 1; another value is refused |
+| 1 | 1 | unit | which vehicle or remote sent it |
+| 2 | 1 | channel | 0 data (to the safety core), 1 test (to the development build's fault agent; the link driver drops it in production) |
+| 3 | 1 | type | what the payload means (the signal tables of vehicle_api.md will assign the values) |
+| 4 | 1 | length | payload bytes, 0 to 48 |
+| 5 | 4 | counter | per sender, +1 per frame; 32 bits so it does not wrap in any test |
+| 9 | 4 | timestamp | the sender's milliseconds since it started (A-038) |
+| 13 | 2 | test tag | the active injection at the sender, zero outside a test; the core only logs it (A-039) |
+| 15 | length | payload | |
+| 15 + length | 2 | CRC-16 | CRC-16/CCITT-FALSE (polynomial 0x1021, start 0xFFFF, no reflection, no final xor) over everything before it |
+
+The longest raw frame is 65 bytes.
+
+## On the wire (USB, and anywhere a byte stream carries frames)
+
+The raw frame goes through COBS (Consistent Overhead Byte Stuffing), which leaves no zero byte in the data, and a zero byte ends the frame. A lost
+or flipped byte then costs only the frame it is in, because the next zero starts a fresh frame. The longest wire frame is 67 bytes.
+
+## What the receiver checks, in this order
+
+Size, the length field against the size, the CRC, the version, the channel. A damaged frame therefore reports a CRC failure and not a bad field.
+The reasons are counted for the auditor (`DecodeStatus`). What the core does with the counter, the timestamp and the unit (repeat, gap, restart,
+wrong unit) is the next step and is not in this code.
+
+## Types in use so far
+
+| Type | From | Payload |
+|---|---|---|
+| 1 | dummy vehicle (unit 1) | four corner distances in mm (u16 each), speed in mm/s (u16), flags (u8, bit 0 valid); made up, for the link test |
+| 16 | gateway (unit 0) | radio frames queued, dropped for a full queue, dropped for a full USB buffer (u32 each) |
+
+The real values come with the signal tables of vehicle_api.md.
+
+## How it is tested
+
+`sdv_common_components/link/build_selftest.sh` builds and runs `frame_selftest.cpp` under the strict warnings, as errors. It checks the bytes
+against an independent implementation (Python `binascii.crc_hqx` and a textbook COBS, so the test does not only prove that the code agrees with
+itself), the CRC check value, 2000 varied frames through both formats, every single-bit error in the golden frame in both forms, each refusal
+reason, COBS edge cases, and the stream decoder with a lost byte, 1000 bytes of noise and repeated delimiters. 34 checks pass; the same run is clean
+under AddressSanitizer and UBSan, and the code builds with `q++ -Vgcc_ntoaarch64le` under the same flags (2026-11-20).
+
+On the ESP32: the firmware runs the golden check at start (`golden::check()`; the ESP32's compiler also compiled the frame code with the full strict set), and the gateway's frames decode on the laptop with the same decoder (2026-11-20). The gateway's frames also arrive on the Pi through `devc-serusb` and decode there (laptop decoder on the captured bytes; see esp32/README.md). Not checked: the frame code compiled and run on the Pi, and CRC-16's weakness for long frames does not matter at 65 bytes but
+is a choice, not a proof for this channel; a stronger check value is one constant away if a test shows undetected errors.
