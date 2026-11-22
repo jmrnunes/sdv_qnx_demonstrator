@@ -4,7 +4,8 @@
  *   priority  SCHED_FIFO priority of the process (QNX 1..255); without it the process keeps the priority it was started with
  *   seconds   stop after this long (0 or missing: until the input ends or the process is stopped)
  * Reads the stream, checks every frame, publishes the accepted state into the shared region /sdv_vehicle_state (vehicle_state.hpp) and prints its
- * counters every 5 seconds and once at the end. The device is read continuously: a port left unread overflows its driver buffer and later returns
+ * counters every 5 seconds and once at the end. When the input is a device, the core also answers: every 50 ms it writes a drive command (control_logic.hpp)
+ * to the same port, which is the gateway's way to the vehicle and its heartbeat. With `-` (a test stream) nothing is written. The device is read continuously: a port left unread overflows its driver buffer and later returns
  * repeated frames (esp32/README.md), so the loop never does anything slow between reads. */
 #include <fcntl.h>
 #include <poll.h>
@@ -22,6 +23,7 @@
 #include <ctime>
 #include <new>
 
+#include "control_logic.hpp"
 #include "safety_core.hpp"
 #include "vehicle_state.hpp"
 
@@ -29,7 +31,7 @@ namespace {
 
 using sdv::core::Region;
 
-constexpr int kPollTimeoutMs = 1000;
+constexpr int kPollTimeoutMs = 10;   // short, so that the command is sent on time (every 50 ms)
 constexpr uint64_t kReportPeriodMs = 5000U;
 constexpr size_t kReadSize = 256U;
 
@@ -67,9 +69,11 @@ Region* createRegion()
 void report(const Region& region, const char* label)
 {
     const auto& counters = region.counters;
-    std::printf("safety_core %s: %llu bytes, %llu accepted, %llu frames missing, %llu sender restarts", label,
+    std::printf("safety_core %s: %llu bytes, %llu accepted, %llu frames missing, %llu sender restarts, %llu commands sent (%llu failed, last mode %u)", label,
                 static_cast<unsigned long long>(counters.bytesRead.load()), static_cast<unsigned long long>(counters.accepted.load()),
-                static_cast<unsigned long long>(counters.framesMissing.load()), static_cast<unsigned long long>(counters.senderRestarts.load()));
+                static_cast<unsigned long long>(counters.framesMissing.load()), static_cast<unsigned long long>(counters.senderRestarts.load()),
+                static_cast<unsigned long long>(counters.commandsSent.load()), static_cast<unsigned long long>(counters.commandWriteFailures.load()),
+                static_cast<unsigned>(counters.commandMode.load()));
     for (size_t i = 0U; i < sdv::core::kRejectCount; ++i) {
         const uint64_t count = counters.rejected[i].load();
         if (count != 0U) {
@@ -91,7 +95,8 @@ int main(int argc, char** argv)
     const int priority = (argc > 2) ? std::atoi(argv[2]) : 0;
     const long seconds = (argc > 3) ? std::atol(argv[3]) : 0;
 
-    const int inputFd = (std::strcmp(argv[1], "-") == 0) ? STDIN_FILENO : open(argv[1], O_RDONLY);
+    const bool isDevice = std::strcmp(argv[1], "-") != 0;
+    const int inputFd = isDevice ? open(argv[1], O_RDWR | O_NONBLOCK) : STDIN_FILENO;   // read and write; a write that would block is counted, never waited for
     if (inputFd < 0) {
         std::fprintf(stderr, "safety_core: cannot open %s (%s)\n", argv[1], std::strerror(errno));
         return 1;
@@ -113,6 +118,8 @@ int main(int argc, char** argv)
     std::array<uint8_t, kReadSize> chunk{};
     const uint64_t startMs = monotonicMs();
     uint64_t nextReportMs = startMs + kReportPeriodMs;
+    uint64_t nextCommandMs = startMs + sdv::core::kCommandPeriodMs;
+    uint32_t commandCounter = 0U;
     for (;;) {
         pollfd waiting{inputFd, POLLIN, 0};
         const int ready = poll(&waiting, 1, kPollTimeoutMs);
@@ -123,7 +130,7 @@ int main(int argc, char** argv)
         if (ready > 0) {
             const ssize_t got = read(inputFd, chunk.data(), chunk.size());
             if (got < 0) {
-                if (errno == EINTR) {
+                if ((errno == EINTR) || (errno == EAGAIN)) {
                     continue;
                 }
                 std::fprintf(stderr, "safety_core: read failed (%s)\n", std::strerror(errno));
@@ -138,6 +145,21 @@ int main(int argc, char** argv)
             }
         }
         const uint64_t nowMs = monotonicMs();
+        if (isDevice && (nowMs >= nextCommandMs)) {
+            nextCommandMs += sdv::core::kCommandPeriodMs;
+            if (nextCommandMs <= nowMs) {
+                nextCommandMs = nowMs + sdv::core::kCommandPeriodMs;   // late: do not try to catch up
+            }
+            const sdv::core::Decision decision = sdv::core::decide(*region, nowMs);
+            std::array<uint8_t, sdv::link::kMaxWireSize> wire{};
+            const size_t size = sdv::core::encodeCommand(decision.command, commandCounter++, static_cast<uint32_t>(nowMs - startMs), wire.data(), wire.size());
+            region->counters.commandMode.store(static_cast<uint32_t>(decision.mode), std::memory_order_relaxed);
+            if ((size != 0U) && (write(inputFd, wire.data(), size) == static_cast<ssize_t>(size))) {
+                region->counters.commandsSent.store(region->counters.commandsSent.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);
+            } else {
+                region->counters.commandWriteFailures.store(region->counters.commandWriteFailures.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);
+            }
+        }
         if (nowMs >= nextReportMs) {
             report(*region, "running");
             nextReportMs = nowMs + kReportPeriodMs;

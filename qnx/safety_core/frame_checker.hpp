@@ -29,14 +29,17 @@ namespace sdv::core {
 constexpr uint8_t kUnitGateway = 0U;
 constexpr uint8_t kUnitVehicle = 1U;
 constexpr uint8_t kUnitRemote = 2U;
+constexpr uint8_t kUnitCore = 3U;   // the safety core's own unit: it only sends (drive commands), it is never a source of frames it receives
 constexpr uint8_t kTypeVehicleState = 1U;
 constexpr size_t kVehicleStateLength = 11U;
 constexpr uint8_t kTypeVehicleDrive = 2U;
 constexpr size_t kVehicleDriveLength = 7U;
 constexpr uint8_t kTypeRemoteDemands = 3U;
 constexpr size_t kRemoteDemandsLength = 5U;
+constexpr uint8_t kTypeDriveCommand = 4U;   // sent by the core (unit 3), not received by it
+constexpr size_t kDriveCommandLength = 5U;
 constexpr uint8_t kTypeGatewayStatus = 16U;
-constexpr size_t kGatewayStatusLength = 12U;
+constexpr size_t kGatewayStatusLength = 28U;
 
 enum class Verdict : uint8_t { Accepted, AcceptedAfterGap, AcceptedAfterRestart, Refused };
 

@@ -7,9 +7,14 @@
  * The USB port carries frames and nothing else: this program never prints text on it. Result of the start-up self-check (the golden frame
  * of sdv_common_components/link/golden.hpp, run on this chip): the LED stays on for 1 s if it passed, and blinks fast for ever if it did not.
  *
- * Simulation build (env gateway_sim, -DSDV_SIMULATE; development only, the production build contains none of this code): it also sends the frames of a
- * simulated vehicle (units 1) and remote (unit 2) on the USB port, from esp32/common/sim_signals.hpp, so that the Pi side and the cluster can be developed
- * without a vehicle or a remote. They are written straight to the port: the radio path is not exercised. */
+ * The other direction: frames the Pi writes on the USB port (the safety core's drive commands, unit 3) are found in the byte stream (esp32/common/relay_rx.hpp)
+ * and sent over the radio unchanged, to the vehicle, which checks them itself. The gateway counts what it received, forwarded and dropped and reports it in
+ * its status, with the time since the last frame from the Pi (the safety core's commands are also its heartbeat).
+ *
+ * Simulation build (env gateway_sim, -DSDV_SIMULATE; development only, the production build contains none of this code): it also stands in for the vehicle and
+ * the remote. It sends the frames of a simulated vehicle (unit 1) and remote (unit 2) on the USB port, from esp32/common/sim_signals.hpp; the vehicle is a small
+ * closed-loop model that obeys the drive commands the Pi sends back, so a round trip through the safety core can be seen. They are written straight to the port:
+ * the radio path is not exercised by the simulation. */
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -21,6 +26,7 @@
 #include "frame.hpp"
 #include "golden.hpp"
 #include "radio.hpp"
+#include "relay_rx.hpp"
 #ifdef SDV_SIMULATE
 #include "sim_signals.hpp"
 #endif
@@ -33,7 +39,10 @@ namespace {
 constexpr uint32_t kBaud = 115200;
 constexpr uint8_t kLedPin = 2;
 constexpr uint8_t kGatewayUnit = 0;
-constexpr uint8_t kTypeGatewayStatus = 16;  // payload: radio frames queued, dropped for a full queue, dropped for a full USB buffer (u32 each)
+constexpr uint8_t kTypeGatewayStatus = 16;  // payload (u32 each): radio frames queued, dropped for a full queue, dropped for a full USB buffer, frames from the Pi,
+                                            // frames sent on over the radio, frames from the Pi dropped, milliseconds since the last frame from the Pi (0xFFFFFFFF: none yet)
+constexpr uint8_t kStatusLength = 28;
+constexpr uint32_t kNeverMs = 0xFFFFFFFFU;
 constexpr uint32_t kStatusPeriodMs = 1000;
 constexpr size_t kQueueDepth = 16;
 
@@ -50,6 +59,12 @@ QueueHandle_t queue = nullptr;
 std::atomic<uint32_t> queued{0};
 std::atomic<uint32_t> droppedQueueFull{0};
 std::atomic<uint32_t> droppedUsbFull{0};
+std::atomic<uint32_t> framesFromPi{0};
+std::atomic<uint32_t> framesToRadio{0};
+std::atomic<uint32_t> droppedFromPi{0};
+uint32_t lastFromPiMs = 0;
+bool haveFromPi = false;
+sdv::esp32::UsbFrameAssembler usbAssembler;
 uint32_t statusCounter = 0;
 uint32_t lastStatusMs = 0;
 uint32_t ledOffAtMs = 0;
@@ -91,6 +106,7 @@ void writeWire(const uint8_t* uncheckedRaw, size_t uncheckedRawSize)
 }
 
 #ifdef SDV_SIMULATE
+sdv::sim::SimVehicle simVehicle;   // closed loop: it obeys the drive commands that come back from the Pi
 uint32_t simCounterVehicle = 0;   // one counter per unit, shared by every type the unit sends
 uint32_t simCounterRemote = 0;
 uint32_t simLastMs = 0;
@@ -112,19 +128,45 @@ void simulate(uint32_t nowMs)
         return;
     }
     simLastMs = nowMs;
-    Frame state = sdv::sim::vehicleState(nowMs);
+    Frame state = simVehicle.state(nowMs);
     state.counter = simCounterVehicle++;
     sendSimFrame(state);
     Frame demands = sdv::sim::remoteDemands(nowMs);
     demands.counter = simCounterRemote++;
     sendSimFrame(demands);
     if ((simTick++ % 2) == 0) {
-        Frame drive = sdv::sim::vehicleDrive(nowMs);
+        Frame drive = simVehicle.drive(nowMs);
         drive.counter = simCounterVehicle++;
         sendSimFrame(drive);
     }
 }
 #endif
+
+/* Reads what the Pi wrote on the USB port and hands every complete frame on to the radio, unchanged. */
+void pollPi(uint32_t nowMs)
+{
+    while (Serial.available() > 0) {
+        const UsbFrameAssembler::Frame frame = usbAssembler.feed(static_cast<uint8_t>(Serial.read()));
+        if (frame.uncheckedSize == 0) {
+            continue;
+        }
+        framesFromPi.fetch_add(1);
+        lastFromPiMs = nowMs;
+        haveFromPi = true;
+        if (radioSend(frame.uncheckedRaw, frame.uncheckedSize)) {
+            framesToRadio.fetch_add(1);
+        } else {
+            droppedFromPi.fetch_add(1);
+        }
+#ifdef SDV_SIMULATE
+        Frame decoded;   // the simulated vehicle checks what it receives, as the real one will
+        sdv::sim::DriveCommand command;
+        if (decodeRaw(frame.uncheckedRaw, frame.uncheckedSize, decoded) == DecodeStatus::Ok && sdv::sim::readDriveCommand(decoded, command)) {
+            simVehicle.command(command, nowMs);
+        }
+#endif
+    }
+}
 
 void sendStatus()
 {
@@ -133,10 +175,14 @@ void sendStatus()
     f.type = kTypeGatewayStatus;
     f.counter = statusCounter++;
     f.timestampMs = millis();
-    f.length = 12;
+    f.length = kStatusLength;
     putLe32(f.payload.data(), queued.load());
     putLe32(f.payload.data() + 4, droppedQueueFull.load());
     putLe32(f.payload.data() + 8, droppedUsbFull.load());
+    putLe32(f.payload.data() + 12, framesFromPi.load());
+    putLe32(f.payload.data() + 16, framesToRadio.load());
+    putLe32(f.payload.data() + 20, droppedFromPi.load() + usbAssembler.droppedMalformed());
+    putLe32(f.payload.data() + 24, haveFromPi ? millis() - lastFromPiMs : kNeverMs);
     std::array<uint8_t, kMaxRawSize> raw{};
     const size_t n = encodeRaw(f, raw.data(), raw.size());
     if (n != 0) {
@@ -180,6 +226,7 @@ void loop()
         blink();
     }
     const uint32_t nowMs = millis();
+    pollPi(nowMs);
 #ifdef SDV_SIMULATE
     simulate(nowMs);
 #endif

@@ -172,4 +172,104 @@ Frame remoteDemands(uint32_t nowMs)
     return f;
 }
 
+Frame driveCommandFrame(const DriveCommand& command)
+{
+    Frame f;
+    f.unit = kUnitCore;
+    f.type = kTypeDriveCommand;
+    f.length = kDriveCommandLength;
+    f.payload[0] = command.throttlePct;
+    f.payload[1] = command.brakePct;
+    f.payload[2] = static_cast<uint8_t>(command.steeringPct);
+    f.payload[3] = command.gear;
+    f.payload[4] = command.flags;
+    return f;
+}
+
+bool readDriveCommand(const Frame& frame, DriveCommand& command)
+{
+    if (frame.unit != kUnitCore || frame.type != kTypeDriveCommand || frame.length != kDriveCommandLength) {
+        return false;
+    }
+    command.throttlePct = frame.payload[0];
+    command.brakePct = frame.payload[1];
+    command.steeringPct = static_cast<int8_t>(frame.payload[2]);
+    command.gear = frame.payload[3];
+    command.flags = frame.payload[4];
+    return true;
+}
+
+void SimVehicle::command(const DriveCommand& command, uint32_t nowMs)
+{
+    advance(nowMs);
+    command_ = command;
+    lastCommandMs_ = nowMs;
+    haveCommand_ = true;
+    if (speedMmPerS_ == 0 && (command.gear == 'P' || command.gear == 'R' || command.gear == 'N' || command.gear == 'D')) {
+        gear_ = command.gear;   // the gear changes only at standstill
+    }
+}
+
+/* Speed in mm/s moves towards 15 mm/s per percent of throttle (1500 at 100 %), at most 1200 mm/s^2; a brake of p percent slows it by 20 p mm/s^2; with neither,
+ * it coasts down at 100 mm/s^2. In Park and Neutral nothing drives. A missing command for kCommandTimeoutMs is the vehicle's own safe state: no throttle,
+ * 40 % brake. Integer arithmetic on the elapsed milliseconds. */
+void SimVehicle::advance(uint32_t nowMs)
+{
+    const uint32_t elapsedMs = nowMs - lastStepMs_;
+    lastStepMs_ = nowMs;
+    const bool timedOut = !haveCommand_ || (nowMs - lastCommandMs_ > kCommandTimeoutMs);
+    ownSafeState_ = timedOut;
+    uint32_t throttlePct = timedOut ? 0U : command_.throttlePct;
+    uint32_t brakePct = timedOut ? 40U : command_.brakePct;
+    if (throttlePct > 100U) {
+        throttlePct = 100U;
+    }
+    if (brakePct > 100U) {
+        brakePct = 100U;
+    }
+    const bool drives = (gear_ == 'D' || gear_ == 'R') && brakePct == 0U;
+    const uint32_t targetMmPerS = drives ? throttlePct * 15U : 0U;
+    uint32_t speed = speedMmPerS_;
+    if (speed < targetMmPerS) {
+        const uint32_t gain = (1200U * elapsedMs) / 1000U;
+        speed = (targetMmPerS - speed < gain) ? targetMmPerS : speed + gain;
+    } else {
+        const uint32_t decelMmPerS2 = (brakePct > 0U) ? 20U * brakePct : 100U;
+        const uint32_t loss = (decelMmPerS2 * elapsedMs) / 1000U;
+        speed = (speed - targetMmPerS < loss) ? targetMmPerS : speed - loss;
+    }
+    speedMmPerS_ = static_cast<uint16_t>(speed);
+}
+
+Frame SimVehicle::state(uint32_t nowMs)
+{
+    advance(nowMs);
+    Frame f = vehicleState(nowMs);   // corners and flags as before; the speed is the model's
+    sdv::link::putLe16(f.payload.data() + 8, speedMmPerS_);
+    return f;
+}
+
+Frame SimVehicle::drive(uint32_t nowMs)
+{
+    advance(nowMs);
+    Frame f = vehicleDrive(nowMs);   // battery, temperature and the time-based lights as before
+    f.payload[0] = gear_;
+    sdv::link::putLe16(f.payload.data() + 1, static_cast<uint16_t>(static_cast<uint32_t>(speedMmPerS_) * 4U));
+    uint8_t lights = static_cast<uint8_t>(f.payload[5] & ~(kLightBrake | kLightHazard));
+    const bool braking = ownSafeState_ || command_.brakePct > 0U;
+    if (braking) {
+        lights |= kLightBrake;
+    }
+    if (ownSafeState_ || (command_.flags & kFlagHazard) != 0U) {
+        lights |= kLightHazard;
+    }
+    f.payload[5] = lights;
+    uint8_t warnings = static_cast<uint8_t>(f.payload[6] & ~kWarnAbs);
+    if (!ownSafeState_ && command_.brakePct > 60U) {
+        warnings |= kWarnAbs;
+    }
+    f.payload[6] = warnings;
+    return f;
+}
+
 }  // namespace sdv::sim

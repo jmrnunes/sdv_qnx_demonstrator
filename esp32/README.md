@@ -23,9 +23,18 @@ The shared frame code is compiled with the project's full strict set as errors (
 vendor's headers (`WString.h`, the FreeRTOS macros) do not pass the stricter set. The xtensa GCC 8 found a sign conversion in the CRC that the laptop's
 newer GCC did not; it is fixed.
 
+## Gateway, Pi to radio (2026-11-22)
+
+The gateway now also reads the USB port: frames the Pi writes (the safety core's drive commands, unit 3) are found in the byte stream (`common/relay_rx.hpp`: the zero delimiter and the COBS
+wrapping, nothing inside is looked at) and sent over the radio unchanged, to the vehicle, which checks them itself. Its status frame grew to 28 bytes: frames received from the Pi, sent on,
+dropped, and the milliseconds since the last frame from the Pi (the core's commands are its heartbeat). Compiled and tested on the laptop (the assembler and the whole loop). On the board, with the core running on the laptop: the gateway received the commands (479 in 28 s) and the simulated vehicle obeyed them;
+it counted 295 of those 479 as dropped, i.e. the radio refused to send them (no vehicle was listening; the cause was not found, the error code of `esp_now_send` was not read). The count stopped growing early
+(the refusals were in the first part of the run; later frames were sent on at 20 a second), and the same happened on the Pi (313). The radio leg of the answer is not shown to work: no vehicle received anything.
+
 ## Simulation build (2026-11-22)
 
-`pio run -e gateway_sim -t upload` builds the same firmware plus, in the gateway's USB output, a simulated vehicle (unit 1, types 1 and 2) and remote (unit 2, type 3) from `common/sim_signals.hpp`, every 50 ms (the drive state every 100 ms). Development only: the
+`pio run -e gateway_sim -t upload` builds the same firmware plus, in the gateway's USB output, a simulated vehicle (unit 1, types 1 and 2) and remote (unit 2, type 3) from `common/sim_signals.hpp`, every 50 ms (the drive state every 100 ms). The simulated vehicle is a small closed-loop model (`SimVehicle`): it obeys the drive commands the Pi sends back (speed follows throttle and brake, the gear changes only at a standstill) and puts itself in a safe state
+(brakes, hazard lights) if no command arrives for 500 ms. Development only: the
 production environment (`-e gateway`) contains none of this code (checked: no `sdv::sim` symbol in its firmware, seven in the simulation one). The frames are written straight to the port, so the radio path
 is not exercised. Compiled for both environments (2026-11-22). Flashed to the gateway board the same day and read on the laptop for 8 s: 160 vehicle-state frames, 79 drive-state frames, 159 remote frames
 and the gateway's status once a second (the 2:1:2 rate), one counter per unit, and no frame refused after the first bytes (the start-up text after the reset arrives first and is refused, 2009 times

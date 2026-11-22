@@ -73,13 +73,16 @@ int main(int argc, char** argv)
             std::printf("remote   no state yet\n");
         }
         if (sdv::core::readConsistent(region.gateway, gateway, gatewayAtMs)) {
-            std::printf("gateway  counter %10u  sender t %10u ms  queued %u  dropped (queue full) %u  dropped (USB full) %u  age %llu ms\n", gateway.counter,
-                        gateway.timestampMs, gateway.queued, gateway.droppedQueueFull, gateway.droppedUsbFull, static_cast<unsigned long long>(nowMs - gatewayAtMs));
+            std::printf("gateway  counter %10u  sender t %10u ms  queued %u  dropped (queue full) %u  dropped (USB full) %u  from the core %u, sent on %u, dropped %u, last %d ms ago  age %llu ms\n",
+                        gateway.counter, gateway.timestampMs, gateway.queued, gateway.droppedQueueFull, gateway.droppedUsbFull, gateway.framesFromPi, gateway.framesToRadio,
+                        gateway.droppedFromPi, (gateway.msSinceFromPi == 0xFFFFFFFFU) ? -1 : static_cast<int>(gateway.msSinceFromPi), static_cast<unsigned long long>(nowMs - gatewayAtMs));
         } else {
             std::printf("gateway  no state yet\n");
         }
-        std::printf("core     accepted %llu, frames missing %llu, sender restarts %llu\n", static_cast<unsigned long long>(region.counters.accepted.load()),
-                    static_cast<unsigned long long>(region.counters.framesMissing.load()), static_cast<unsigned long long>(region.counters.senderRestarts.load()));
+        std::printf("core     accepted %llu, frames missing %llu, sender restarts %llu, commands sent %llu (failed %llu), command mode %u (0 normal, 1 remote stale, 2 vehicle stale)\n",
+                    static_cast<unsigned long long>(region.counters.accepted.load()), static_cast<unsigned long long>(region.counters.framesMissing.load()),
+                    static_cast<unsigned long long>(region.counters.senderRestarts.load()), static_cast<unsigned long long>(region.counters.commandsSent.load()),
+                    static_cast<unsigned long long>(region.counters.commandWriteFailures.load()), static_cast<unsigned>(region.counters.commandMode.load()));
         std::fflush(stdout);
         if ((count != 0) && (line + 1 >= count)) {
             break;

@@ -73,6 +73,10 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         status.queued = sdv::link::getLe32(&frame.payload[0]);
         status.droppedQueueFull = sdv::link::getLe32(&frame.payload[4]);
         status.droppedUsbFull = sdv::link::getLe32(&frame.payload[8]);
+        status.framesFromPi = sdv::link::getLe32(&frame.payload[12]);
+        status.framesToRadio = sdv::link::getLe32(&frame.payload[16]);
+        status.droppedFromPi = sdv::link::getLe32(&frame.payload[20]);
+        status.msSinceFromPi = sdv::link::getLe32(&frame.payload[24]);
         publish(region_.gateway, status, nowMs);
     }
 }

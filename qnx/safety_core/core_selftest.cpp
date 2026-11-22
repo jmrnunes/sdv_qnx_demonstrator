@@ -3,10 +3,13 @@
  * own part: the pairing and type rules, the counter and timestamp rules, the publishing and the counters. */
 #include <cstdint>
 #include <iostream>
+#include <new>
 #include <vector>
 
 #include "frame.hpp"
+#include "control_logic.hpp"
 #include "frame_checker.hpp"
+#include "relay_rx.hpp"
 #include "safety_core.hpp"
 #include "sim_signals.hpp"
 #include "vehicle_state.hpp"
@@ -53,6 +56,10 @@ Frame gatewayFrame(uint32_t counter, uint32_t timestampMs)
     sdv::link::putLe32(&f.payload[0], 7U);
     sdv::link::putLe32(&f.payload[4], 8U);
     sdv::link::putLe32(&f.payload[8], 9U);
+    sdv::link::putLe32(&f.payload[12], 100U);
+    sdv::link::putLe32(&f.payload[16], 99U);
+    sdv::link::putLe32(&f.payload[20], 1U);
+    sdv::link::putLe32(&f.payload[24], 42U);
     return f;
 }
 
@@ -130,8 +137,9 @@ void testCore()
           "core: an accepted vehicle frame is published with its values and the host time");
     send(core, gatewayFrame(1, 100), 5100U);
     GatewayStatus gateway;
-    check(readConsistent(region.gateway, gateway, at) && (gateway.queued == 7U) && (gateway.droppedQueueFull == 8U) && (gateway.droppedUsbFull == 9U) && (at == 5100U),
-          "core: the gateway's status frame goes to its own slot");
+    check(readConsistent(region.gateway, gateway, at) && (gateway.queued == 7U) && (gateway.droppedQueueFull == 8U) && (gateway.droppedUsbFull == 9U) && (gateway.framesFromPi == 100U) &&
+              (gateway.framesToRadio == 99U) && (gateway.droppedFromPi == 1U) && (gateway.msSinceFromPi == 42U) && (at == 5100U),
+          "core: the gateway's status frame (28 bytes, with the Pi-to-radio counters) goes to its own slot");
 
     send(core, vehicleFrame(1, 100, 9999));
     readConsistent(region.vehicle, state, at);
@@ -182,6 +190,221 @@ void testCore()
     check(!readConsistent(torn.vehicle, state, at), "region: a reader refuses a slot that is being written");
 
     check(std::string(rejectName(Reject::Repeated)) != "?" && std::string(rejectName(Reject::DecodeBadCrc)) != "?", "reject names are defined");
+}
+
+
+/* A region with a vehicle, a drive state and a remote, all published at `atMs`. */
+Region& fixture(uint64_t atMs, uint8_t throttle, uint8_t brake, int8_t steering, uint8_t gearRequest, uint8_t buttons, uint16_t speedMmPerS, uint8_t vehicleGear)
+{
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    VehicleState v;
+    v.speedMmPerS = speedMmPerS;
+    publish(region.vehicle, v, atMs);
+    DriveState d;
+    d.gear = vehicleGear;
+    publish(region.drive, d, atMs);
+    RemoteDemands r;
+    r.throttlePct = throttle;
+    r.brakePct = brake;
+    r.steeringPct = steering;
+    r.gearRequest = gearRequest;
+    r.buttons = buttons;
+    publish(region.remote, r, atMs);
+    return region;
+}
+
+void testControl()
+{
+    Decision d = decide(fixture(10000, 90, 0, 10, 'D', 0, 0, 'P'), 10100);
+    check((d.mode == CommandMode::Normal) && (d.command.throttlePct == kMaxThrottlePct) && (d.command.brakePct == 0U) && (d.command.steeringPct == 10) && (d.command.gear == 'D') &&
+              (d.command.flags == 0U),
+          "control: current demands pass; the throttle is limited to its maximum; a gear change is allowed at a standstill");
+    d = decide(fixture(10000, 50, 20, 0, 'D', 0, 0, 'D'), 10100);
+    check((d.command.throttlePct == 0U) && (d.command.brakePct == 20U), "control: a brake demand takes the throttle away");
+    d = decide(fixture(10000, 40, 0, 0, 'R', 0, 500, 'D'), 10100);
+    check(d.command.gear == 'D', "control: a gear change is not passed on while the vehicle moves");
+    d = decide(fixture(10000, 0, 0, 127, 'D', 0, 0, 'D'), 10100);
+    const Decision left = decide(fixture(10000, 0, 0, -128, 'D', 0, 0, 'D'), 10100);
+    check((d.command.steeringPct == 100) && (left.command.steeringPct == -100), "control: steering is limited to -100 .. +100");
+    d = decide(fixture(10000, 0, 0, 0, 'X', 0, 0, 'N'), 10100);
+    check(d.command.gear == 'N', "control: a gear request that is not a gear is ignored");
+    d = decide(fixture(10000, 0, 0, 0, 'D', 0x01, 0, 'D'), 10100);
+    check((d.command.flags & kFlagHazard) != 0U && (d.command.flags & kFlagSafeState) == 0U, "control: the hazard button is passed on, and is not the safe state");
+
+    Region& stale = fixture(10000, 60, 0, 0, 'D', 0, 0, 'D');
+    VehicleState v;
+    v.speedMmPerS = 0;
+    publish(stale.vehicle, v, 10550);
+    DriveState dr;
+    dr.gear = 'D';
+    publish(stale.drive, dr, 10550);
+    d = decide(stale, 10600);   // the remote is 600 ms old
+    check((d.mode == CommandMode::RemoteStale) && (d.command.throttlePct == 0U) && (d.command.brakePct == kSafeStateBrakePct) &&
+              ((d.command.flags & (kFlagHazard | kFlagSafeState)) == (kFlagHazard | kFlagSafeState)) && (d.command.gear == 'D'),
+          "control: a remote older than 500 ms puts the command in the safe state (no throttle, brake, hazard lights), gear unchanged");
+    d = decide(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 10600);
+    check(d.mode == CommandMode::VehicleStale && d.command.throttlePct == 0U && d.command.brakePct == kSafeStateBrakePct,
+          "control: a vehicle state older than 500 ms gives the same safe state");
+    Region empty;
+    initialise(empty);
+    d = decide(empty, 10000);
+    check(d.mode == CommandMode::VehicleStale && d.command.brakePct == kSafeStateBrakePct && d.command.gear == 'P', "control: nothing received yet is the safe state, in Park");
+    d = decide(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 9000);
+    check(d.mode == CommandMode::VehicleStale, "control: a state stamped in the future of the clock is not trusted as current");
+}
+
+void testCommandFrame()
+{
+    DriveCommand command;
+    command.throttlePct = 55;
+    command.brakePct = 0;
+    command.steeringPct = -37;
+    command.gear = 'D';
+    command.flags = kFlagHazard;
+    uint8_t wire[sdv::link::kMaxWireSize];
+    const size_t size = encodeCommand(command, 77U, 123456U, wire, sizeof(wire));
+    sdv::link::StreamDecoder decoder;
+    Frame frame;
+    sdv::link::FeedResult result = sdv::link::FeedResult::Pending;
+    for (size_t i = 0; i < size; ++i) {
+        result = decoder.feed(wire[i], frame);
+    }
+    sdv::sim::DriveCommand read;
+    check((size > 0U) && (result == sdv::link::FeedResult::Frame) && (frame.unit == kUnitCore) && (frame.type == kTypeDriveCommand) && (frame.counter == 77U) && (frame.timestampMs == 123456U) &&
+              sdv::sim::readDriveCommand(frame, read) && (read.throttlePct == 55U) && (read.steeringPct == -37) && (read.gear == 'D') && (read.flags == kFlagHazard),
+          "command: the drive command frame decodes (unit 3, type 4) and the simulated vehicle reads the same values");
+    check((kUnitCore == sdv::sim::kUnitCore) && (kTypeDriveCommand == sdv::sim::kTypeDriveCommand) && (kDriveCommandLength == sdv::sim::kDriveCommandLength) && (kFlagHazard == sdv::sim::kFlagHazard) &&
+              (kFlagSafeState == sdv::sim::kFlagSafeState),
+          "command: the core and the simulator agree on the unit, type, length and flags");
+}
+
+void testSimVehicle()
+{
+    sdv::sim::SimVehicle vehicle;
+    Frame drive = vehicle.drive(1000);
+    check(vehicle.inOwnSafeState() && ((drive.payload[5] & (sdv::sim::kLightHazard | sdv::sim::kLightBrake)) == (sdv::sim::kLightHazard | sdv::sim::kLightBrake)),
+          "vehicle model: with no command it is in its own safe state (brake lamp and hazard lights)");
+    sdv::sim::DriveCommand go;
+    go.throttlePct = 50;
+    go.gear = 'D';
+    uint32_t t = 1000;
+    for (; t < 3000; t += 50) {
+        vehicle.command(go, t);
+    }
+    check((vehicle.gear() == 'D') && (vehicle.speedMmPerS() == 750U) && !vehicle.inOwnSafeState(), "vehicle model: 50 % throttle gives 750 mm/s after a second or two; the gear changed at standstill");
+    sdv::sim::DriveCommand reverse = go;
+    reverse.gear = 'R';
+    vehicle.command(reverse, t);
+    check(vehicle.gear() == 'D', "vehicle model: a gear change while moving is refused");
+    sdv::sim::DriveCommand stop;
+    stop.brakePct = 50;
+    stop.gear = 'D';
+    for (uint32_t end = t + 1500; t < end; t += 50) {
+        vehicle.command(stop, t);
+    }
+    check(vehicle.speedMmPerS() == 0U, "vehicle model: 50 % brake stops it within 1.5 s (1000 mm/s squared)");
+    vehicle.command(go, t);
+    for (uint32_t end = t + 1500; t < end; t += 50) {
+        vehicle.command(go, t);
+    }
+    const uint16_t before = vehicle.speedMmPerS();
+    const Frame silent = vehicle.drive(t + 700);   // no command for 700 ms
+    check((before == 750U) && vehicle.inOwnSafeState() && (vehicle.speedMmPerS() < before) && ((silent.payload[5] & sdv::sim::kLightHazard) != 0U),
+          "vehicle model: commands that stop arriving put it in its own safe state: it brakes by itself and shows its hazard lights");
+}
+
+void testRelay()
+{
+    sdv::esp32::UsbFrameAssembler assembler;
+    DriveCommand command;
+    command.throttlePct = 10;
+    command.gear = 'D';
+    uint8_t wire[sdv::link::kMaxWireSize];
+    const size_t size = encodeCommand(command, 1U, 10U, wire, sizeof(wire));
+    sdv::esp32::UsbFrameAssembler::Frame got;
+    size_t frames = 0;
+    for (int copy = 0; copy < 2; ++copy) {
+        for (size_t i = 0; i < size; ++i) {
+            const auto f = assembler.feed(wire[i]);
+            if (f.uncheckedSize > 0) {
+                ++frames;
+                got = f;
+            }
+        }
+    }
+    Frame decoded;
+    check((frames == 2U) && (sdv::link::decodeRaw(got.uncheckedRaw, got.uncheckedSize, decoded) == sdv::link::DecodeStatus::Ok) && (decoded.type == kTypeDriveCommand),
+          "relay: two frames back to back come out as two raw frames that decode");
+    check(assembler.feed(0).uncheckedSize == 0U && assembler.droppedMalformed() == 0U, "relay: repeated delimiters carry nothing and are not counted");
+    sdv::esp32::UsbFrameAssembler::Frame none = assembler.feed(0x05);
+    none = assembler.feed(0x01);
+    none = assembler.feed(0x00);
+    check((none.uncheckedSize == 0U) && (assembler.droppedMalformed() == 1U), "relay: bytes that COBS cannot unwrap are dropped and counted");
+    for (int i = 0; i < 200; ++i) {
+        assembler.feed(0x11);
+    }
+    none = assembler.feed(0x00);
+    check((none.uncheckedSize == 0U) && (assembler.droppedMalformed() == 2U), "relay: 200 bytes without a delimiter cannot overflow it; the frame is dropped and counted");
+    frames = 0;
+    for (size_t i = 0; i < size; ++i) {
+        frames += (assembler.feed(wire[i]).uncheckedSize > 0U) ? 1U : 0U;
+    }
+    check(frames == 1U, "relay: the next good frame is passed on");
+}
+
+/* The whole loop in one process: the simulated vehicle and remote send frames, the core receives them and decides, its commands go through the gateway's
+ * assembler and are read by the simulated vehicle, whose speed follows. */
+void testClosedLoop()
+{
+    static Region region;
+    initialise(region);
+    SafetyCore core(region);
+    sdv::sim::SimVehicle vehicle;
+    sdv::esp32::UsbFrameAssembler relay;
+    uint32_t counterVehicle = 0;
+    uint32_t counterRemote = 0;
+    uint32_t commandCounter = 0;
+    uint16_t topSpeed = 0;
+    bool safeStateAfterStart = false;
+    uint64_t commandsSent = 0;
+    for (uint32_t nowMs = 0; nowMs < 30000U; nowMs += 50U) {
+        Frame state = vehicle.state(nowMs);
+        state.counter = counterVehicle++;
+        send(core, state, nowMs);
+        Frame demands = sdv::sim::remoteDemands(nowMs);
+        demands.counter = counterRemote++;
+        send(core, demands, nowMs);
+        if ((nowMs % 100U) == 0U) {
+            Frame drive = vehicle.drive(nowMs);
+            drive.counter = counterVehicle++;
+            send(core, drive, nowMs);
+        }
+        const Decision decision = decide(region, nowMs);   // the core's side: every 50 ms
+        uint8_t wire[sdv::link::kMaxWireSize];
+        const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire));
+        ++commandsSent;
+        for (size_t i = 0; i < size; ++i) {   // through the gateway to the vehicle
+            const auto f = relay.feed(wire[i]);
+            Frame frame;
+            sdv::sim::DriveCommand command;
+            if ((f.uncheckedSize > 0U) && (sdv::link::decodeRaw(f.uncheckedRaw, f.uncheckedSize, frame) == sdv::link::DecodeStatus::Ok) && sdv::sim::readDriveCommand(frame, command)) {
+                vehicle.command(command, nowMs);
+            }
+        }
+        topSpeed = (vehicle.speedMmPerS() > topSpeed) ? vehicle.speedMmPerS() : topSpeed;
+        if ((nowMs > 1000U) && vehicle.inOwnSafeState()) {
+            safeStateAfterStart = true;
+        }
+    }
+    uint64_t refusals = 0;
+    for (size_t i = 0; i < kRejectCount; ++i) {
+        refusals += region.counters.rejected[i].load();
+    }
+    check((refusals == 0U) && (region.counters.framesMissing.load() == 0U), "closed loop: 30 s, nothing refused and nothing missing on the way in");
+    check(!safeStateAfterStart && (commandsSent == 600U), "closed loop: after the first second the vehicle is never in its own safe state: the commands arrive in time");
+    check(topSpeed > 300U, "closed loop: once the remote asks for Drive and throttle, the vehicle's speed follows the commands the core sent back");
 }
 
 /* The simulated signals (esp32/common/sim_signals.hpp) through the wire and the core: what the gateway in its simulation build sends must arrive in the
@@ -239,6 +462,11 @@ int main()
     testChecker();
     testCore();
     testSimulatedSignals();
+    testControl();
+    testCommandFrame();
+    testSimVehicle();
+    testRelay();
+    testClosedLoop();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;
 }

@@ -22,7 +22,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 2U;
+constexpr uint32_t kRegionVersion = 3U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -77,6 +77,10 @@ struct GatewayStatus {
     uint32_t queued = 0U;
     uint32_t droppedQueueFull = 0U;
     uint32_t droppedUsbFull = 0U;
+    uint32_t framesFromPi = 0U;        // frames the gateway received from the core on the USB port
+    uint32_t framesToRadio = 0U;       // of those, sent on over the radio
+    uint32_t droppedFromPi = 0U;       // of those, not sent (radio refused, or the frame could not be unwrapped)
+    uint32_t msSinceFromPi = 0xFFFFFFFFU;   // the gateway's own clock; 0xFFFFFFFF: it has received nothing from the core yet
 };
 
 template <typename T>
@@ -93,6 +97,9 @@ struct Counters {
     std::atomic<uint64_t> framesMissing{0U};   // sum of the gaps seen in accepted sequences
     std::atomic<uint64_t> senderRestarts{0U};
     std::atomic<uint64_t> bytesRead{0U};
+    std::atomic<uint64_t> commandsSent{0U};            // drive commands written to the gateway
+    std::atomic<uint64_t> commandWriteFailures{0U};    // writes that did not go through (the port would block, or failed)
+    std::atomic<uint32_t> commandMode{0U};             // what the last command was: see CommandMode in control_logic.hpp
     std::array<std::atomic<uint64_t>, kRejectCount> rejected{};
 };
 

@@ -1,9 +1,9 @@
-# Safety core, version 1 (receive path)
+# Safety core, version 1 (receive path and a simple answer)
 
 Status: **first version, 2026-11-22; simulated vehicle and remote signals and the cluster's live mode added the same day.** The core runs as a process on the QNX host (decision of 2026-11-21, [S14](../../docs/studies/S14_placement_of_the_safety_core_timing.md)).
-This version does the receiving half only: it reads the gateway's byte stream, checks every frame, publishes the accepted state into a shared
-region and counts every refusal. It does not yet send anything to the gateway, does not run any safety function (braking, steering, the request
-to the limp mode) and does not check the values against ranges, because the signal tables of [vehicle_api.md](../../docs/architecture/vehicle_api.md) are not written.
+This version reads the gateway's byte stream, checks every frame, publishes the accepted state into a shared region, counts every refusal, and **answers back**:
+every 50 ms it writes a drive command to the gateway (see "Answering back"). The answer is the smallest rule set that closes the loop and is **not** a
+validated safety function; the real functions (emergency braking, arbitration, steering, the request to the limp mode) replace it. It does not check the values against ranges, because the signal tables of [vehicle_api.md](../../docs/architecture/vehicle_api.md) are not written.
 Nothing here has been analysed against a safety goal yet.
 
 ## What it does
@@ -42,11 +42,41 @@ Then the counters: accepted, frames missing, sender restarts, bytes read, and th
 carries a magic, a version and the size, written last. The slot read copies bytes the writer may be writing and retries; this is a data race in the strict
 C++ sense, accepted as in the S14 test and noted in the header.
 
+## Answering back (`control_logic.hpp`)
+
+When the input is a device, the core writes a drive command (type 4, unit 3, [link_frame.md](../../docs/architecture/link_frame.md)) to the same port every 50 ms. The gateway
+sends it on over the radio to the vehicle, unchanged; the vehicle checks it as the core checks what it receives. The command stream is also the gateway's heartbeat:
+the gateway reports the time since its last frame from the Pi in its status, which the core publishes. The command is computed from the last accepted state and how old it is
+(older than 500 ms is stale):
+
+| Situation | Command |
+|---|---|
+| remote demands and vehicle state both current | the demands, limited: throttle at most 80 %, no throttle while braking, steering within -100..+100, a gear change passed on only when the vehicle's own speed is at most 50 mm/s, a hazard button passed on |
+| the remote stale or never seen | safe state: no throttle, 30 % brake, hazard lights, the gear unchanged (Park if the gear is not known) |
+| the vehicle's state stale or never seen | the same safe state: the core cannot judge what it cannot see |
+
+The write never waits: the port is opened non-blocking, and a write that does not go through is counted (`commandWriteFailures`). The region also counts the commands sent and
+which mode the last one was in. These rules were written for this version, are not derived from a hazard or a safety goal, and are not tested against a real vehicle.
+
+On real hardware (2026-11-22, the laptop in place of the Pi: the same core built for Linux, the gateway in its simulation build on the USB port in raw mode): over 34 s the core
+accepted 1735 frames with none missing, sent 680 commands with none failing, and the gateway reported receiving them (`from the core 479` after 28 s, 32 ms since the last one).
+The simulated vehicle's speed followed the commands: 525, 660 and 975 mm/s while the remote's throttle demand was 36, 44 and 65 % (15 mm/s per percent), and the core stayed in its normal mode.
+Two things seen and not explained: the gateway counted 295 of those 479 frames as dropped (the radio refused them; no vehicle was listening, and the error code was not read), so
+the commands reaching the vehicle over the real radio are not shown by this test. The count stopped growing early (295 at 28 s and at 29 s, while the sent-on count kept rising by 20 a second): the refusals were in
+the first part of the run only, for a reason not found; and a run started right after a flash, with the port not in raw mode, saw only garbage bytes for 12 s
+(a capture of the same board a minute later, in raw mode, was clean: 255 frames and none refused).
+
+The same on the Pi (QNX, the gateway on its USB port, 2026-11-22): the core wrote 712 commands with none failing, the gateway reported 701 received from the core, last 51 ms ago, and the simulated vehicle
+obeyed (speed 1176 to 1196 mm/s at a 78 to 79 % throttle demand, gear changes). Refused at the start 1 and 6 frames and 129 frames missing (the driver buffer that was unread before the core started); then none.
+The gateway's count of frames it could not send over the radio was 313 and stayed at 313 while 20 more a second were sent on, as on the laptop.
+
 ## Build and test
 
-- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 34 checks: every rule above, the published values, the
+- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 59 checks: every rule above, the published values, the
   counters, 1000 repeated frames (the driver overflow seen on the Pi), a flipped bit, 3000 bytes of noise, the restart, and a reader refusing a slot being
-  written, and 480 frames of each simulated type through the wire into the region. Also run clean under AddressSanitizer and UBSan (2026-11-22).
+  written, 480 frames of each simulated type through the wire into the region, the command rules (limits, brake priority, gear only at standstill, every stale case), the command
+frame, the gateway's frame assembler, the simulated vehicle's response, and the whole loop in one process for 30 s (nothing refused, no frame missing, the vehicle's speed follows the commands, it is
+never in its own safe state after the first second). Also run clean under AddressSanitizer and UBSan (2026-11-22).
 - `build.sh <out>`: builds `safety_core`, `state_dump` (a read-only reader that prints the region once a second) and `sim_source` (see below) for the Pi with `q++` and the same flags.
 
 ## Run on the Pi (2026-11-22, by hand, from /tmp)
@@ -79,5 +109,5 @@ simulated frame types and the gateway's status), and `state_dump` showed vehicle
 read after the port had been unread gave 106 frames missing (the overflow of the driver's buffer) and 79 refusals (a partial first chunk); nothing more over the next 40 s. The cluster in live mode
 logged live speeds and gears from it.
 
-Not done: a long run, the safety functions, sending the heartbeat to the gateway, the auditor, the reading by the cluster, a test with fault injection,
+Not done: a long run, the real safety functions, the auditor, the reading by the cluster, a test with fault injection,
 and a start at boot (the host image does not carry the core or the serial driver on the card yet).
