@@ -1,0 +1,121 @@
+/* The vehicle state the safety core publishes (qnx/safety_core/README.md; C++17, no operating system calls, so the laptop test uses the same code).
+ *
+ * One region, one writer (the safety core), any number of readers (the cluster, the auditor, the infotainment through its read-only mapping).
+ * A reader never writes into it. The region holds two slots with the last accepted state of each source and the core's counters.
+ *
+ * A slot is a sequence lock: the writer makes `sequence` odd, writes, makes it even; a reader copies the value and keeps the copy only if the
+ * number was even and the same before and after. The copy reads bytes that the writer may be writing, which the C++ memory model calls a data
+ * race; the retry makes the result correct in practice (the same method as the S14 latency test) and it is a known deviation, to be replaced by
+ * word-wise atomic accesses if the safety argument needs the formal guarantee.
+ *
+ * Names: units are in the names (docs/architecture/naming_convention.md). `publishedAtMs` is the host's monotonic clock; it is what a reader uses to
+ * tell a state that stopped being updated from a current one (the sender's `timestampMs` is the sender's own clock and says nothing about that). */
+#ifndef SDV_CORE_VEHICLE_STATE_HPP
+#define SDV_CORE_VEHICLE_STATE_HPP
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
+namespace sdv::core {
+
+constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
+constexpr uint32_t kRegionVersion = 1U;
+constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
+
+/* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
+enum class Reject : uint8_t {
+    DecodeTooShort, DecodeTooLong, DecodeBadEncoding, DecodeBadLength, DecodeBadCrc, DecodeBadVersion, DecodeBadChannel,
+    UnknownUnit, TestChannel, UnknownType, BadLength, Repeated, Old, TimestampBackwards,
+    Count
+};
+constexpr size_t kRejectCount = static_cast<size_t>(Reject::Count);
+const char* rejectName(Reject reason);
+
+/* Type 1 of the link frame (docs/architecture/link_frame.md): made-up vehicle values for the link test; the real signal table replaces it. */
+struct VehicleState {
+    uint32_t counter = 0U;        // the sender's frame counter of the frame this state came from
+    uint32_t timestampMs = 0U;    // the sender's own clock
+    std::array<uint16_t, 4> cornerMm{};
+    uint16_t speedMmPerS = 0U;
+    uint8_t flags = 0U;           // bit 0: valid
+    uint8_t unused = 0U;
+};
+
+/* Type 16 of the link frame: the gateway's own status. */
+struct GatewayStatus {
+    uint32_t counter = 0U;
+    uint32_t timestampMs = 0U;
+    uint32_t queued = 0U;
+    uint32_t droppedQueueFull = 0U;
+    uint32_t droppedUsbFull = 0U;
+};
+
+template <typename T>
+struct Slot {
+    std::atomic<uint32_t> sequence{0U};   // 0: never written; odd: being written
+    uint32_t unused = 0U;
+    uint64_t publishedAtMs = 0U;          // host monotonic clock of the last write
+    T value{};
+};
+
+/* Written by the core only; a reader may load them at any time. Plain 64-bit counters (single writer, so a read-modify-write is not needed). */
+struct Counters {
+    std::atomic<uint64_t> accepted{0U};
+    std::atomic<uint64_t> framesMissing{0U};   // sum of the gaps seen in accepted sequences
+    std::atomic<uint64_t> senderRestarts{0U};
+    std::atomic<uint64_t> bytesRead{0U};
+    std::array<std::atomic<uint64_t>, kRejectCount> rejected{};
+};
+
+struct Region {
+    uint32_t magic = 0U;     // written last by the core, so a reader that sees it sees an initialised region
+    uint32_t version = 0U;
+    uint32_t sizeBytes = 0U;
+    uint32_t unused = 0U;
+    Slot<VehicleState> vehicle{};
+    Slot<GatewayStatus> gateway{};
+    Counters counters{};
+};
+
+/* The writer's side. */
+template <typename T>
+void publish(Slot<T>& slot, const T& value, uint64_t nowMs) noexcept
+{
+    const uint32_t before = slot.sequence.load(std::memory_order_relaxed);
+    slot.sequence.store(before + 1U, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release);
+    slot.value = value;
+    slot.publishedAtMs = nowMs;
+    slot.sequence.store(before + 2U, std::memory_order_release);
+}
+
+/* The reader's side: true and the copy if a consistent value was read within `tries` attempts; false if the slot was never written or kept changing. */
+template <typename T>
+bool readConsistent(const Slot<T>& slot, T& value, uint64_t& publishedAtMs, int tries = 8) noexcept
+{
+    for (int attempt = 0; attempt < tries; ++attempt) {
+        const uint32_t first = slot.sequence.load(std::memory_order_acquire);
+        if ((first == 0U) || ((first & 1U) != 0U)) {
+            continue;
+        }
+        std::memcpy(&value, &slot.value, sizeof(T));
+        publishedAtMs = slot.publishedAtMs;
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (slot.sequence.load(std::memory_order_relaxed) == first) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Prepares a zeroed region for use (the core calls this once when it creates it). */
+void initialise(Region& region) noexcept;
+
+/* True if a mapped region looks like one the core wrote: the magic, the version and the size. */
+bool looksValid(const Region& region) noexcept;
+
+}  // namespace sdv::core
+#endif

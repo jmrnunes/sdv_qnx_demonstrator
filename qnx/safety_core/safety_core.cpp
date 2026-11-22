@@ -1,0 +1,85 @@
+#include "safety_core.hpp"
+
+namespace sdv::core {
+
+namespace {
+
+/* Counters have one writer, so a load and a store are enough and are cheaper than a read-modify-write. */
+void increment(std::atomic<uint64_t>& counter, uint64_t amount = 1U) noexcept
+{
+    counter.store(counter.load(std::memory_order_relaxed) + amount, std::memory_order_relaxed);
+}
+
+Reject fromDecode(sdv::link::DecodeStatus status) noexcept
+{
+    using sdv::link::DecodeStatus;
+    switch (status) {
+        case DecodeStatus::TooShort: return Reject::DecodeTooShort;
+        case DecodeStatus::TooLong: return Reject::DecodeTooLong;
+        case DecodeStatus::BadEncoding: return Reject::DecodeBadEncoding;
+        case DecodeStatus::BadLength: return Reject::DecodeBadLength;
+        case DecodeStatus::BadCrc: return Reject::DecodeBadCrc;
+        case DecodeStatus::BadVersion: return Reject::DecodeBadVersion;
+        case DecodeStatus::BadChannel: return Reject::DecodeBadChannel;
+        case DecodeStatus::Ok: break;
+    }
+    return Reject::DecodeBadEncoding;   // not reachable: Ok is never a rejection
+}
+
+}  // namespace
+
+void SafetyCore::count(Reject reason) noexcept
+{
+    increment(region_.counters.rejected[static_cast<size_t>(reason)]);
+}
+
+void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noexcept
+{
+    if (frame.type == kTypeVehicleState) {
+        VehicleState state;
+        state.counter = frame.counter;
+        state.timestampMs = frame.timestampMs;
+        for (size_t corner = 0U; corner < state.cornerMm.size(); ++corner) {
+            state.cornerMm[corner] = sdv::link::getLe16(&frame.payload[corner * 2U]);
+        }
+        state.speedMmPerS = sdv::link::getLe16(&frame.payload[8]);
+        state.flags = frame.payload[10];
+        publish(region_.vehicle, state, nowMs);
+    } else {   // kTypeGatewayStatus: the checker lets nothing else through
+        GatewayStatus status;
+        status.counter = frame.counter;
+        status.timestampMs = frame.timestampMs;
+        status.queued = sdv::link::getLe32(&frame.payload[0]);
+        status.droppedQueueFull = sdv::link::getLe32(&frame.payload[4]);
+        status.droppedUsbFull = sdv::link::getLe32(&frame.payload[8]);
+        publish(region_.gateway, status, nowMs);
+    }
+}
+
+void SafetyCore::feed(uint8_t uncheckedByte, uint64_t nowMs) noexcept
+{
+    increment(region_.counters.bytesRead);
+    sdv::link::Frame frame;
+    const sdv::link::FeedResult result = decoder_.feed(uncheckedByte, frame);
+    if (result == sdv::link::FeedResult::Pending) {
+        return;
+    }
+    if (result == sdv::link::FeedResult::Rejected) {
+        count(fromDecode(decoder_.lastRejection()));
+        return;
+    }
+    const CheckResult check = checker_.check(frame);
+    if (check.verdict == Verdict::Refused) {
+        count(check.reason);
+        return;
+    }
+    if (check.verdict == Verdict::AcceptedAfterGap) {
+        increment(region_.counters.framesMissing, check.framesMissing);
+    } else if (check.verdict == Verdict::AcceptedAfterRestart) {
+        increment(region_.counters.senderRestarts);
+    }
+    publishFrame(frame, nowMs);
+    increment(region_.counters.accepted);
+}
+
+}  // namespace sdv::core

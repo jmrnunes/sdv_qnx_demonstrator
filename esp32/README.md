@@ -13,8 +13,8 @@ Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0
 | `common/` | `radio.hpp/.cpp` (ESP-NOW on a fixed channel, to everyone) and `strict_flags.py` (applies the project's strict warnings to the shared frame code only). |
 
 Build and flash (the board on the laptop): `cd esp32/gateway && pio run -t upload --upload-port /dev/ttyUSB1`. See what the gateway sends:
-`stty -F /dev/ttyUSB1 115200 raw -echo; cat /dev/ttyUSB1 | <build>/frame_dump` (build it with `sdv_common_components/link/build_selftest.sh`). Opening the port
-resets the board, so the first frame or two are missed.
+`stty -F /dev/ttyUSB1 115200 raw -echo; cat /dev/ttyUSB1 | <build>/frame_dump` (build it with `sdv_common_components/link/build_selftest.sh`). On the laptop (Linux)
+opening the port resets the board, so the first frame or two are missed; on the Pi see the section below.
 
 ## Warnings
 
@@ -31,9 +31,17 @@ The reverse direction (Pi to radio), the real signal payloads, the vehicle and r
 
 The gateway on a Pi USB port is seen as the CP2102 (10c4:ea60); `devc-serusb -b115200 -d vid=0x10c4,did=0xea60` creates `/dev/serusb1` and
 `cat /dev/serusb1` gives the gateway's status frames, which decode with `link/frame_dump` (counters in order, 1 s apart). The driver was started by hand
-from `/tmp` (the host image built by `make_host_ifs.sh` now carries it; that image is not on the card yet). **Every open of the port resets the
-board**: the counter restarts at 1 (timestamp about 2 s) and the chip's start-up text arrives first, which the decoder refuses as too long. The safety
-core's link driver must open the port once and keep it open, and must treat that first refusal as normal. No stty on the image: the capture worked
+from `/tmp` (the host image built by `make_host_ifs.sh` now carries it; that image is not on the card yet). **Opening the port: not settled.** On 2026-11-20 an open was followed by a counter restarting at 1 and by the chip's start-up text, which the decoder
+refuses. On 2026-11-22, in three opens in one session (the driver started, a first read, a hold, a second read), the counter kept counting across all
+of them (first frame 2795 at a board time of 2796 s, about the time since the Pi's power-up), so none of those opens reset the board. The first read began with 266 bytes
+refused as bad encoding, a repeating pattern that looks like start-up text at a different speed; where it was held until the first read is not
+established. So the safety core's link driver must open the port once and keep it open, and must treat an initial refusal as normal; whether an open
+can reset the board stays open until it is reproduced or ruled out (the reset reason in the status frame would settle it). No stty on the image: the capture worked
 without setting raw mode, but the port settings were not examined, so the line discipline may still alter bytes on a long run.
 
-**Seen once, cause unknown (2026-11-21):** with the port left open and unread for about two minutes, the first `cat /dev/serusb1` afterwards returned counters 0 to 69 in order, a jump to 118, then frame 119 once and frame 120 about 1,185 times (identical bytes, including the timestamp), 1,261 frames in all and none refused. The gateway sends each frame once, so the repetition arises between the USB port and the reader (the driver, or the port settings: raw mode was never set). A second read right after was normal (counters 126 to 152 in order). Not reproduced on purpose yet. The safety core's counter check would reject such repeats, and its link driver must read continuously.
+**Seen once, cause unknown (2026-11-21):** with the port left open and unread for about two minutes, the first `cat /dev/serusb1` afterwards returned counters 0 to 69 in order, a jump to 118, then frame 119 once and frame 120 about 1,185 times (identical bytes, including the timestamp), 1,261 frames in all and none refused. The gateway sends each frame once, so the repetition arises between the USB port and the reader (the driver, or the port settings: raw mode was never set). A second read right after was normal (counters 126 to 152 in order). **Reproduced on purpose (2026-11-22):** the port opened and read continuously for 120 s gave 123 frames, counters in order, no repeat and no gap (after
+the 266 refused start bytes). Then the port was held open and unread for 150 s and read for 15 s: it returned 70 frames in order (2918 to 2987, the oldest), a
+jump to 3068, then three frames repeated 303, 877 and 920 times (2,183 frames in 15 s, none refused). The pattern points at the driver's input buffer
+after it overflowed, not at the gateway (which sends one frame per second); this is a reading of the evidence, not a diagnosed cause. The safety
+core's counter check rejects such repeats, its link driver must read continuously so that the buffer never fills, and a high rate of repeated frames
+is itself a sign of a link fault to report. Captures and the script: `~/claude_tmp_files/qnx-hackathon-v1/pi_link/run_2026-11-22/` (not in the repository).

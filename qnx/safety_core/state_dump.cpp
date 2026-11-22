@@ -1,0 +1,72 @@
+/* Prints the vehicle state region the safety core publishes, once a second (qnx/safety_core/README.md; C++17). A reader: it maps the region read-only
+ * and never writes.   state_dump [count]     count lines, default 10 (0 = until stopped) */
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+
+#include "vehicle_state.hpp"
+
+namespace {
+
+uint64_t monotonicMs() noexcept
+{
+    timespec now{};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (static_cast<uint64_t>(now.tv_sec) * 1000U) + (static_cast<uint64_t>(now.tv_nsec) / 1000000U);
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    const long count = (argc > 1) ? std::atol(argv[1]) : 10;
+    const int fd = shm_open(sdv::core::kRegionName, O_RDONLY, 0);
+    if (fd < 0) {
+        std::fprintf(stderr, "state_dump: no region %s (is the safety core running?)\n", sdv::core::kRegionName);
+        return 1;
+    }
+    void* const mapped = mmap(nullptr, sizeof(sdv::core::Region), PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (mapped == MAP_FAILED) {
+        std::fprintf(stderr, "state_dump: cannot map the region\n");
+        return 1;
+    }
+    const sdv::core::Region& region = *static_cast<const sdv::core::Region*>(mapped);
+    if (!sdv::core::looksValid(region)) {
+        std::fprintf(stderr, "state_dump: the region is not one the safety core wrote (magic, version or size differ)\n");
+        return 1;
+    }
+    for (long line = 0; (count == 0) || (line < count); ++line) {
+        sdv::core::VehicleState vehicle;
+        sdv::core::GatewayStatus gateway;
+        uint64_t vehicleAtMs = 0U;
+        uint64_t gatewayAtMs = 0U;
+        const uint64_t nowMs = monotonicMs();
+        if (sdv::core::readConsistent(region.vehicle, vehicle, vehicleAtMs)) {
+            std::printf("vehicle  counter %10u  sender t %10u ms  corners %u %u %u %u mm  speed %u mm/s  flags %02X  age %llu ms\n", vehicle.counter,
+                        vehicle.timestampMs, vehicle.cornerMm[0], vehicle.cornerMm[1], vehicle.cornerMm[2], vehicle.cornerMm[3], vehicle.speedMmPerS, vehicle.flags,
+                        static_cast<unsigned long long>(nowMs - vehicleAtMs));
+        } else {
+            std::printf("vehicle  no state yet\n");
+        }
+        if (sdv::core::readConsistent(region.gateway, gateway, gatewayAtMs)) {
+            std::printf("gateway  counter %10u  sender t %10u ms  queued %u  dropped (queue full) %u  dropped (USB full) %u  age %llu ms\n", gateway.counter,
+                        gateway.timestampMs, gateway.queued, gateway.droppedQueueFull, gateway.droppedUsbFull, static_cast<unsigned long long>(nowMs - gatewayAtMs));
+        } else {
+            std::printf("gateway  no state yet\n");
+        }
+        std::printf("core     accepted %llu, frames missing %llu, sender restarts %llu\n", static_cast<unsigned long long>(region.counters.accepted.load()),
+                    static_cast<unsigned long long>(region.counters.framesMissing.load()), static_cast<unsigned long long>(region.counters.senderRestarts.load()));
+        std::fflush(stdout);
+        if ((count != 0) && (line + 1 >= count)) {
+            break;
+        }
+        sleep(1);
+    }
+    return 0;
+}

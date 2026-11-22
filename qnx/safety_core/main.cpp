@@ -1,0 +1,151 @@
+/* The safety core, version 1, as a process on the QNX host (qnx/safety_core/README.md; C++17).
+ *   safety_core <input> [priority [seconds]]
+ *   input     the byte stream of the gateway, normally /dev/serusb1 (opened once and kept open), or `-` for standard input (a test stream)
+ *   priority  SCHED_FIFO priority of the process (QNX 1..255); without it the process keeps the priority it was started with
+ *   seconds   stop after this long (0 or missing: until the input ends or the process is stopped)
+ * Reads the stream, checks every frame, publishes the accepted state into the shared region /sdv_vehicle_state (vehicle_state.hpp) and prints its
+ * counters every 5 seconds and once at the end. The device is read continuously: a port left unread overflows its driver buffer and later returns
+ * repeated frames (esp32/README.md), so the loop never does anything slow between reads. */
+#include <fcntl.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sched.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <array>
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <new>
+
+#include "safety_core.hpp"
+#include "vehicle_state.hpp"
+
+namespace {
+
+using sdv::core::Region;
+
+constexpr int kPollTimeoutMs = 1000;
+constexpr uint64_t kReportPeriodMs = 5000U;
+constexpr size_t kReadSize = 256U;
+
+uint64_t monotonicMs() noexcept
+{
+    timespec now{};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (static_cast<uint64_t>(now.tv_sec) * 1000U) + (static_cast<uint64_t>(now.tv_nsec) / 1000000U);
+}
+
+/* Creates (or opens) the region, makes it the right size, maps it for writing and initialises it. nullptr on failure. */
+Region* createRegion()
+{
+    const int fd = shm_open(sdv::core::kRegionName, O_RDWR | O_CREAT, 0644);
+    if (fd < 0) {
+        std::fprintf(stderr, "safety_core: cannot open the region %s (%s)\n", sdv::core::kRegionName, std::strerror(errno));
+        return nullptr;
+    }
+    if (ftruncate(fd, static_cast<off_t>(sizeof(Region))) != 0) {
+        std::fprintf(stderr, "safety_core: cannot size the region (%s)\n", std::strerror(errno));
+        close(fd);
+        return nullptr;
+    }
+    void* const mapped = mmap(nullptr, sizeof(Region), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (mapped == MAP_FAILED) {
+        std::fprintf(stderr, "safety_core: cannot map the region (%s)\n", std::strerror(errno));
+        return nullptr;
+    }
+    Region* const region = new (mapped) Region();   // a fresh, zeroed region, also when an earlier run left one behind
+    sdv::core::initialise(*region);
+    return region;
+}
+
+void report(const Region& region, const char* label)
+{
+    const auto& counters = region.counters;
+    std::printf("safety_core %s: %llu bytes, %llu accepted, %llu frames missing, %llu sender restarts", label,
+                static_cast<unsigned long long>(counters.bytesRead.load()), static_cast<unsigned long long>(counters.accepted.load()),
+                static_cast<unsigned long long>(counters.framesMissing.load()), static_cast<unsigned long long>(counters.senderRestarts.load()));
+    for (size_t i = 0U; i < sdv::core::kRejectCount; ++i) {
+        const uint64_t count = counters.rejected[i].load();
+        if (count != 0U) {
+            std::printf(", refused %llu [%s]", static_cast<unsigned long long>(count), sdv::core::rejectName(static_cast<sdv::core::Reject>(i)));
+        }
+    }
+    std::printf("\n");
+    std::fflush(stdout);
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    if ((argc < 2) || (argc > 4)) {
+        std::fprintf(stderr, "usage: safety_core <input|-> [priority [seconds]]\n");
+        return 2;
+    }
+    const int priority = (argc > 2) ? std::atoi(argv[2]) : 0;
+    const long seconds = (argc > 3) ? std::atol(argv[3]) : 0;
+
+    const int inputFd = (std::strcmp(argv[1], "-") == 0) ? STDIN_FILENO : open(argv[1], O_RDONLY);
+    if (inputFd < 0) {
+        std::fprintf(stderr, "safety_core: cannot open %s (%s)\n", argv[1], std::strerror(errno));
+        return 1;
+    }
+    Region* const region = createRegion();
+    if (region == nullptr) {
+        return 1;
+    }
+    if (priority > 0) {
+        sched_param param{};
+        param.sched_priority = priority;
+        if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) != 0) {
+            std::fprintf(stderr, "safety_core: cannot set priority %d (%s)\n", priority, std::strerror(errno));
+            return 1;
+        }
+    }
+
+    sdv::core::SafetyCore core(*region);
+    std::array<uint8_t, kReadSize> chunk{};
+    const uint64_t startMs = monotonicMs();
+    uint64_t nextReportMs = startMs + kReportPeriodMs;
+    for (;;) {
+        pollfd waiting{inputFd, POLLIN, 0};
+        const int ready = poll(&waiting, 1, kPollTimeoutMs);
+        if ((ready < 0) && (errno != EINTR)) {
+            std::fprintf(stderr, "safety_core: poll failed (%s)\n", std::strerror(errno));
+            break;
+        }
+        if (ready > 0) {
+            const ssize_t got = read(inputFd, chunk.data(), chunk.size());
+            if (got < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+                std::fprintf(stderr, "safety_core: read failed (%s)\n", std::strerror(errno));
+                break;
+            }
+            if (got == 0) {
+                break;   // the stream ended (a file or a pipe; a device does not end)
+            }
+            const uint64_t arrivedMs = monotonicMs();
+            for (ssize_t i = 0; i < got; ++i) {
+                core.feed(chunk[static_cast<size_t>(i)], arrivedMs);
+            }
+        }
+        const uint64_t nowMs = monotonicMs();
+        if (nowMs >= nextReportMs) {
+            report(*region, "running");
+            nextReportMs = nowMs + kReportPeriodMs;
+        }
+        if ((seconds > 0) && (nowMs >= (startMs + (static_cast<uint64_t>(seconds) * 1000U)))) {
+            break;
+        }
+    }
+    report(*region, "final");
+    return 0;
+}

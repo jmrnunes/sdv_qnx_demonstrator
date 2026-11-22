@@ -395,6 +395,8 @@ and one submodule:
 - `docs/hardware/pcb/`: the design files of the two custom boards.
 - `qnx/`: the scripts that build the QNX side from the SDP, so it can be rebuilt on any machine with a QNX
   licence (today the hypervisor host for the Pi 4 and the SD card).
+- `qnx/safety_core/`: the safety core, version 1 (receive path): the process on the QNX host that reads the gateway, applies the counter, timestamp and
+  unit rules, and publishes the vehicle state into a shared region; with a laptop test and a reader tool.
 - `docs/hardware/vehicle_pinout.md`: the vehicle ESP32 pin plan, as a drawing and as
   tables by pin and by device.
 - `docs/hardware/remote_diagram.md`: a drawing of the remote control.

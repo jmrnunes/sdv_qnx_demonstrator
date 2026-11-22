@@ -35,7 +35,7 @@ or flipped byte then costs only the frame it is in, because the next zero starts
 
 Size, the length field against the size, the CRC, the version, the channel. A damaged frame therefore reports a CRC failure and not a bad field.
 The reasons are counted for the auditor (`DecodeStatus`). What the core does with the counter, the timestamp and the unit (repeat, gap, restart,
-wrong unit) is the next step and is not in this code.
+wrong unit) is in `qnx/safety_core/` (first version 2026-11-22, rules in its README), not in this code.
 
 ## Types in use so far
 
