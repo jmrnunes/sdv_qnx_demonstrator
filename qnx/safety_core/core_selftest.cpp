@@ -8,6 +8,7 @@
 #include "frame.hpp"
 #include "frame_checker.hpp"
 #include "safety_core.hpp"
+#include "sim_signals.hpp"
 #include "vehicle_state.hpp"
 
 using namespace sdv::core;
@@ -183,12 +184,61 @@ void testCore()
     check(std::string(rejectName(Reject::Repeated)) != "?" && std::string(rejectName(Reject::DecodeBadCrc)) != "?", "reject names are defined");
 }
 
+/* The simulated signals (esp32/common/sim_signals.hpp) through the wire and the core: what the gateway in its simulation build sends must arrive in the
+ * region as it was built, and the constants of the two sides must agree. */
+void testSimulatedSignals()
+{
+    check((sdv::sim::kUnitVehicle == kUnitVehicle) && (sdv::sim::kUnitRemote == kUnitRemote) && (sdv::sim::kTypeVehicleState == kTypeVehicleState) &&
+              (sdv::sim::kTypeVehicleDrive == kTypeVehicleDrive) && (sdv::sim::kTypeRemoteDemands == kTypeRemoteDemands) &&
+              (sdv::sim::kVehicleStateLength == kVehicleStateLength) && (sdv::sim::kVehicleDriveLength == kVehicleDriveLength) &&
+              (sdv::sim::kRemoteDemandsLength == kRemoteDemandsLength),
+          "sim: the simulator and the core agree on units, types and lengths");
+
+    static Region region;
+    initialise(region);
+    SafetyCore core(region);
+    uint32_t counterVehicle = 0;   // one counter per sender, for every frame it sends whatever the type (link_frame.md)
+    uint32_t counterRemote = 0;
+    bool allMatch = true;
+    for (uint32_t nowMs = 0; nowMs < 120000U; nowMs += 250U) {
+        Frame state = sdv::sim::vehicleState(nowMs);
+        state.counter = counterVehicle++;
+        send(core, state, nowMs);
+        Frame drive = sdv::sim::vehicleDrive(nowMs);
+        drive.counter = counterVehicle++;
+        send(core, drive, nowMs);
+        Frame demands = sdv::sim::remoteDemands(nowMs);
+        demands.counter = counterRemote++;
+        send(core, demands, nowMs);
+
+        VehicleState v;
+        DriveState d;
+        RemoteDemands r;
+        uint64_t at = 0;
+        const bool read = readConsistent(region.vehicle, v, at) && readConsistent(region.drive, d, at) && readConsistent(region.remote, r, at);
+        allMatch = allMatch && read && (v.speedMmPerS == sdv::link::getLe16(&state.payload[8])) && (v.cornerMm[2] == sdv::link::getLe16(&state.payload[4])) &&
+                   (d.gear == drive.payload[0]) && (d.motorRpm == sdv::link::getLe16(&drive.payload[1])) && (d.batteryPct == drive.payload[3]) &&
+                   (d.lights == drive.payload[5]) && (d.warnings == drive.payload[6]) && (r.throttlePct == demands.payload[0]) &&
+                   (r.brakePct == demands.payload[1]) && (static_cast<uint8_t>(r.steeringPct) == demands.payload[2]) && (r.buttons == demands.payload[4]);
+    }
+    check(allMatch, "sim: 480 frames of each simulated type, one every 250 ms for 2 minutes, arrive in the region exactly as built");
+    uint64_t refusals = 0;
+    for (size_t i = 0; i < kRejectCount; ++i) {
+        refusals += region.counters.rejected[i].load();
+    }
+    check((refusals == 0U) && (region.counters.accepted.load() == 3U * 480U) && (region.counters.framesMissing.load() == 0U),
+          "sim: nothing refused, nothing missing; the three sources are counted apart");
+    check(sdv::sim::vehicleDrive(8000).payload[0] == 'D' && sdv::sim::vehicleDrive(0).payload[0] == 'P' && sdv::link::getLe16(&sdv::sim::vehicleState(0).payload[8]) == 0U,
+          "sim: gear sequence starts in Park with no speed (the values are consistent with each other)");
+}
+
 }  // namespace
 
 int main()
 {
     testChecker();
     testCore();
+    testSimulatedSignals();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;
 }

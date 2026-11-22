@@ -5,7 +5,11 @@
  * second, so the Pi can tell a silent vehicle from a dead gateway and the whole path to the Pi can be tested with no vehicle at all.
  *
  * The USB port carries frames and nothing else: this program never prints text on it. Result of the start-up self-check (the golden frame
- * of sdv_common_components/link/golden.hpp, run on this chip): the LED stays on for 1 s if it passed, and blinks fast for ever if it did not. */
+ * of sdv_common_components/link/golden.hpp, run on this chip): the LED stays on for 1 s if it passed, and blinks fast for ever if it did not.
+ *
+ * Simulation build (env gateway_sim, -DSDV_SIMULATE; development only, the production build contains none of this code): it also sends the frames of a
+ * simulated vehicle (units 1) and remote (unit 2) on the USB port, from esp32/common/sim_signals.hpp, so that the Pi side and the cluster can be developed
+ * without a vehicle or a remote. They are written straight to the port: the radio path is not exercised. */
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -17,6 +21,9 @@
 #include "frame.hpp"
 #include "golden.hpp"
 #include "radio.hpp"
+#ifdef SDV_SIMULATE
+#include "sim_signals.hpp"
+#endif
 
 using namespace sdv::link;
 using namespace sdv::esp32;
@@ -83,6 +90,42 @@ void writeWire(const uint8_t* uncheckedRaw, size_t uncheckedRawSize)
     Serial.write(wire.data(), n);
 }
 
+#ifdef SDV_SIMULATE
+uint32_t simCounterVehicle = 0;   // one counter per unit, shared by every type the unit sends
+uint32_t simCounterRemote = 0;
+uint32_t simLastMs = 0;
+uint32_t simTick = 0;
+
+void sendSimFrame(const Frame& frame)
+{
+    std::array<uint8_t, kMaxRawSize> raw{};
+    const size_t n = encodeRaw(frame, raw.data(), raw.size());
+    if (n != 0) {
+        writeWire(raw.data(), n);
+    }
+}
+
+/* Every 50 ms: the vehicle state and the remote demands; every second tick also the vehicle's drive state. */
+void simulate(uint32_t nowMs)
+{
+    if (nowMs - simLastMs < 50) {
+        return;
+    }
+    simLastMs = nowMs;
+    Frame state = sdv::sim::vehicleState(nowMs);
+    state.counter = simCounterVehicle++;
+    sendSimFrame(state);
+    Frame demands = sdv::sim::remoteDemands(nowMs);
+    demands.counter = simCounterRemote++;
+    sendSimFrame(demands);
+    if ((simTick++ % 2) == 0) {
+        Frame drive = sdv::sim::vehicleDrive(nowMs);
+        drive.counter = simCounterVehicle++;
+        sendSimFrame(drive);
+    }
+}
+#endif
+
 void sendStatus()
 {
     Frame f;
@@ -137,6 +180,9 @@ void loop()
         blink();
     }
     const uint32_t nowMs = millis();
+#ifdef SDV_SIMULATE
+    simulate(nowMs);
+#endif
     if (nowMs - lastStatusMs >= kStatusPeriodMs) {
         lastStatusMs = nowMs;
         sendStatus();

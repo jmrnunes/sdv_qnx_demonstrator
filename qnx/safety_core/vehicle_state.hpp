@@ -1,7 +1,7 @@
 /* The vehicle state the safety core publishes (qnx/safety_core/README.md; C++17, no operating system calls, so the laptop test uses the same code).
  *
  * One region, one writer (the safety core), any number of readers (the cluster, the auditor, the infotainment through its read-only mapping).
- * A reader never writes into it. The region holds two slots with the last accepted state of each source and the core's counters.
+ * A reader never writes into it. The region holds a slot for the last accepted state of each kind of frame and the core's counters.
  *
  * A slot is a sequence lock: the writer makes `sequence` odd, writes, makes it even; a reader copies the value and keeps the copy only if the
  * number was even and the same before and after. The copy reads bytes that the writer may be writing, which the C++ memory model calls a data
@@ -22,7 +22,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 1U;
+constexpr uint32_t kRegionVersion = 2U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -42,6 +42,32 @@ struct VehicleState {
     uint16_t speedMmPerS = 0U;
     uint8_t flags = 0U;           // bit 0: valid
     uint8_t unused = 0U;
+};
+
+/* Type 2 of the link frame (simulation signals, see esp32/common/sim_signals.hpp): the vehicle's drive state. */
+struct DriveState {
+    uint32_t counter = 0U;
+    uint32_t timestampMs = 0U;
+    uint8_t gear = 'P';          // 'P' 'R' 'N' 'D'
+    uint8_t batteryPct = 0U;
+    uint8_t motorTempC = 0U;
+    uint8_t lights = 0U;         // bits: left blinker, right blinker, low beam, high beam, brake lamp, hazard
+    uint8_t warnings = 0U;       // bits: ABS, obstacle, fault, battery
+    uint8_t unused = 0U;
+    uint16_t motorRpm = 0U;
+    uint16_t unused2 = 0U;
+};
+
+/* Type 3 of the link frame (simulation signals): what the driver asks for at the remote. Published as received; the core does not act on it yet. */
+struct RemoteDemands {
+    uint32_t counter = 0U;
+    uint32_t timestampMs = 0U;
+    uint8_t throttlePct = 0U;
+    uint8_t brakePct = 0U;
+    int8_t steeringPct = 0;      // -100 left to +100 right
+    uint8_t gearRequest = 'P';
+    uint8_t buttons = 0U;        // bit 0 hazard lights, bit 1 horn
+    uint8_t unused[3] = {0U, 0U, 0U};
 };
 
 /* Type 16 of the link frame: the gateway's own status. */
@@ -76,6 +102,8 @@ struct Region {
     uint32_t sizeBytes = 0U;
     uint32_t unused = 0U;
     Slot<VehicleState> vehicle{};
+    Slot<DriveState> drive{};
+    Slot<RemoteDemands> remote{};
     Slot<GatewayStatus> gateway{};
     Counters counters{};
 };

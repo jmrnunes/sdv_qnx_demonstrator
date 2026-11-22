@@ -23,6 +23,14 @@ The shared frame code is compiled with the project's full strict set as errors (
 vendor's headers (`WString.h`, the FreeRTOS macros) do not pass the stricter set. The xtensa GCC 8 found a sign conversion in the CRC that the laptop's
 newer GCC did not; it is fixed.
 
+## Simulation build (2026-11-22)
+
+`pio run -e gateway_sim -t upload` builds the same firmware plus, in the gateway's USB output, a simulated vehicle (unit 1, types 1 and 2) and remote (unit 2, type 3) from `common/sim_signals.hpp`, every 50 ms (the drive state every 100 ms). Development only: the
+production environment (`-e gateway`) contains none of this code (checked: no `sdv::sim` symbol in its firmware, seven in the simulation one). The frames are written straight to the port, so the radio path
+is not exercised. Compiled for both environments (2026-11-22). Flashed to the gateway board the same day and read on the laptop for 8 s: 160 vehicle-state frames, 79 drive-state frames, 159 remote frames
+and the gateway's status once a second (the 2:1:2 rate), one counter per unit, and no frame refused after the first bytes (the start-up text after the reset arrives first and is refused, 2009 times
+in that capture, all before the first good frame). Then read on the Pi through `devc-serusb` and the safety core (see `qnx/safety_core/README.md`): 51 frames a second, none missing and none refused in steady state.
+
 ## Not done
 
 The reverse direction (Pi to radio), the real signal payloads, the vehicle and remote firmware, fault hooks and the injector. The radio path (needs a second ESP32 running `dummy_vehicle`).

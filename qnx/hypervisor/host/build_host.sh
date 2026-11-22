@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the programs that run on the QNX host (C++17, docs/studies/S12). Usage: build_host.sh <out_dir> <font_gen_dir>
-#   cluster_app   the instrument cluster (docs/studies/S06, S08)
+#   cluster_app   the instrument cluster (docs/studies/S06, S08); with `live` it shows the state the safety core publishes (qnx/safety_core)
 #   shm_show      the viewer: shows the Linux guest's frames in a Screen window and forwards the touch (S04, S06, S07)
 #   shm_host, shm_guest, touch_probe   the frame test of S04 (shm_guest runs in the QNX guest) and the touch probe of S06
 #   shm_latest    the number of the newest frame in a shared frame region, for the supervisor's watchdog (S07)
@@ -17,7 +17,7 @@ cd "$HERE"
 STRICT="-std=gnu++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror"
 qcc -Vgcc_ntoaarch64le -O2 -c ../ui/common/stb_impl.c -o "$OUT/stb.o"
 COMMON="../ui/common/canvas.cpp ../ui/common/font.cpp $OUT/stb.o"
-q++ -Vgcc_ntoaarch64le $STRICT -I"$GEN" -o "$OUT/cluster_app" cluster_app.cpp screen_window.cpp ../ui/cluster/cluster_scene.cpp $COMMON -lscreen
+q++ -Vgcc_ntoaarch64le $STRICT -I"$GEN" -o "$OUT/cluster_app" cluster_app.cpp live_source.cpp ../../safety_core/vehicle_state.cpp screen_window.cpp ../ui/cluster/cluster_scene.cpp $COMMON -lscreen
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_show" shm_show.cpp mapped_region.cpp screen_window.cpp -lscreen
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_latest" shm_latest.cpp mapped_region.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/audio_sink" audio_sink.cpp mapped_region.cpp

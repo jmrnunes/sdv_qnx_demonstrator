@@ -19,6 +19,7 @@
 
 #include "../ui/cluster/cluster_scene.hpp"
 #include "../ui/common/parse.hpp"
+#include "live_source.hpp"
 #include "screen_window.hpp"
 
 namespace {
@@ -132,9 +133,10 @@ private:
     double lastSpeed_{0.0};
 };
 
-bool parseArguments(int argc, char** argv, int& display, double& seconds)
+bool parseArguments(int argc, char** argv, int& display, double& seconds, bool& live)
 {
-    if (argc != 3) {
+    live = (argc == 4) && (std::string_view(argv[3]) == "live");
+    if ((argc != 3) && !live) {
         return false;
     }
     return sdv::ui::parseInteger(std::string_view(argv[1]), display) && sdv::ui::parseDouble(std::string_view(argv[2]), seconds);
@@ -146,8 +148,9 @@ int main(int argc, char** argv)
 {
     int display = 0;
     double seconds = 0.0;
-    if (!parseArguments(argc, argv, display, seconds)) {
-        std::cerr << "usage: " << argv[0] << " display-index seconds\n";
+    bool live = false;
+    if (!parseArguments(argc, argv, display, seconds, live)) {
+        std::cerr << "usage: " << argv[0] << " display-index seconds [live]\n";
         return 2;
     }
     sdv::host::ScreenWindow window;
@@ -169,8 +172,13 @@ int main(int argc, char** argv)
     scene.drawBackground(backgroundCanvas);
     std::cout << "background drawn in " << std::fixed << std::setprecision(0) << (1000.0 * (now() - b0)) << " ms" << std::endl;
 
+    sdv::host::LiveSource liveSource;   // `live`: the data is what the safety core publishes, not the random walk
+    if (live && !liveSource.open()) {
+        return 1;
+    }
     const double t0 = now();
     Simulation simulation(t0);
+    ClusterState liveState{};
     double tPrev = t0;
     double tLog = t0;
     double renderTime = 0.0;
@@ -178,11 +186,15 @@ int main(int argc, char** argv)
     int frames = 0;
     while ((seconds <= 0.0) || ((now() - t0) < seconds)) {
         const double t = now();
-        simulation.step(t, t - tPrev);
+        if (live) {
+            liveState = liveSource.update(t - tPrev, readSocTemp());
+        } else {
+            simulation.step(t, t - tPrev);
+        }
         tPrev = t;
         const double r0 = now();
         std::copy(background.begin(), background.end(), back.begin());
-        scene.draw(canvas, simulation.state());
+        scene.draw(canvas, live ? liveState : simulation.state());
         renderTime += now() - r0;
         const double p0 = now();
         if (!window.post(back.data(), sdv::cluster::kWidth)) {
@@ -191,7 +203,7 @@ int main(int argc, char** argv)
         postTime += now() - p0;
         ++frames;
         if ((t - tLog) >= 2.0) {
-            const ClusterState& s = simulation.state();
+            const ClusterState& s = live ? liveState : simulation.state();
             std::cout << "cluster " << std::fixed << std::setprecision(1) << (static_cast<double>(frames) / (t - tLog)) << " fps, render " << std::setprecision(2)
                       << (1000.0 * renderTime / frames) << " ms, copy and post " << (1000.0 * postTime / frames) << " ms, speed " << std::setprecision(0) << s.speedKmh
                       << ", gear " << s.gear << std::endl;

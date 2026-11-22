@@ -45,6 +45,27 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         state.speedMmPerS = sdv::link::getLe16(&frame.payload[8]);
         state.flags = frame.payload[10];
         publish(region_.vehicle, state, nowMs);
+    } else if (frame.type == kTypeVehicleDrive) {
+        DriveState drive;
+        drive.counter = frame.counter;
+        drive.timestampMs = frame.timestampMs;
+        drive.gear = frame.payload[0];
+        drive.motorRpm = sdv::link::getLe16(&frame.payload[1]);
+        drive.batteryPct = frame.payload[3];
+        drive.motorTempC = frame.payload[4];
+        drive.lights = frame.payload[5];
+        drive.warnings = frame.payload[6];
+        publish(region_.drive, drive, nowMs);
+    } else if (frame.type == kTypeRemoteDemands) {
+        RemoteDemands demands;
+        demands.counter = frame.counter;
+        demands.timestampMs = frame.timestampMs;
+        demands.throttlePct = frame.payload[0];
+        demands.brakePct = frame.payload[1];
+        demands.steeringPct = static_cast<int8_t>(frame.payload[2]);
+        demands.gearRequest = frame.payload[3];
+        demands.buttons = frame.payload[4];
+        publish(region_.remote, demands, nowMs);
     } else {   // kTypeGatewayStatus: the checker lets nothing else through
         GatewayStatus status;
         status.counter = frame.counter;

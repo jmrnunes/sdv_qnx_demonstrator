@@ -5,5 +5,6 @@ HERE=$(dirname "$(realpath "$0")"); OUT=$(realpath -m "${1:-${TMPDIR:-/tmp}/sdv_
 LINK="$HERE/../../sdv_common_components/link"
 STRICT="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wold-style-cast -Werror"
 cd "$HERE"
-g++ $STRICT -I"$LINK" -o "$OUT/core_selftest" core_selftest.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "$LINK/frame.cpp"
+COMMON="$HERE/../../esp32/common"
+g++ $STRICT -I"$LINK" -I"$COMMON" -o "$OUT/core_selftest" core_selftest.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "$COMMON/sim_signals.cpp" "$LINK/frame.cpp"
 "$OUT/core_selftest"

@@ -43,7 +43,11 @@ int main(int argc, char** argv)
     }
     for (long line = 0; (count == 0) || (line < count); ++line) {
         sdv::core::VehicleState vehicle;
+        sdv::core::DriveState drive;
+        sdv::core::RemoteDemands remote;
         sdv::core::GatewayStatus gateway;
+        uint64_t driveAtMs = 0U;
+        uint64_t remoteAtMs = 0U;
         uint64_t vehicleAtMs = 0U;
         uint64_t gatewayAtMs = 0U;
         const uint64_t nowMs = monotonicMs();
@@ -53,6 +57,20 @@ int main(int argc, char** argv)
                         static_cast<unsigned long long>(nowMs - vehicleAtMs));
         } else {
             std::printf("vehicle  no state yet\n");
+        }
+        if (sdv::core::readConsistent(region.drive, drive, driveAtMs)) {
+            std::printf("drive    counter %10u  gear %c  motor %u rpm  battery %u %%  motor %u C  lights %02X  warnings %02X  age %llu ms\n", drive.counter,
+                        static_cast<char>(drive.gear), drive.motorRpm, drive.batteryPct, drive.motorTempC, drive.lights, drive.warnings,
+                        static_cast<unsigned long long>(nowMs - driveAtMs));
+        } else {
+            std::printf("drive    no state yet\n");
+        }
+        if (sdv::core::readConsistent(region.remote, remote, remoteAtMs)) {
+            std::printf("remote   counter %10u  throttle %u %%  brake %u %%  steering %d %%  gear request %c  buttons %02X  age %llu ms\n", remote.counter,
+                        remote.throttlePct, remote.brakePct, static_cast<int>(remote.steeringPct), static_cast<char>(remote.gearRequest), remote.buttons,
+                        static_cast<unsigned long long>(nowMs - remoteAtMs));
+        } else {
+            std::printf("remote   no state yet\n");
         }
         if (sdv::core::readConsistent(region.gateway, gateway, gatewayAtMs)) {
             std::printf("gateway  counter %10u  sender t %10u ms  queued %u  dropped (queue full) %u  dropped (USB full) %u  age %llu ms\n", gateway.counter,

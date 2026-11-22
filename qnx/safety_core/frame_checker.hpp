@@ -3,7 +3,7 @@
  * link layer cannot know: which unit and type are expected, and whether the counter and the timestamp fit the frames before.
  *
  * Rules (per paired unit; the sender's counter goes up by one for every frame and its timestamp does not go back):
- *   unit not paired, test channel, type not known for the unit, payload length wrong for the type   -> refused
+ *   unit not paired (the paired units are the gateway 0, the vehicle 1, the remote 2), test channel, type not known for the unit, payload length wrong for the type   -> refused
  *   first frame of a unit                                                                            -> accepted
  *   counter = last + 1, timestamp not earlier                                                        -> accepted
  *   counter > last + 1, timestamp not earlier                                                        -> accepted after a gap (frames missing, counted)
@@ -28,8 +28,13 @@ namespace sdv::core {
 
 constexpr uint8_t kUnitGateway = 0U;
 constexpr uint8_t kUnitVehicle = 1U;
+constexpr uint8_t kUnitRemote = 2U;
 constexpr uint8_t kTypeVehicleState = 1U;
 constexpr size_t kVehicleStateLength = 11U;
+constexpr uint8_t kTypeVehicleDrive = 2U;
+constexpr size_t kVehicleDriveLength = 7U;
+constexpr uint8_t kTypeRemoteDemands = 3U;
+constexpr size_t kRemoteDemandsLength = 5U;
 constexpr uint8_t kTypeGatewayStatus = 16U;
 constexpr size_t kGatewayStatusLength = 12U;
 
@@ -52,7 +57,7 @@ private:
         uint32_t lastCounter = 0U;
         uint32_t lastTimestampMs = 0U;
     };
-    static constexpr size_t kTrackedUnits = 2U;   // the gateway (0) and the vehicle (1)
+    static constexpr size_t kTrackedUnits = 3U;   // the gateway (0), the vehicle (1) and the remote (2)
     std::array<UnitTrack, kTrackedUnits> tracks_{};
 };
 
