@@ -107,6 +107,14 @@ project does not spend its limited time on experimental ports.
   a self-driving core. They only read it. Nothing outside the safety core writes
   vehicle state, and requests go back to the safety core through a separate path
   that the safety core arbitrates.
+- **Partition guardian:** keeps the non-safety partition inside its limits and stops or restarts
+  it when it goes beyond them. It does not touch the safety core or the cluster, and they do not
+  depend on it. Where it runs is open. See
+  [partition_guardian.md](docs/architecture/partition_guardian.md).
+- **Requests from the non-safety partition:** the Linux guest may suggest a rear steering angle and an
+  early brake value, and any future non-safety client (for example an autonomy stack) goes through the
+  same gate. The safety core validates every request and decides. See
+  [qm_requests.md](docs/architecture/qm_requests.md).
 
 **Intended direction, to be confirmed by the safety requirements**
 
@@ -154,7 +162,8 @@ orientation; an INA219 that reads the battery voltage; and four ultrasonic range
 sensors at the corners, which are the source for emergency braking. The battery is a
 2-cell LiPo.
 
-A lidar, made of two VL53L0X sensors on a rotating mount, is also planned. A small
+A lidar, made of two VL53L0X sensors on a rotating mount, is planned but set aside for now
+(decision of 2026-11-21: the Pico is not connected, and the lidar comes back only if time allows). A small
 dedicated microcontroller (a Raspberry Pi Pico) reads the sensors and the mount's
 angle, runs the motor at one tuned speed, and reports to the vehicle board as a
 single I2C device. The lidar provides context (a profile of what is in front of the
@@ -309,6 +318,7 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 | Production and development build flag; test features out of production | The production build must contain no test-related features. | decided; flag layout open |
 | Free QNX edition for the hackathon; certifiable edition is the production target | The free edition is what the hackathon provides. The certifiable edition is the real production target. No claim is made for the free edition. | decided |
 | Emergency braking uses the corner range sensors; the lidar is kept as a non-safety context feature read by its own microcontroller | The braking path stays simple and independent of the lidar. The lidar gives a profile of the surroundings for the screen and groundwork for self-driving, and a dedicated reader keeps it apart from the safety functions. | decided; mounting and wiring open |
+| Lidar and its Pico are set aside for now | The work is on the vehicle board, the safety core and the link. The lidar is not part of the braking path or the safety item, and the board's lidar ports stay unpopulated. | decided 2026-11-21; revisit only if time allows |
 | Park locks the transmission with a servo | A mechanical lock holds without the software pushing the motor. A motor hold was considered first and fails when power or software fails. | decided; behaviour on power loss open |
 | Front and rear steering servos, both on the PWM driver | Servo pulses from an ESP32 PWM pin have been seen to freeze the whole core for short periods. | decided; rear steering scope open |
 | Corner range sensors are ultrasonic | They are the braking source. Time-of-flight sensors were considered because they are small, but a way to disguise the ultrasonic ones was found, so the truck keeps its original shape. | decided; mounting open |
@@ -320,14 +330,16 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 | QNX owns the display and touch for both cluster and infotainment | One display owner is all the hardware allows, and the cluster must not depend on Linux. | decided |
 | A safety core is the only receiver of the gateway board and publishes vehicle state read-only to all other consumers | One writer and many readers keeps a faulty consumer from corrupting vehicle state, and gives the cluster, auditor, Linux and a later self-driving core one consistent source. | decided; read-only enforcement and Linux access to verify |
 | Steering trim is a potentiometer on the remote, read by the ADC and applied by the safety core | The trim belongs to the driver's hand, needs no buttons or stored state, and the safety core can limit its authority and show it on the display. The authority is limited to ±10% of the steering range. | decided; the limit is checked in the hazard analysis |
-| The gateway board is an adapter in the environment, not part of the item | The safety core sees only a message set with end-to-end checks. The adapter can be the ESP32 with the radio link or, for a test in a real vehicle such as a modified kart, a board that reads its CAN bus, without changing the software. | decided |
-| If the gateway or the safety core fails, the remote and the vehicle communicate directly | A fail-safe: the driver keeps control of a vehicle that has lost its safety functions, with the vehicle showing hazards and limiting what it does. The software treats this as a degraded mode outside the item. | decided; the limits and the entry time are open |
+| The gateway board carries the second limp mode (changed 2026-11-21; it was an adapter in the environment) | It takes command if the Pi's heartbeat stops or the safety core reports a problem, so it has behaviour and is part of the item, with its own analysis. The safety core still sees only a message set with end-to-end checks. Whether a CAN adapter for a test in a real vehicle would need the same logic is open. See [vehicle_architecture.md](docs/architecture/vehicle_architecture.md) section 5. | decided; the heartbeat, the timeouts and the handover are open |
+| Two limp modes: the gateway board takes command if the Pi's heartbeat stops or the safety core reports a problem; with the gateway absent, the remote and the vehicle communicate directly | The driver keeps control of a vehicle that has lost its safety functions, with the vehicle showing hazards and limiting what it does. The direct mode does not depend on the Pi, the hypervisor or the gateway. The software treats the limp modes as degraded modes. | decided on 2026-11-21; the limits, the timeouts and the entry time are open |
 | Every message carries the sender's timestamp, covered by the check value | It orders messages, shows how old a reading is, reveals a restarted sender, and lets the logs of the Pi and the ESP32s be lined up without a shared clock. The core still uses its own clock for timeouts. | decided; 32 bits, in milliseconds ([link_frame.md](docs/architecture/link_frame.md)); the limits are open |
 | The gateway board is plugged into the Pi by one standard USB cable, with the safety data and the test messages as separate channels split by a link driver | It needs no extra hardware. The driver is part of the untrusted channel, the core checks every message itself, and in production the driver forwards data only. | decided; the marker is a field of the frame ([link_frame.md](docs/architecture/link_frame.md)) |
 | Every message has a test tag, zero outside a test, that the core only logs | The auditor's log then names the active injection directly and survives a crash of the truck. A scenario run with the tag masked must give the same reaction, so the tag cannot become a hint to the core. | decided; 16 bits ([link_frame.md](docs/architecture/link_frame.md)) |
 | Fault injection also from inside the vehicle firmware (the remote only if a scenario needs it), in a development build, at the value level; each injection is logged in the ESP32's flash | The standalone board cannot reach faults inside the vehicle or the remote. A hook layer that compiles to nothing in production keeps test code out of the shipped firmware, and the log lets a failed injection be traced. The memory card was dropped because the vehicle board has no free pins. | decided; details open |
 | The redundant sensor channels of the driver demands (throttle, brake, steering) are assumed for a real vehicle, not built into the RC truck, and the check on them is not tested on the truck | The truck has one sensor per demand and a second channel would add parts and time. The failure is still recorded in the failure analysis (FM-003, FM-004) and as assumption A-025, and the limit is stated in the test report. | decided |
 | The analyses cover a few scenarios; no simulator for now | This is a proof of concept. A few well-chosen scenarios show the method working and testable on a simple model, and keep the scope finishable before the deadline. A simulator such as CARLA is a possible later addition: the vehicle is an interface, so it could replace the truck behind the gateway adapter, and the scenarios that fail on the truck are kept as regression tests. | decided |
+| A partition guardian keeps the non-safety partition (the Linux guest) inside its limits and contains it when it goes beyond them, for safety and for security | The hypervisor enforces only the limits that are configured; it does not notice a guest that hangs or floods a shared path, nor stop it. Supervising a non-critical partition is established practice, cited in [partition_guardian.md](docs/architecture/partition_guardian.md); the project applies it on open hardware and measures it. | decided on 2026-11-21 that it exists; where it runs (host process or guest) is open. It must act on a guest by process id, never by name, so that it cannot stop the safety core's own process (see the placement decision below and [S14](docs/studies/S14_placement_of_the_safety_core_timing.md)) |
+| The safety core runs as a process on the QNX host, not in a guest | Measured in [S14](docs/studies/S14_placement_of_the_safety_core_timing.md) on the Pi 4 with stand-in programs (100 Hz, 30 minutes per condition, the USB hop not in the chain): from a frame sent to the vehicle state readable, the host placement had a worst case of 151 to 175 µs with the demonstration running and with the Linux guest stopped six times, and with CPU load on the host 5 frames over 1 ms (the largest, 49 ms, was the first frame; all in the first minutes, none in the last 25, not explained); the guest placement, which also needs a bridge from the host, had 3 to 4 ms in those two conditions, 1.15 ms under the load with `qvm` above it, and 23 ms under the load with `qvm` at the load's priority. The guest placement works (with an uncached mapping and `qvm` above the load) but is slower and less predictable, and needs the gateway's USB device bridged to the guest. | decided 2026-11-21 by the owner on that evidence; limits of the evidence are in S14 (one board, single runs, stand-in rate); repeat on the 8 GB board and on the vehicle's hardware |
 | Licence: Apache-2.0 | See section 12. | decided |
 
 ## 10. Open questions
@@ -392,6 +404,10 @@ and one submodule:
   vehicle, with the assumptions the software makes about it.
 - `docs/architecture/vehicle_architecture.md`: the hardware and firmware of the vehicle
   stand-in, which implements that interface.
+- `docs/architecture/partition_guardian.md`: the guardian of the non-safety partition: purpose,
+  where it could run and why, what it would check, its security limits, and prior art.
+- `docs/architecture/qm_requests.md`: what the non-safety partition may ask of the safety core (rear
+  steering angle, early braking, a placeholder for drive commands), the generic gate the core applies, and the hazards.
 - `docs/safety/`: the analysis sheets, so the work can be tracked from the first
   commit. They have the column headers and a few first draft rows that show how the
   two sheets link. `hara.xlsx` is the hazard analysis and risk assessment and

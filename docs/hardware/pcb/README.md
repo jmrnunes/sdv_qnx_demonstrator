@@ -1,7 +1,9 @@
 # Custom boards
 
-Status: ordered, 2026-11 (the fabricator accepted the files; boards expected about a week later).
-Nothing here has been built or tested yet. This folder holds the design files so the boards can be
+Status: built and in use on the bench, 2026-11. The LED carrier was powered with the vehicle board and
+every light group works as commanded (constant, dim, blink, RGB colour cycle; the owner's report of 2026-11-21, spike S20).
+The rest of the vehicle board (sensors, motor driver, servos) is not covered by that test, and the electrical
+margins listed under "Not done" below are still open. This folder holds the design files so the boards can be
 rebuilt, changed or read without the tools that produced them. It is a proof of concept: a
 small hand-assembled board pair for the demonstrator vehicle, not a production design.
 
@@ -86,9 +88,16 @@ clearance or edge errors. The only items left are library notes (the footprints 
 locally) and two silkscreen text-size warnings for the small credit text. The schematic and the board
 agree on the nets (compared by script before the copy).
 
+**Done on the bench (2026-11-21, owner's report, spike S20):** the LED carrier on the PCA9685 module, driven by
+the vehicle board's ESP32 over I2C: all light groups light and switch as commanded. The first RGB LED had a faulty blue die; a
+different RGB LED worked. The four front fog LEDs lit with other lights on and seemed fine by eye.
+
 **Not done:**
 
-- Nothing has been assembled, powered or tested.
+- The vehicle board's other functions (sensors, motor driver, servos, ultrasonic ports) were not part of that test.
+- No LED current or forward voltage was measured, so the resistor values stay starting values. The six-LED fog channel (channel 5, calculated
+  about 17 mA against an output limit thought to be about 10 mA) was not tested with all six LEDs and is an accepted open risk.
+- The load on the ESP32 board's 3.3 V regulator with every light on and the radio active was not measured (calculated about 0.5 A worst case).
 - The Gerber zips in `gerbers/` are the files sent to the fabricator, as the owner reports; that they
   are the ones the fabricator accepted rests on that report, not on anything I could check.
 - The real module's group 4 pin positions, servo plug size and the notch clearance are

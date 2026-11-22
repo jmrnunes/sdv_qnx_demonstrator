@@ -51,8 +51,22 @@ linux_guest() {
     $PRIOCMD qvm @/tmp/run.qvmconf set fdt-merge-strategy replace < /dev/null
 }
 
+# The process ids of the Linux guest's qvm (the one started with /tmp/run.qvmconf). Any other qvm on the board, for example a
+# guest that runs a safety function, is not the Linux guest and is never touched by the watchdog: `slay qvm` would kill them all
+# (measured in docs/studies/S14, placement B).
+linux_qvm_pids() {
+    pidin -F "%a %N" | grep qvm | while read p n; do grep -q run.qvmconf /proc/$p/cmdline 2>/dev/null && echo $p; done
+}
+
+# Kills the Linux guest's qvm and only that one, so that the supervisor starts it again. Says so in the log if it finds none.
+kill_linux_guest() {
+    pids=$(linux_qvm_pids)
+    if [ -z "$pids" ]; then echo "$(date): watchdog: no qvm of the Linux guest found, nothing killed" >> $LOG; return; fi
+    kill -KILL $pids
+}
+
 # Watchdog for the Linux guest: the supervisor only notices a guest that exits. If the guest hangs or its kernel panics, qvm
-# keeps running but no new frames appear; kill qvm so that it is started again. WD_STALE seconds without a new frame
+# keeps running but no new frames appear; kill that qvm so that it is started again. WD_STALE seconds without a new frame
 # (default 8) once frames had been seen, or WD_BOOT seconds without any frame since the last start (default 60). Can be set
 # in /boot/demo.local like the priorities.
 watchdog() {
@@ -66,7 +80,7 @@ watchdog() {
             last=; age=0; noframes=$((noframes + 2))
             if [ $noframes -ge ${WD_BOOT:-60} ]; then
                 echo "$(date): watchdog: no frame from the Linux guest for $noframes s, restarting it" >> $LOG
-                slay -f -s KILL qvm; noframes=0
+                kill_linux_guest; noframes=0
             fi
             continue
         fi
@@ -74,7 +88,7 @@ watchdog() {
         if [ "$cur" = "$last" ]; then age=$((age + 2)); else age=0; last=$cur; fi
         if [ $age -ge ${WD_STALE:-8} ]; then
             echo "$(date): watchdog: frame counter stuck at $cur for $age s, restarting the Linux guest" >> $LOG
-            slay -f -s KILL qvm; age=0; last=
+            kill_linux_guest; age=0; last=
         fi
     done
 }

@@ -5,6 +5,9 @@
 #   shm_host, shm_guest, touch_probe   the frame test of S04 (shm_guest runs in the QNX guest) and the touch probe of S06
 #   shm_latest    the number of the newest frame in a shared frame region, for the supervisor's watchdog (S07)
 #   audio_sink    plays the sound the Linux guest sends through the shared audio ring (S11)
+#   jitter, hog   the wake-up jitter test and the CPU load of docs/studies/S14 (run as processes on the host or inside a QNX guest)
+#   latency_feeder, latency_core, latency_reader, latency_bridge, latency_core_guest   the end-to-end latency test of S14, placement A
+#                 (feeder, core, reader on the host) and B (bridge and reader on the host, latency_core_guest in a QNX guest)
 # <font_gen_dir> holds font_data.h made by ui/build_ui.sh from ui/third_party/. Needs the SDP environment (q++). The third-party
 # rasteriser is compiled as C on its own; everything else is held to the strict warnings below, as errors.
 set -euo pipefail
@@ -22,3 +25,12 @@ q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/audio_sink" audio_sink.cpp mapped_region
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_host" ../tests/shm_host.cpp mapped_region.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_guest" ../tests/shm_guest.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/touch_probe" ../tests/touch_probe.cpp screen_window.cpp -lscreen
+# the timing tests of docs/studies/S14 (not part of the safety core, not put into the host image)
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/jitter" ../tests/jitter.cpp
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/hog" ../tests/hog.cpp
+LINK=../../../sdv_common_components/link; LAT=../tests/latency
+q++ -Vgcc_ntoaarch64le $STRICT -I"$LINK" -o "$OUT/latency_feeder" $LAT/latency_feeder.cpp "$LINK/frame.cpp"
+q++ -Vgcc_ntoaarch64le $STRICT -I"$LINK" -o "$OUT/latency_core" $LAT/latency_core.cpp "$LINK/frame.cpp"
+q++ -Vgcc_ntoaarch64le $STRICT -I"$LINK" -o "$OUT/latency_core_guest" $LAT/latency_core_guest.cpp "$LINK/frame.cpp"
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/latency_reader" $LAT/latency_reader.cpp mapped_region.cpp
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/latency_bridge" $LAT/latency_bridge.cpp mapped_region.cpp

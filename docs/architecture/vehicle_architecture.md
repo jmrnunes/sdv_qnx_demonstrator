@@ -159,10 +159,36 @@ the item.
   what the core did, and the join gives the detection time. "Applied" comes from the
   injection log, "detected and handled" from the auditor.
 
-## 5. Open points
+## 5. Limp modes (decided 2026-11-21, details open)
 
-- The limits of the direct mode that the vehicle enters when the gateway or the safety
-  core fails, and the time after which it enters it.
+There are two limp modes, both outside the Pi, so that they do not depend on the Pi, the hypervisor
+or the safety core:
+
+1. **Gateway limp mode.** The ESP32 connected to the Pi takes command as a secondary controller if the
+   Pi stops sending a heartbeat, or if the safety core sends a message that it has a problem. The remote
+   then drives the vehicle through the gateway.
+2. **Direct mode.** If the gateway is absent (only the remote and the vehicle are powered), the remote
+   and the vehicle communicate directly and the vehicle still drives.
+
+In normal operation the safety core rules over everything.
+
+Consequences:
+
+- The gateway is no longer only an adapter. It has a heartbeat monitor, a takeover and a forwarding path
+  for the remote's commands, so it is part of the item and needs its own analysis. The decision log
+  entry of 2026-11-21 records this.
+- The vehicle accepts commands from one source at a time: the safety core through the gateway, the
+  gateway in limp mode, or the remote directly. The order of priority and the handover are to be
+  defined, so that two sources never act at once. A non-safety client that drives (an autonomy stack on
+  the Linux side, if one is added) would be one more source, and it goes through the core like any
+  request ([qm_requests.md](qm_requests.md)).
+- The vehicle shows hazards and limits what it does in the limp modes, as in the safe state of section 2.
+
+## 6. Open points
+
+- The limits of the two limp modes, the time after which the vehicle enters each, the heartbeat and
+  its timeout, the message by which the safety core reports a problem, and the rule for which
+  command source the vehicle accepts.
 - The rates and timeouts, from the requirements.
 - The reset behaviour of the PCA9685 outputs (see the pinout).
 - The channel marker is decided (a field of the frame, [link_frame.md](link_frame.md)). How the trigger key is handled, and whether a physical
