@@ -118,13 +118,13 @@ project does not spend its limited time on experimental ports.
 
 **Intended direction, to be confirmed by the safety requirements**
 
-- QNX Hypervisor, with a Linux guest for the infotainment and a QNX guest for the
-  safety functions. The reasoning: mixed-criticality software on one SoC needs
-  isolation, and the safety guest can use native QNX services (message passing,
-  resource managers, priority inheritance, adaptive partitioning) inside its own
-  kernel.
-- Which parts run as native processes on the host and which in guests is **not**
-  decided. It is an output of the safety work.
+- QNX Hypervisor, with a Linux guest for the infotainment. **The safety core runs as a process on the QNX
+  host, not in a guest** (decided 2026-11-21 on the measurements of
+  [S14](docs/studies/S14_placement_of_the_safety_core_timing.md); see the decision log). The reasoning that
+  first pointed at a QNX guest for the safety functions was mixed-criticality isolation on one SoC; the
+  measurements showed the guest placement slower and less predictable on the Pi 4, and a QNX process
+  already isolates the core from the other host processes. Where the guardian and the cluster run is
+  still open.
 
 **Constraints we already know**
 
