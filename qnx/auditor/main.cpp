@@ -1,8 +1,10 @@
 /* The auditor, version 1, as a process on the QNX host (qnx/auditor/README.md; C++17).
- *   auditor <log|-> [priority [seconds]]
+ *   auditor <log|-> [priority [seconds [flaw_dir]]]
  *   log       the file the record is appended to, one event per line, or `-` for standard output
  *   priority  SCHED_FIFO priority (QNX 1..255); it should be below the safety core's; without it the process keeps the priority it was started with
  *   seconds   stop after this long (0 or missing: until stopped)
+ *   flaw_dir  a directory on a disk that survives a restart (it must exist): when a flaw is found, the 5 s before it and what follows until things are quiet are written
+ *             there, one file per episode (flaw_recorder.hpp). Without it nothing is written beyond the log.
  * Waits for the region the safety core publishes, maps it read-only and looks at it every 20 ms. A line is: host time in ms, a tab, the kind of event, a tab, the detail.
  * A summary line is added every 5 seconds, so that a silent log can be told from a dead auditor. */
 #include <fcntl.h>
@@ -17,15 +19,19 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "auditor.hpp"
+#include "flaw_recorder.hpp"
 
 namespace {
 
 constexpr long kObservePeriodNs = 20L * 1000L * 1000L;
 constexpr uint64_t kSummaryPeriodMs = 5000U;
 constexpr uint64_t kAttachRetryMs = 500U;
+constexpr uint64_t kTracePeriodMs = 100U;   // the recorder keeps a compact state line this often, for the seconds before a flaw
 
 uint64_t monotonicMs() noexcept
 {
@@ -60,18 +66,73 @@ const sdv::core::Region* mapRegion()
     return region;
 }
 
+std::string makeLine(uint64_t hostMs, const char* kind, const char* detail)
+{
+    char text[512];
+    std::snprintf(text, sizeof(text), "%llu\t%s\t%s", static_cast<unsigned long long>(hostMs), kind, detail);
+    return std::string(text);
+}
+
 void write(FILE* log, uint64_t hostMs, const char* kind, const char* detail)
 {
-    std::fprintf(log, "%llu\t%s\t%s\n", static_cast<unsigned long long>(hostMs), kind, detail);
+    std::fprintf(log, "%s\n", makeLine(hostMs, kind, detail).c_str());
     std::fflush(log);
 }
+
+/* Carries out what the recorder asks for on the disk: one file open at a time, synced when asked and always before it is closed. */
+class DumpWriter {
+public:
+    explicit DumpWriter(std::string directory) : directory_(std::move(directory)) {}
+    ~DumpWriter() { closeFile(); }
+    DumpWriter(const DumpWriter&) = delete;
+    DumpWriter& operator=(const DumpWriter&) = delete;
+
+    /* Returns nullptr, or a text for the log when the file could not be opened. */
+    const char* apply(const sdv::auditor::DumpAction& action)
+    {
+        if (action.close) {
+            closeFile();
+        }
+        if (action.open) {
+            const std::string path = directory_ + "/" + action.name;
+            file_ = std::fopen(path.c_str(), "w");
+            if (file_ == nullptr) {
+                return std::strerror(errno);
+            }
+        }
+        if (file_ == nullptr) {
+            return nullptr;
+        }
+        for (const std::string& line : action.lines) {
+            std::fprintf(file_, "%s\n", line.c_str());
+        }
+        std::fflush(file_);
+        if (action.sync) {
+            fsync(fileno(file_));
+        }
+        return nullptr;
+    }
+
+private:
+    void closeFile()
+    {
+        if (file_ != nullptr) {
+            std::fflush(file_);
+            fsync(fileno(file_));
+            std::fclose(file_);
+            file_ = nullptr;
+        }
+    }
+    std::string directory_;
+    FILE* file_ = nullptr;
+};
 
 }  // namespace
 
 int main(int argc, char** argv)
 {
-    if ((argc < 2) || (argc > 4)) {
-        std::fprintf(stderr, "usage: auditor <log|-> [priority [seconds]]\n");
+    if ((argc < 2) || (argc > 5)) {
+        std::fprintf(stderr, "usage: auditor <log|-> [priority [seconds [flaw_dir]]]\n");
         return 2;
     }
     FILE* const log = (std::strcmp(argv[1], "-") == 0) ? stdout : std::fopen(argv[1], "a");
@@ -81,6 +142,13 @@ int main(int argc, char** argv)
     }
     const int priority = (argc > 2) ? std::atoi(argv[2]) : 0;
     const long seconds = (argc > 3) ? std::atol(argv[3]) : 0;
+    const bool recordFlaws = (argc > 4);
+    if (recordFlaws && (access(argv[4], W_OK) != 0)) {
+        std::fprintf(stderr, "auditor: the flaw directory %s does not exist or cannot be written (%s)\n", argv[4], std::strerror(errno));
+        return 1;
+    }
+    DumpWriter dumps(recordFlaws ? argv[4] : "");
+    sdv::auditor::FlawRecorder recorder;
     if (priority > 0) {
         sched_param param{};
         param.sched_priority = priority;
@@ -97,6 +165,28 @@ int main(int argc, char** argv)
     std::vector<sdv::auditor::Event> events;
     uint64_t nextSummaryMs = startMs + kSummaryPeriodMs;
     uint64_t nextAttachMs = startMs;
+    uint64_t nextTraceMs = startMs;
+
+    // One line goes to the log (unless it is a trace line), then to the recorder, and what the recorder asks for goes to the disk.
+    auto record = [&](uint64_t hostMs, const char* kind, const std::string& detail, bool toLog, bool flaw) {
+        if (toLog) {
+            write(log, hostMs, kind, detail.c_str());
+        }
+        if (!recordFlaws) {
+            return;
+        }
+        sdv::auditor::DumpAction action;
+        recorder.add(hostMs, makeLine(hostMs, kind, detail.c_str()), flaw, action);
+        if (action.skipped) {
+            write(log, hostMs, "dump_skipped", "the limit on files for this run is reached; this flaw is in the log only");
+        }
+        const char* const failure = dumps.apply(action);
+        if (failure != nullptr) {
+            write(log, hostMs, "dump_failed", failure);
+        } else if (action.open) {
+            write(log, hostMs, "dump_opened", action.name.c_str());
+        }
+    };
     for (;;) {
         const uint64_t nowMs = monotonicMs();
         if ((seconds > 0) && (nowMs >= (startMs + (static_cast<uint64_t>(seconds) * 1000U)))) {
@@ -115,13 +205,27 @@ int main(int argc, char** argv)
         events.clear();
         auditor.observe(*region, nowMs, events);
         for (const sdv::auditor::Event& event : events) {
-            write(log, event.hostMs, event.kind.c_str(), event.detail.c_str());
+            record(event.hostMs, event.kind.c_str(), event.detail, true, sdv::auditor::isFlaw(event.kind));
         }
         if (nowMs >= nextSummaryMs) {
             nextSummaryMs = nowMs + kSummaryPeriodMs;
-            write(log, nowMs, "summary", auditor.summary(nowMs).c_str());
+            record(nowMs, "summary", auditor.summary(nowMs), true, false);
+        }
+        if (nowMs >= nextTraceMs) {
+            nextTraceMs = nowMs + kTracePeriodMs;
+            record(nowMs, "trace", auditor.trace(), false, false);
+        }
+        if (recordFlaws) {
+            sdv::auditor::DumpAction action;
+            recorder.tick(nowMs, action);
+            dumps.apply(action);
         }
         sleepNs(kObservePeriodNs);
+    }
+    if (recordFlaws) {
+        sdv::auditor::DumpAction action;
+        recorder.finish(action);
+        dumps.apply(action);
     }
     write(log, monotonicMs(), "auditor_stopped", "");
     return 0;

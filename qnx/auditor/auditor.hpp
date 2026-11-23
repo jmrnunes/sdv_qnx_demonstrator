@@ -29,6 +29,11 @@ struct Event {
     std::string detail;
 };
 
+/* Whether an event of this kind is a flaw: something the chain should not do, as against something the chain did correctly in reaction to a fault (a refused frame,
+ * a stale source and the core's change of mode are the item working). The flaws are the core stalling or restarting, a command that could not be written, a counter going
+ * backwards without a sender restart, and the auditor's own two checks of the safe state. A flaw makes the recorder write the seconds before it to the card. */
+bool isFlaw(const std::string& kind);
+
 class Auditor {
 public:
     /* Looks at the region at `nowMs` and appends the events that happened since the last call. The first call only takes the baseline (and reports `attached`). */
@@ -36,6 +41,9 @@ public:
 
     /* One line with the counters as the auditor last saw them, for the periodic summary. */
     std::string summary(uint64_t nowMs) const;
+
+    /* The same figures as the summary, as the compact line the recorder keeps every 100 ms so that the seconds before a flaw show how things were moving. */
+    std::string trace() const;
 
 private:
     struct Source {

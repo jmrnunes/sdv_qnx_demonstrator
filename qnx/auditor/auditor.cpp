@@ -44,6 +44,12 @@ unsigned long long ull(uint64_t value) { return static_cast<unsigned long long>(
 
 }  // namespace
 
+bool isFlaw(const std::string& kind)
+{
+    return (kind == "core_stalled") || (kind == "core_restarted") || (kind == "command_write_failed") || (kind == "counter_backwards") || (kind == "safe_state_missing") ||
+           (kind == "safe_state_stuck");
+}
+
 template <typename T>
 uint64_t Auditor::ageMs(const sdv::core::Slot<T>& slot, uint64_t nowMs, Source& source, const char* name, uint64_t limitMs, std::vector<Event>& events,
                         uint32_t counterOf(const T&))
@@ -233,6 +239,13 @@ std::string Auditor::summary(uint64_t nowMs) const
                   vehicleAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(vehicleAgeMs_), driveAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(driveAgeMs_),
                   remoteAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(remoteAgeMs_), lastTag_) +
            format(" (at %llu ms)", ull(nowMs));
+}
+
+std::string Auditor::trace() const
+{
+    return format("acc %llu miss %llu rst %llu cmd %llu fail %llu mode %s age v %lld d %lld r %lld tag %u", ull(last_.accepted), ull(last_.framesMissing), ull(last_.senderRestarts),
+                  ull(last_.commandsSent), ull(last_.commandFailures), modeName(lastMode_), vehicleAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(vehicleAgeMs_),
+                  driveAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(driveAgeMs_), remoteAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(remoteAgeMs_), lastTag_);
 }
 
 }  // namespace sdv::auditor

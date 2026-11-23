@@ -5,4 +5,4 @@ HERE=$(dirname "$(realpath "$0")"); OUT=$(realpath -m "${1:?output directory}");
 command -v q++ >/dev/null || { echo "no q++: source <sdp>/qnxsdp-env.sh to build the auditor"; exit 1; }
 STRICT="-std=gnu++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror"
 cd "$HERE"
-q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/auditor" main.cpp auditor.cpp ../safety_core/vehicle_state.cpp
+q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/auditor" main.cpp auditor.cpp flaw_recorder.cpp ../safety_core/vehicle_state.cpp

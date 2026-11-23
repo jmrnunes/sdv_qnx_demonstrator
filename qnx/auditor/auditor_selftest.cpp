@@ -8,6 +8,7 @@
 
 #include "auditor.hpp"
 #include "control_logic.hpp"
+#include "flaw_recorder.hpp"
 #include "frame.hpp"
 #include "safety_core.hpp"
 #include "sim_signals.hpp"
@@ -310,6 +311,75 @@ void testWithTheRealCore()
     check(has(all, "source_stale", "source=remote") && has(all, "command_mode", "normal -> remote stale"),
           "the remote goes silent: the auditor logs the stale remote and the core's change to `remote stale`");
     check(count(all, "safe_state_missing") == 0U, "the real core reacts in time: the auditor's own check finds no missing safe state");
+    size_t flaws = 0U;
+    for (const Event& e : all) {
+        flaws += isFlaw(e.kind) ? 1U : 0U;
+    }
+    check(flaws == 0U, "real core, the remote goes silent: no event is a flaw, the core's reaction is the item working");
+}
+
+/* The recorder on its own: a trace line every 100 ms, flaws at chosen times. */
+void testFlawRecorder()
+{
+    check(isFlaw("core_stalled") && isFlaw("core_restarted") && isFlaw("safe_state_missing") && isFlaw("safe_state_stuck") && isFlaw("counter_backwards") &&
+              isFlaw("command_write_failed"),
+          "flaws: the core stalling or restarting, a failed command, a counter backwards and the two safe-state checks");
+    check(!isFlaw("refused") && !isFlaw("source_stale") && !isFlaw("command_mode") && !isFlaw("frames_missing") && !isFlaw("sender_restart") && !isFlaw("core_resumed"),
+          "not flaws: what the chain does correctly in reaction to a fault, and the core resuming");
+
+    FlawRecorder recorder;
+    DumpAction action;
+    bool opened = false;
+    for (uint64_t t = 0U; t < 9000U; t += 100U) {
+        action = DumpAction{};
+        recorder.add(t, std::to_string(t) + "\ttrace\tx", false, action);
+        opened = opened || action.open;
+    }
+    check(!opened && !recorder.dumping(), "recorder: 9 s of trace lines and no flaw: no file is asked for");
+
+    action = DumpAction{};
+    recorder.add(9000U, "9000\tcore_stalled\tx", true, action);
+    check(action.open && action.sync && (action.name == "flaw_0000009000.tsv"), "recorder: a flaw asks for a file named after its time, synced");
+    check(!action.lines.empty() && (action.lines.front().rfind("4000\t", 0) == 0) && (action.lines.back() == "9000\tcore_stalled\tx") && (action.lines.size() == 51U),
+          "recorder: the file starts with the 5 s before the flaw (50 trace lines from 4000 ms) and ends with the flaw's own line");
+
+    action = DumpAction{};
+    recorder.add(9100U, "9100\ttrace\tx", false, action);
+    check(!action.open && (action.lines.size() == 1U) && !action.sync, "recorder: a later line goes to the same file, without a sync");
+    action = DumpAction{};
+    recorder.add(11000U, "11000\tsafe_state_missing\tx", true, action);
+    check(!action.open && (action.lines.size() == 1U) && action.sync, "recorder: a second flaw in the same burst goes to the same file and is synced");
+    action = DumpAction{};
+    recorder.tick(15000U, action);
+    check(!action.close, "recorder: 4 s after the last flaw the file is still open");
+    recorder.tick(16001U, action);
+    check(action.close && !recorder.dumping(), "recorder: after 5 s without a flaw the file is closed");
+
+    action = DumpAction{};
+    recorder.add(30000U, "30000\tcore_restarted\tx", true, action);
+    check(action.open && (action.name == "flaw_0000030000.tsv") && (action.lines.size() == 1U), "recorder: a flaw after a quiet period starts a new file (here with nothing before it)");
+
+    FlawRecorder flapping;
+    size_t opens = 0U;
+    size_t closes = 0U;
+    for (uint64_t t = 0U; t <= 130000U; t += 4000U) {
+        action = DumpAction{};
+        flapping.add(t, "x", true, action);
+        opens += action.open ? 1U : 0U;
+        closes += action.close ? 1U : 0U;
+    }
+    check((opens == 3U) && (closes == 2U), "recorder: a flaw every 4 s for 130 s does not grow one file without end: a new file at 60 s and 120 s");
+
+    FlawRecorder many;
+    size_t files = 0U;
+    size_t skipped = 0U;
+    for (size_t i = 0U; i < 25U; ++i) {
+        action = DumpAction{};
+        many.add(i * 100000U, "x", true, action);
+        files += action.open ? 1U : 0U;
+        skipped += action.skipped ? 1U : 0U;
+    }
+    check((files == kMaxDumpFiles) && (skipped == 5U), "recorder: after 20 files the rest are reported as skipped and no file is asked for");
 }
 
 }  // namespace
@@ -322,6 +392,7 @@ int main()
     testCoreLiveness();
     testIndependentCheck();
     testWithTheRealCore();
+    testFlawRecorder();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;
 }

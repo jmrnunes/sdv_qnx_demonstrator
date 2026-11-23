@@ -396,7 +396,7 @@ and one submodule:
 - `docs/hardware/pcb/`: the design files of the two custom boards.
 - `qnx/`: the scripts that build the QNX side from the SDP, so it can be rebuilt on any machine with a QNX
   licence (today the hypervisor host for the Pi 4 and the SD card).
-- `qnx/auditor/`: the auditor, version 1: a read-only observer of the safety core's region that records refusals, stale sources, the core's mode changes and findings against its own thresholds.
+- `qnx/auditor/`: the auditor, version 1: a read-only observer of the safety core's region that records refusals, stale sources, the core's mode changes and findings against its own thresholds, and writes the 5 s before a flaw to the card.
 - `qnx/safety_core/`: the safety core, version 1 (receive path): the process on the QNX host that reads the gateway, applies the counter, timestamp and
   unit rules, and publishes the vehicle state into a shared region; with a laptop test and a reader tool.
 - `docs/hardware/vehicle_pinout.md`: the vehicle ESP32 pin plan, as a drawing and as

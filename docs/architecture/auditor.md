@@ -56,11 +56,28 @@ One line per event: host time in ms, a tab, the kind, a tab, the detail. A summa
 | `test_tag` | the injection tag of the last accepted frame changed, with the unit, counter and sender time |
 | `summary`, `auditor_started`, `auditor_stopped` | housekeeping |
 
-## 5. Limits and open points
+## 5. The record of a flaw on the card
+
+The normal log holds only changes, so on its own it shows little of what led up to a problem. The auditor therefore keeps the last 5 s of its lines in memory, together with a compact state line
+(counters, mode, ages of the sources) every 100 ms. When a **flaw** is found, it writes those 5 s to a file in a directory on the card, then keeps adding every line to that file until 5 s have passed without another
+flaw (so a stalled core and the missing safe state that follows it end up in one file), and at most 60 s per file. The file is synced when it is opened, at every flaw and when it is closed.
+The file is named after the host time of the flaw (`flaw_<ms>.tsv`), and the normal log gets a `dump_opened` line with the name.
+
+A flaw is what the chain should not do, not what it does correctly in reaction to a fault:
+
+| Flaw (dumps) | Not a flaw (log only) |
+|---|---|
+| `core_stalled`, `core_restarted`, `command_write_failed`, `counter_backwards`, `safe_state_missing`, `safe_state_stuck` | `refused`, `frames_missing`, `sender_restart`, `source_stale`, `source_fresh`, `command_mode`, `core_resumed`, `test_tag` |
+
+A source going stale is the injected fault, or a real loss of the link, and the core's change of mode is its answer: both are the item working, so they are in the log and in a dump only when a flaw is near them.
+The list is a decision of the auditor (`isFlaw`, `auditor.hpp`) and is to be reviewed with the FMEA. At most 20 files per run: further flaws are logged with `dump_skipped`. If the file cannot be opened the log gets `dump_failed`.
+
+## 6. Limits and open points
 
 - The thresholds are the project's, not derived from a fault tolerant time interval; they come from the message rates and the FTTI work still to do.
-- The log is a text file appended and flushed on every line. On the Pi it is on the RAM disk and is lost at a reboot; a place on the card, rotation and a size limit are not done.
-  Nothing protects the log from being altered.
+- The normal log is a text file appended and flushed on every line. On the Pi it is on the RAM disk and is lost at a reboot; only the flaw files (section 5) go to the card. Nothing protects either from being altered.
+  The files are named by the host's monotonic time, which restarts at each boot (the Pi has no clock set), so files from different boots cannot be ordered by name, and the limit of 20 files is per run, not per card.
+  Not tested: a power cut during a write (the files are synced, the card is FAT).
 - Nobody watches the auditor except the reader of its summary line. Its own liveness check (and the guardian's) is open.
 - The guardian's actions are to be recorded next to the core's (partition_guardian.md section 3); the guardian does not exist yet.
 - The join to the injection record needs the fault agent and its log, which do not exist yet; the auditor only publishes the side it can see.

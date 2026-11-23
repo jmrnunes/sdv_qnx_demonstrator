@@ -3,14 +3,14 @@
 Status: **first version, 2026-11-22.** An observer process on the QNX host (decision and reasoning in [auditor.md](../../docs/architecture/auditor.md)): it maps the vehicle
 state region of the safety core read-only, looks at it every 20 ms and writes one line per event to a log. It never writes into the region and never acts.
 
-`auditor <log|-> [priority [seconds]]`: the log file (appended, flushed per line) or `-` for standard output; a priority below the core's; a time limit. A line is the host time in ms, a tab, the kind, a tab, the detail. A
+`auditor <log|-> [priority [seconds [flaw_dir]]]`: the log file (appended, flushed per line) or `-` for standard output; a priority below the core's; a time limit; a directory on the card (it must exist) for the flaw record. A line is the host time in ms, a tab, the kind, a tab, the detail. A
 `summary` line every 5 s shows that it is alive. The kinds and their meaning are in auditor.md section 4; the thresholds are in `auditor.hpp` and are its own, not the core's.
 
 ## Test
 
-`build_selftest.sh` builds `auditor_selftest` on the laptop under the strict flags (as errors) and runs 23 checks: every kind of event on a region driven by hand (counters, modes, tags, stale and fresh sources, the core's
+`build_selftest.sh` builds `auditor_selftest` on the laptop under the strict flags (as errors) and runs 36 checks: every kind of event on a region driven by hand (counters, modes, tags, stale and fresh sources, the core's
 liveness, a counter going backwards with and without a counted restart, the safe state missing and stuck), and the last three with the **real core logic, the simulated vehicle and the auditor
-together**: 12 s of normal running gives no finding, then the remote goes silent and the auditor logs the stale remote and the core's change to `remote stale`, and its own check finds no missing safe state. Also run clean under AddressSanitizer and UBSan.
+together**: 12 s of normal running gives no finding, then the remote goes silent and the auditor logs the stale remote and the core's change to `remote stale`, and its own check finds no missing safe state and no event is a flaw. The recorder (`flaw_recorder.cpp`) is tested on its own: what is a flaw, the 5 s before it, one file for a burst, closing after 5 s of quiet, the 60 s and 20-file limits. Also run clean under AddressSanitizer and UBSan.
 `build.sh <out>` builds `auditor` for the Pi with `q++`.
 
 The safety core now also publishes the last accepted frame's unit, type, counter, sender time and test tag (region version 4), which is what the auditor needs to join its record to an injection record.
@@ -24,6 +24,12 @@ In normal running it logged `attached` (baseline) and a summary every 5 s, with 
 The `core_restarted` event (the counters going down when the core makes a fresh region) was added after this run, from what the log showed, and is covered by the laptop test; it was not run on the Pi.
 The auditor's thresholds are the project's, not derived from a fault tolerant time interval.
 
+## Flaw record (2026-11-23)
+
+When a flaw is found, the auditor writes the 5 s before it (its lines and a state line every 100 ms) to `flaw_dir`, and keeps adding until 5 s without another flaw (rules and the list of flaws: [auditor.md](../../docs/architecture/auditor.md) section 5).
+Run on the Pi with `/boot/flaws` (the SD card's FAT partition; it survives a reboot): the core killed for 8 s and started again, 70 s. Two files: the first starts 5 s before `core_stalled` and holds it, the three stale sources,
+`safe_state_missing` and the gateway going stale (110 lines); the second, from `core_restarted`, starts with the dead core's 5 s (106 lines), because the burst before it had been quiet for more than 5 s. Not tested: a power cut during a write.
+
 ## Not done
 
-The independent decode of the byte stream, the guardian's record, the join to the fault agent's log (neither exists yet), a log on the card with rotation, the auditor's own watchdog, thresholds derived from the fault tolerant time intervals, and a start at boot.
+The independent decode of the byte stream, the guardian's record, the join to the fault agent's log (neither exists yet), the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals, and a start at boot.
