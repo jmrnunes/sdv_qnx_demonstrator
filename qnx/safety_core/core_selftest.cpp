@@ -29,9 +29,10 @@ void check(bool ok, const char* what)
     }
 }
 
-Frame vehicleFrame(uint32_t counter, uint32_t timestampMs, uint16_t speedMmPerS = 500U)
+Frame vehicleFrame(uint32_t counter, uint32_t timestampMs, uint16_t speedMmPerS = 500U, uint16_t testTag = 0U)
 {
     Frame f;
+    f.testTag = testTag;
     f.unit = kUnitVehicle;
     f.type = kTypeVehicleState;
     f.counter = counter;
@@ -131,7 +132,10 @@ void testCore()
     uint64_t at = 0;
     check(!readConsistent(region.vehicle, state, at), "region: nothing to read before the first frame");
 
-    send(core, vehicleFrame(1, 100, 1234), 5000U);
+    send(core, vehicleFrame(1, 100, 1234, 77U), 5000U);
+    LastFrame last;
+    check(readConsistent(region.lastFrame, last, at) && (last.unit == kUnitVehicle) && (last.type == kTypeVehicleState) && (last.counter == 1U) && (last.timestampMs == 100U) && (last.testTag == 77U),
+          "core: the last accepted frame is published with its unit, type, counter, sender time and test tag (what the auditor joins to an injection record)");
     check(readConsistent(region.vehicle, state, at) && (state.counter == 1U) && (state.speedMmPerS == 1234U) && (state.cornerMm[3] == 1003U) && (state.flags == 1U) &&
               (at == 5000U),
           "core: an accepted vehicle frame is published with its values and the host time");

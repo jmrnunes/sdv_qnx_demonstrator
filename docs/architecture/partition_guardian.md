@@ -74,7 +74,7 @@ How a host process is kept safe to run, if that option is chosen:
 | Part | Role | Acts? |
 |---|---|---|
 | Safety core | receives and checks vehicle messages, the only writer of the shared vehicle state | yes, on the vehicle path |
-| Auditor | observes and records what the core and the guardian did, with the test tag | no |
+| Auditor | observes and records what the core and the guardian did, with the test tag ([auditor.md](auditor.md): a process on the host, built in version 1) | no |
 | Partition guardian | enforces limits on the non-safety partition and contains it | yes, on the non-safety partition only |
 
 The observer and the enforcer are separate on purpose: the part that records is never the part that

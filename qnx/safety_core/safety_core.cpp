@@ -104,6 +104,13 @@ void SafetyCore::feed(uint8_t uncheckedByte, uint64_t nowMs) noexcept
         increment(region_.counters.senderRestarts);
     }
     publishFrame(frame, nowMs);
+    LastFrame last;
+    last.counter = frame.counter;
+    last.timestampMs = frame.timestampMs;
+    last.testTag = frame.testTag;
+    last.unit = frame.unit;
+    last.type = frame.type;
+    publish(region_.lastFrame, last, nowMs);
     increment(region_.counters.accepted);
 }
 

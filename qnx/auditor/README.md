@@ -1,0 +1,29 @@
+# Auditor, version 1
+
+Status: **first version, 2026-11-22.** An observer process on the QNX host (decision and reasoning in [auditor.md](../../docs/architecture/auditor.md)): it maps the vehicle
+state region of the safety core read-only, looks at it every 20 ms and writes one line per event to a log. It never writes into the region and never acts.
+
+`auditor <log|-> [priority [seconds]]`: the log file (appended, flushed per line) or `-` for standard output; a priority below the core's; a time limit. A line is the host time in ms, a tab, the kind, a tab, the detail. A
+`summary` line every 5 s shows that it is alive. The kinds and their meaning are in auditor.md section 4; the thresholds are in `auditor.hpp` and are its own, not the core's.
+
+## Test
+
+`build_selftest.sh` builds `auditor_selftest` on the laptop under the strict flags (as errors) and runs 23 checks: every kind of event on a region driven by hand (counters, modes, tags, stale and fresh sources, the core's
+liveness, a counter going backwards with and without a counted restart, the safe state missing and stuck), and the last three with the **real core logic, the simulated vehicle and the auditor
+together**: 12 s of normal running gives no finding, then the remote goes silent and the auditor logs the stale remote and the core's change to `remote stale`, and its own check finds no missing safe state. Also run clean under AddressSanitizer and UBSan.
+`build.sh <out>` builds `auditor` for the Pi with `q++`.
+
+The safety core now also publishes the last accepted frame's unit, type, counter, sender time and test tag (region version 4), which is what the auditor needs to join its record to an injection record.
+
+## Run on the Pi (2026-11-22)
+
+The auditor beside the core on the real gateway (simulation build, USB port), 75 s, with the core killed for 8 s and started again (log: `pi_link/run_2026-11-22/auditor_pi.log` in the scratch folder, not in the repository).
+In normal running it logged `attached` (baseline) and a summary every 5 s, with the ages of the sources at 3 to 94 ms, and nothing else. After the kill it logged, in order: `core_stalled` after 252 ms,
+`source_stale` for vehicle, drive and remote at about 510 ms, `safe_state_missing` at about 1 s (a dead core cannot enter a safe state, which is exactly what this check is for) and `source_stale` for the gateway at 2.5 s. After the restart:
+`source_fresh` for all four, `core_resumed`, the refusals and the 323 frames missing that the new core saw (the gateway's frames queued in the driver while it was dead), and normal running again.
+The `core_restarted` event (the counters going down when the core makes a fresh region) was added after this run, from what the log showed, and is covered by the laptop test; it was not run on the Pi.
+The auditor's thresholds are the project's, not derived from a fault tolerant time interval.
+
+## Not done
+
+The independent decode of the byte stream, the guardian's record, the join to the fault agent's log (neither exists yet), a log on the card with rotation, the auditor's own watchdog, thresholds derived from the fault tolerant time intervals, and a start at boot.

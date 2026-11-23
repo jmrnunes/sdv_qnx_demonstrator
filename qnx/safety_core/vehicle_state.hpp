@@ -22,7 +22,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 3U;
+constexpr uint32_t kRegionVersion = 4U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -83,6 +83,16 @@ struct GatewayStatus {
     uint32_t msSinceFromPi = 0xFFFFFFFFU;   // the gateway's own clock; 0xFFFFFFFF: it has received nothing from the core yet
 };
 
+/* The last frame the core accepted, whatever its kind: what the auditor needs to join the core's record to a fault injection record (the injection's test tag,
+ * the sender's counter and timestamp; link_frame.md). The core only passes the tag on; it does not act on it. */
+struct LastFrame {
+    uint32_t counter = 0U;
+    uint32_t timestampMs = 0U;
+    uint16_t testTag = 0U;
+    uint8_t unit = 0U;
+    uint8_t type = 0U;
+};
+
 template <typename T>
 struct Slot {
     std::atomic<uint32_t> sequence{0U};   // 0: never written; odd: being written
@@ -112,6 +122,7 @@ struct Region {
     Slot<DriveState> drive{};
     Slot<RemoteDemands> remote{};
     Slot<GatewayStatus> gateway{};
+    Slot<LastFrame> lastFrame{};
     Counters counters{};
 };
 
