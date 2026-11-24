@@ -1,0 +1,16 @@
+"Draft 2026-11-23. Qualitative scales, chosen because there is no field or test data to put numbers on. Every occurrence and detection rating is an assumption; the Rating basis column of each row says why.",,
+,,
+Rating,Value,Meaning
+Severity (S),"S1, S2, S3","The S class of the worst hazardous event the row can lead to, taken from the HARA (column S). It is not rated again here."
+Occurrence (O),O1 low,"The cause needs a defect in something that is itself trusted, or a coincidence of conditions that was not seen. Assumed."
+Occurrence (O),O2 medium,"The cause is plausible in normal use or during development, or the effect was seen once on this project. Assumed."
+Occurrence (O),O3 high,The cause is expected in normal use. Assumed.
+Detection (D),D1,"The failure is detected, within the FTTI, by a mechanism that does not share the cause with the failing element, and that detection has been verified by a test on the target."
+Detection (D),D2,"The failure is detected by a mechanism inside the failing element, or by an independent mechanism that only observes, or a mechanism that has not been verified on the target."
+Detection (D),D3,No detection exists. A control that is designed and not built counts as absent.
+Rule,,"Rated on what exists today. When a control is built and tested the row is rated again, with the date, and the old rating stays in the Revision."
+Criticality,H,"S + O + D (each 1 to 3) is 8 or more, or S is 3 and D is 3."
+Criticality,M,S + O + D is 6 or 7 (and not H).
+Criticality,L,S + O + D is 5 or less.
+Criticality,not rated,The row has no hazardous event in the HARA.
+Note,,"Criticality is a rule applied to the three ratings, not a product, and is written as a value in the sheet: when a rating changes it has to be set again by the rule (export_csv.py does not check it). The thresholds are a first proposal to be reviewed in the safety plan."
