@@ -52,8 +52,22 @@ the gateway reports the time since its last frame from the Pi in its status, whi
 | Situation | Command |
 |---|---|
 | remote demands and vehicle state both current | the demands, limited: throttle at most 80 %, no throttle while braking, steering within -100..+100, a gear change passed on only when the vehicle's own speed is at most 50 mm/s, a hazard button passed on |
-| the remote stale or never seen | safe state: no throttle, 30 % brake, hazard lights, the gear unchanged (Park if the gear is not known) |
-| the vehicle's state stale or never seen | the same safe state: the core cannot judge what it cannot see |
+| the remote stale or never seen | safe state: no throttle, 30 % brake, steering centred, hazard lights, the gear unchanged (when the gear is not current: see below) |
+| the vehicle's state stale or never seen, the remote current | safe state (the core cannot judge what it cannot see): no throttle, hazard lights, the gear as above; the driver's steering, and the larger of their brake demand and 30 % |
+| both the vehicle's state and the remote stale or never seen | as for a stale remote |
+
+**The gear in the safe state.** A current gear is repeated, which changes nothing. When the drive state (which carries the gear) is stale or was never received, the core
+commands Park only if a current speed shows a standstill (at most 50 mm/s); otherwise it commands no gear (gear byte 0) and the vehicle keeps the engaged one. A gear that
+is no longer current is never repeated. Until 2026-11-26 the core commanded Park in this case whatever the speed (found by a review, reproduced with a test program on the
+laptop; FM-028 in `docs/safety/fmea.csv`). The hardware runs below were made before the change; it has been run on the laptop only.
+
+**The driver in the safe state.** The safe state takes the throttle away. It does not take the steering or the brake from a driver whose demands are current: until
+2026-11-26 it sent 30 % brake and zero steering also when only the drive state or the vehicle state was old, so a full brake demand became 30 % (reproduced with a test
+program on the laptop; FM-038 and FM-041). Changed the same day, run on the laptop only.
+
+**When the remote is lost** (decided 2026-11-26 for version 1): the steering is centred. In a curve the vehicle then goes straight while it stops (HE-009, HE-064).
+Holding the last demand may keep a wrong angle, and following the lane would need a function that is out of scope. A known limitation, to be revisited in the safety
+concept.
 
 The write never waits: the port is opened non-blocking, and a write that does not go through is counted (`commandWriteFailures`). The region also counts the commands sent and
 which mode the last one was in. These rules were written for this version, are not derived from a hazard or a safety goal, and are not tested against a real vehicle.
@@ -72,11 +86,11 @@ The gateway's count of frames it could not send over the radio was 313 and staye
 
 ## Build and test
 
-- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 60 checks: every rule above, the published values, the
+- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 71 checks: every rule above, the published values, the
   counters, 1000 repeated frames (the driver overflow seen on the Pi), a flipped bit, 3000 bytes of noise, the restart, and a reader refusing a slot being
-  written, 480 frames of each simulated type through the wire into the region, the command rules (limits, brake priority, gear only at standstill, every stale case), the command
+  written, 480 frames of each simulated type through the wire into the region, the command rules (limits, brake priority, gear only at standstill, every stale case, the gear and the driver in the safe state), the command
 frame, the gateway's frame assembler, the simulated vehicle's response, and the whole loop in one process for 30 s (nothing refused, no frame missing, the vehicle's speed follows the commands, it is
-never in its own safe state after the first second). Also run clean under AddressSanitizer and UBSan (2026-11-22).
+never in its own safe state after the first second). Also run clean under AddressSanitizer and UBSan (2026-11-22, and again on 2026-11-26).
 - `build.sh <out>`: builds `safety_core`, `state_dump` (a read-only reader that prints the region once a second) and `sim_source` (see below) for the Pi with `q++` and the same flags.
 
 ## Run on the Pi (2026-11-22, by hand, from /tmp)

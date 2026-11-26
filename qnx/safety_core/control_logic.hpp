@@ -5,9 +5,14 @@
  *
  * Inputs: the last accepted state in the region and how old it is (the host's clock, `publishedAtMs`). Output: a command, and why.
  *   remote demands and vehicle state both current  -> the demands, limited: throttle at most kMaxThrottlePct, never throttle while braking, steering within
- *                                                      -100..100, a gear change passed on only at a standstill (the vehicle's own speed is below kStandstillMmPerS)
- *   the remote stale or never seen                 -> safe state: no throttle, kSafeStateBrakePct brake, hazard lights, the gear unchanged
- *   the vehicle's state stale or never seen        -> the same safe state (the core cannot judge what it cannot see)
+ *                                                      -100..100, a gear change passed on only at a standstill (the vehicle's own speed is at most
+ *                                                      kStandstillMmPerS)
+ *   the remote stale or never seen                 -> safe state: no throttle, kSafeStateBrakePct brake, steering centred, hazard lights, the gear unchanged
+ *   the vehicle's state stale or never seen        -> safe state (the core cannot judge what it cannot see): no throttle, hazard lights, the gear unchanged;
+ *                                                      while the remote's demands are current, the driver's steering and the larger of their brake and
+ *                                                      kSafeStateBrakePct; otherwise as for a stale remote
+ * The vehicle's state is two states here, the speed and the drive state (which carries the gear). In a safe state the current gear is repeated; when the gear is
+ * not current, Park is commanded only if a current speed shows a standstill, and otherwise the gear byte is kGearKeep (no gear commanded).
  * "Stale" is a state older than kStaleAfterMs on the host's clock. The command is sent every kCommandPeriodMs and so is also the gateway's heartbeat. */
 #ifndef SDV_CORE_CONTROL_LOGIC_HPP
 #define SDV_CORE_CONTROL_LOGIC_HPP
@@ -27,6 +32,7 @@ constexpr uint64_t kStaleAfterMs = 500U;
 constexpr uint8_t kMaxThrottlePct = 80U;
 constexpr uint8_t kSafeStateBrakePct = 30U;
 constexpr uint16_t kStandstillMmPerS = 50U;
+constexpr uint8_t kGearKeep = 0U;   // the command's gear byte when the core commands no gear: the vehicle leaves the engaged one
 
 enum class CommandMode : uint32_t { Normal = 0U, RemoteStale = 1U, VehicleStale = 2U };
 
@@ -34,7 +40,7 @@ struct DriveCommand {
     uint8_t throttlePct = 0U;
     uint8_t brakePct = 0U;
     int8_t steeringPct = 0;
-    uint8_t gear = 'P';
+    uint8_t gear = 'P';   // 'P' 'R' 'N' 'D', or kGearKeep
     uint8_t flags = 0U;   // bit 0 hazard lights, bit 1 safe state (the core has taken the throttle away)
 };
 constexpr uint8_t kFlagHazard = 0x01U;

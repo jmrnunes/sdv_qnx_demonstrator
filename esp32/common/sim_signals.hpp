@@ -13,8 +13,8 @@
  *               lights (u8, bits below), warnings (u8, bits below)                                                              7 bytes
  *   3  remote   throttle demand in percent (u8), brake demand in percent (u8), steering demand in percent (i8, -100 left to +100 right),
  *               gear request (u8, as the gear), buttons (u8, bit 0 hazard lights, bit 1 horn)                                  5 bytes
- *   4  core     (unit 3, the safety core, sent through the gateway to the vehicle) the drive command: throttle, brake, steering, gear, flags (bit 0
- *               hazard lights, bit 1 safe state: the core has taken the throttle away)                                         5 bytes
+ *   4  core     (unit 3, the safety core, sent through the gateway to the vehicle) the drive command: throttle, brake, steering, gear (as above, or 0:
+ *               keep the engaged gear), flags (bit 0 hazard lights, bit 1 safe state: the core has taken the throttle away)    5 bytes
  *
  * The functions below are open loop: the values depend on the time only. SimVehicle is closed loop: a small model of the vehicle that obeys the drive
  * command (speed follows throttle and brake, the gear changes only at standstill, a command that stops arriving puts it in its own safe state), so that a

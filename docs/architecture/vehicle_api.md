@@ -31,6 +31,11 @@ such as a modified kart, it could be a board that reads the vehicle's CAN bus, a
 could be a bridge to a simulator. The
 message set and the end-to-end checks stay the same, so the software does not change.
 
+**Hardware below this interface** (sensors, actuators and mechanics) is outside the item's analyses (HARA assumption A-083, 2026-11-26): it is assumed to meet the
+interface, or to report that it cannot where there is a signal for it (there is none for the steering position, A-015), and its internal failures belong to the vehicle
+supplier's analysis. What reaches the safety core (a value that is missing, old or wrong) is still the item's to handle, and no hazardous event is removed by this
+boundary.
+
 How the document is used:
 - The **hazard analysis** looks at what the item does with these signals and commands.
   Applying the failure-mode catalogue (no, wrong, late, early, stuck, corrupt, repeated,

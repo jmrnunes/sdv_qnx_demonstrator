@@ -249,14 +249,93 @@ void testControl()
               ((d.command.flags & (kFlagHazard | kFlagSafeState)) == (kFlagHazard | kFlagSafeState)) && (d.command.gear == 'D'),
           "control: a remote older than 500 ms puts the command in the safe state (no throttle, brake, hazard lights), gear unchanged");
     d = decide(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 10600);
-    check(d.mode == CommandMode::VehicleStale && d.command.throttlePct == 0U && d.command.brakePct == kSafeStateBrakePct,
-          "control: a vehicle state older than 500 ms gives the same safe state");
+    check(d.mode == CommandMode::VehicleStale && d.command.throttlePct == 0U && d.command.brakePct == kSafeStateBrakePct && d.command.gear == kGearKeep,
+          "control: a vehicle state older than 500 ms gives the same safe state; its old speed does not count as a standstill");
     Region empty;
     initialise(empty);
     d = decide(empty, 10000);
-    check(d.mode == CommandMode::VehicleStale && d.command.brakePct == kSafeStateBrakePct && d.command.gear == 'P', "control: nothing received yet is the safe state, in Park");
+    check(d.mode == CommandMode::VehicleStale && d.command.brakePct == kSafeStateBrakePct && d.command.gear == kGearKeep,
+          "control: nothing received yet is the safe state, and no gear is commanded");
     d = decide(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 9000);
     check(d.mode == CommandMode::VehicleStale, "control: a state stamped in the future of the clock is not trusted as current");
+}
+
+/* The gear in the safe state: Park must never be commanded to a vehicle that may be moving. The region's states are published at 10000, the vehicle state is
+ * renewed at 10550 with `speedMmPerS`, and the core decides at 10600, when the drive state is 600 ms old (or was never received). */
+uint8_t gearWithoutDriveState(uint16_t speedMmPerS, bool everReceived)
+{
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    if (everReceived) {
+        DriveState drive;
+        drive.gear = 'D';
+        publish(region.drive, drive, 10000);
+    }
+    VehicleState vehicle;
+    vehicle.speedMmPerS = speedMmPerS;
+    publish(region.vehicle, vehicle, 10550);
+    return decide(region, 10600).command.gear;
+}
+
+void testSafeStateGear()
+{
+    check((gearWithoutDriveState(800, true) == kGearKeep) && (gearWithoutDriveState(kStandstillMmPerS + 1U, true) == kGearKeep),
+          "gear: the drive state lost while the vehicle moves: Park is not commanded, no gear is");
+    check(gearWithoutDriveState(800, false) == kGearKeep, "gear: moving and no drive state ever received (the core restarted): no gear is commanded");
+    check((gearWithoutDriveState(0, true) == 'P') && (gearWithoutDriveState(kStandstillMmPerS, false) == 'P'),
+          "gear: the gear not known and a current speed at standstill: Park");
+
+    Region& region = fixture(10000, 60, 0, 0, 'D', 0, 800, 'D');
+    DriveState drive;
+    drive.gear = 'D';
+    publish(region.drive, drive, 10550);
+    const Decision d = decide(region, 10600);   // the speed and the remote are 600 ms old, the drive state is current
+    check((d.mode == CommandMode::VehicleStale) && (d.command.gear == 'D'), "gear: a current drive state keeps its gear, whatever is known of the speed");
+}
+
+/* The driver in a safe state. The region's states are published at 10000, those that stay current are renewed at 10550 and the core decides at 10600, so that
+ * every source not renewed is 600 ms old. */
+Decision decideRenewing(bool remoteCurrent, bool driveCurrent, bool vehicleCurrent, uint8_t brake, int8_t steering)
+{
+    Region& region = fixture(10000, 50, brake, steering, 'D', 0, 800, 'D');
+    if (remoteCurrent) {
+        RemoteDemands remote;
+        remote.throttlePct = 50;
+        remote.brakePct = brake;
+        remote.steeringPct = steering;
+        publish(region.remote, remote, 10550);
+    }
+    if (driveCurrent) {
+        DriveState drive;
+        drive.gear = 'D';
+        publish(region.drive, drive, 10550);
+    }
+    if (vehicleCurrent) {
+        VehicleState vehicle;
+        vehicle.speedMmPerS = 800;
+        publish(region.vehicle, vehicle, 10550);
+    }
+    return decide(region, 10600);
+}
+
+void testSafeStateDriver()
+{
+    Decision d = decideRenewing(true, false, true, 100, 60);
+    check((d.mode == CommandMode::VehicleStale) && (d.command.brakePct == 100U) && (d.command.steeringPct == 60),
+          "safe state: with the drive state lost and the driver's demands current, their full brake and their steering are passed on");
+    check((d.command.throttlePct == 0U) && (d.command.flags == (kFlagHazard | kFlagSafeState)), "safe state: the throttle stays removed and the hazard lights on");
+    d = decideRenewing(true, true, false, 70, -40);
+    check((d.mode == CommandMode::VehicleStale) && (d.command.brakePct == 70U) && (d.command.steeringPct == -40),
+          "safe state: the same with the vehicle's speed lost");
+    d = decideRenewing(true, false, false, 10, -128);
+    check((d.command.brakePct == kSafeStateBrakePct) && (d.command.steeringPct == -100),
+          "safe state: a brake demand below the safe state's brake does not lower it; steering is still limited");
+    d = decideRenewing(true, false, false, 200, 0);
+    check(d.command.brakePct == 100U, "safe state: a brake demand is limited to 100 %");
+    d = decideRenewing(false, true, true, 100, 60);
+    check((d.mode == CommandMode::RemoteStale) && (d.command.brakePct == kSafeStateBrakePct) && (d.command.steeringPct == 0),
+          "safe state: an old brake and steering demand is not used: the safe state's brake, steering centred");
 }
 
 void testCommandFrame()
@@ -309,6 +388,10 @@ void testSimVehicle()
         vehicle.command(stop, t);
     }
     check(vehicle.speedMmPerS() == 0U, "vehicle model: 50 % brake stops it within 1.5 s (1000 mm/s squared)");
+    sdv::sim::DriveCommand keep = stop;
+    keep.gear = kGearKeep;
+    vehicle.command(keep, t);
+    check(vehicle.gear() == 'D', "vehicle model: a command with no gear leaves the engaged one, also at standstill");
     vehicle.command(go, t);
     for (uint32_t end = t + 1500; t < end; t += 50) {
         vehicle.command(go, t);
@@ -467,6 +550,8 @@ int main()
     testCore();
     testSimulatedSignals();
     testControl();
+    testSafeStateGear();
+    testSafeStateDriver();
     testCommandFrame();
     testSimVehicle();
     testRelay();

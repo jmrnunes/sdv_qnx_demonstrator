@@ -1,5 +1,7 @@
 #include "control_logic.hpp"
 
+#include <algorithm>
+
 namespace sdv::core {
 
 namespace {
@@ -12,6 +14,22 @@ bool fresh(bool haveState, uint64_t publishedAtMs, uint64_t nowMs) noexcept
 bool isGear(uint8_t value) noexcept
 {
     return (value == 'P') || (value == 'R') || (value == 'N') || (value == 'D');
+}
+
+/* The gear byte of a safe state. A current gear is repeated, which changes nothing. When the gear is not known, Park is commanded only if a current speed shows a
+ * standstill (Park engaged on a moving vehicle locks the drive wheels); otherwise no gear is commanded. A gear that is no longer current is never repeated: it
+ * may not be the engaged one any more. */
+uint8_t safeStateGear(bool driveFresh, uint8_t driveGear, bool standstill) noexcept
+{
+    if (driveFresh && isGear(driveGear)) {
+        return driveGear;
+    }
+    return standstill ? static_cast<uint8_t>('P') : kGearKeep;
+}
+
+uint8_t clampBrake(uint8_t value) noexcept
+{
+    return (value > 100U) ? static_cast<uint8_t>(100U) : value;
 }
 
 int8_t clampSteering(int8_t value) noexcept
@@ -40,6 +58,8 @@ Decision decide(const Region& region, uint64_t nowMs)
     const bool driveFresh = fresh(haveDrive, driveAtMs, nowMs);
     const bool vehicleFresh = fresh(haveVehicle, vehicleAtMs, nowMs);
 
+    const bool standstill = vehicleFresh && (vehicle.speedMmPerS <= kStandstillMmPerS);   // an old speed proves nothing
+
     Decision decision;
     if (!vehicleFresh || !driveFresh) {
         decision.mode = CommandMode::VehicleStale;
@@ -54,16 +74,20 @@ Decision decide(const Region& region, uint64_t nowMs)
         command.throttlePct = 0U;
         command.brakePct = kSafeStateBrakePct;
         command.steeringPct = 0;
-        command.gear = driveFresh && isGear(drive.gear) ? drive.gear : static_cast<uint8_t>('P');
+        if (remoteFresh) {   // the driver is still there: the safe state takes the throttle, not their steering, and never less brake than they ask for
+            command.brakePct = std::max(kSafeStateBrakePct, clampBrake(remote.brakePct));
+            command.steeringPct = clampSteering(remote.steeringPct);
+        }
+        command.gear = safeStateGear(driveFresh, drive.gear, standstill);
         command.flags = static_cast<uint8_t>(kFlagHazard | kFlagSafeState);
         return decision;
     }
 
-    command.brakePct = (remote.brakePct > 100U) ? static_cast<uint8_t>(100U) : remote.brakePct;
+    command.brakePct = clampBrake(remote.brakePct);
     command.throttlePct = (command.brakePct > 0U) ? static_cast<uint8_t>(0U) : ((remote.throttlePct > kMaxThrottlePct) ? kMaxThrottlePct : remote.throttlePct);
     command.steeringPct = clampSteering(remote.steeringPct);
     command.gear = drive.gear;   // keep the vehicle's gear unless a change is allowed
-    if (isGear(remote.gearRequest) && (vehicle.speedMmPerS <= kStandstillMmPerS)) {
+    if (isGear(remote.gearRequest) && standstill) {
         command.gear = remote.gearRequest;
     }
     command.flags = ((remote.buttons & 0x01U) != 0U) ? kFlagHazard : static_cast<uint8_t>(0U);
