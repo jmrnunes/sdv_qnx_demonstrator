@@ -8,8 +8,8 @@ state region of the safety core read-only, looks at it every 20 ms and writes on
 
 ## Test
 
-`build_selftest.sh` builds `auditor_selftest` on the laptop under the strict flags (as errors) and runs 36 checks: every kind of event on a region driven by hand (counters, modes, tags, stale and fresh sources, the core's
-liveness, a counter going backwards with and without a counted restart, the safe state missing and stuck), and the last three with the **real core logic, the simulated vehicle and the auditor
+`build_selftest.sh` builds `auditor_selftest` on the laptop under the strict flags (as errors) and runs 39 checks: every kind of event on a region driven by hand (counters, modes, tags, stale and fresh sources, the core's
+liveness, a counter going backwards with and without a counted restart, the core and the sender starting again together, the safe state missing and stuck), and the last three with the **real core logic, the simulated vehicle and the auditor
 together**: 12 s of normal running gives no finding, then the remote goes silent and the auditor logs the stale remote and the core's change to `remote stale`, and its own check finds no missing safe state and no event is a flaw. The recorder (`flaw_recorder.cpp`) is tested on its own: what is a flaw, the 5 s before it, one file for a burst, closing after 5 s of quiet, the 60 s and 20-file limits. Also run clean under AddressSanitizer and UBSan.
 `build.sh <out>` builds `auditor` for the Pi with `q++`.
 
@@ -21,7 +21,7 @@ The auditor beside the core on the real gateway (simulation build, USB port), 75
 In normal running it logged `attached` (baseline) and a summary every 5 s, with the ages of the sources at 3 to 94 ms, and nothing else. After the kill it logged, in order: `core_stalled` after 252 ms,
 `source_stale` for vehicle, drive and remote at about 510 ms, `safe_state_missing` at about 1 s (a dead core cannot enter a safe state, which is exactly what this check is for) and `source_stale` for the gateway at 2.5 s. After the restart:
 `source_fresh` for all four, `core_resumed`, the refusals and the 323 frames missing that the new core saw (the gateway's frames queued in the driver while it was dead), and normal running again.
-The `core_restarted` event (the counters going down when the core makes a fresh region) was added after this run, from what the log showed, and is covered by the laptop test; it was not run on the Pi.
+The `core_restarted` event (the counters going down when the core makes a fresh region) was added after this run, from what the log showed, and is covered by the laptop test; it was seen on the Pi on 2026-11-26, in a run of the boot script.
 The auditor's thresholds are the project's, not derived from a fault tolerant time interval.
 
 ## Flaw record (2026-11-23)
@@ -32,4 +32,13 @@ Run on the Pi with `/boot/flaws` (the SD card's FAT partition; it survives a reb
 
 ## Not done
 
-The independent decode of the byte stream, the guardian's record, the join to the fault agent's log (neither exists yet), the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals, and a start at boot.
+The independent decode of the byte stream, the guardian's record, the join to the fault agent's log (neither exists yet), the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals. The host image starts the auditor at boot (`qnx/hypervisor/README.md`; booted from the card on 2026-11-27, no flaw in the first run of 5 h 42 min).
+
+## False flaws after a replugged gateway (fixed 2026-11-27)
+
+Seen on the Pi on 2026-11-26. Unplugging the gateway restarts it and the core together. The auditor reported `core_restarted`, which is true, and `counter_backwards` for
+each of the four sources, which was false: on a core restart it reset its record of the core's counters but not the last frame counter of each source, and the new core
+counts no sender restart. It now drops those too. The new checks failed before the change and pass with it. Repeated on the Pi on
+2026-11-27 with the gateway replugged 47 min after the boot, the old core at 144,181 accepted frames: the auditor reported `core_restarted` and no `counter_backwards`. It
+also reported `core_stalled` and `safe_state_missing`, both true: no command was written while the port was gone, and the mode the exited core had last published stayed
+`normal`.

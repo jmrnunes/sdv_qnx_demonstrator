@@ -48,7 +48,7 @@ The reverse direction (Pi to radio), the real signal payloads, the vehicle and r
 
 The gateway on a Pi USB port is seen as the CP2102 (10c4:ea60); `devc-serusb -b115200 -d vid=0x10c4,did=0xea60` creates `/dev/serusb1` and
 `cat /dev/serusb1` gives the gateway's status frames, which decode with `link/frame_dump` (counters in order, 1 s apart). The driver was started by hand
-from `/tmp` (the host image built by `make_host_ifs.sh` now carries it; that image is not on the card yet). **Opening the port: not settled.** On 2026-11-20 an open was followed by a counter restarting at 1 and by the chip's start-up text, which the decoder
+from `/tmp` (the host image built by `make_host_ifs.sh` now carries it and starts it at boot, `qnx/hypervisor/README.md`; booted from the card on 2026-11-27). **Opening the port: not settled.** On 2026-11-20 an open was followed by a counter restarting at 1 and by the chip's start-up text, which the decoder
 refuses. On 2026-11-22, in three opens in one session (the driver started, a first read, a hold, a second read), the counter kept counting across all
 of them (first frame 2795 at a board time of 2796 s, about the time since the Pi's power-up), so none of those opens reset the board. The first read began with 266 bytes
 refused as bad encoding, a repeating pattern that looks like start-up text at a different speed; where it was held until the first read is not

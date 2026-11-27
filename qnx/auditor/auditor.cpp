@@ -98,6 +98,11 @@ void Auditor::checkCounters(const Region& region, uint64_t nowMs, std::vector<Ev
         last_ = Snapshot{};
         lastMode_ = 0U;
         commandTotalAtLastAdvance_ = 0U;
+        // nor are the old region's source counters a baseline: the sender may have started again together with the core (a replugged gateway does), and the new core
+        // then has no sender restart to count
+        for (Source* source : {&vehicle_, &drive_, &remote_, &gateway_}) {
+            source->lastCounter = 0U;
+        }
     }
     for (size_t i = 0U; i < sdv::core::kRejectCount; ++i) {
         if (now.rejected[i] > last_.rejected[i]) {

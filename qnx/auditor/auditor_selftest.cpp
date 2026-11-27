@@ -134,6 +134,47 @@ void testCoreRestart()
           "a core that starts again (its counters go down) is `core_restarted`, and what its new counters show is reported from zero, not hidden by the old baseline");
 }
 
+/* A replugged gateway: it and the core start again together, so every source counts from the beginning and the new core has no sender restart to count. */
+void testCoreAndSenderRestart()
+{
+    Region& region = freshRegion();
+    Auditor auditor;
+    GatewayStatus gateway;
+    gateway.counter = 900;
+    publishAll(region, 1000, 40000);
+    publish(region.gateway, gateway, 1000);
+    bump(region.counters.accepted, 500U);
+    look(auditor, region, 1000);
+    new (&region) Region();
+    initialise(region);
+    std::vector<Event> e = look(auditor, region, 1020);   // the new region, before anything is published in it
+    gateway.counter = 2;
+    publishAll(region, 1040, 3);
+    publish(region.gateway, gateway, 1040);
+    bump(region.counters.accepted, 4U);
+    for (const Event& ev : look(auditor, region, 1040)) {
+        e.push_back(ev);
+    }
+    check((count(e, "core_restarted") == 1U) && (count(e, "counter_backwards") == 0U),
+          "the core and the sender start again together (the new region's counters are lower than the old one's): `core_restarted` only, no counter going backwards");
+    publishAll(region, 1060, 1);
+    bump(region.counters.accepted, 1U);
+    check(count(look(auditor, region, 1060), "counter_backwards") == 3U, "and a counter that goes down inside the new region is still a finding");
+
+    // the same when the first look after the restart already finds the sources published
+    Region& region2 = freshRegion();
+    Auditor second;
+    publishAll(region2, 1000, 40000);
+    bump(region2.counters.accepted, 500U);
+    look(second, region2, 1000);
+    new (&region2) Region();
+    initialise(region2);
+    publishAll(region2, 1040, 3);
+    bump(region2.counters.accepted, 4U);
+    const std::vector<Event> together = look(second, region2, 1040);
+    check((count(together, "core_restarted") == 1U) && (count(together, "counter_backwards") == 0U), "also when one look finds the restart and the new counters at once");
+}
+
 void testSources()
 {
     Region& region = freshRegion();
@@ -388,6 +429,7 @@ int main()
 {
     testByHand();
     testCoreRestart();
+    testCoreAndSenderRestart();
     testSources();
     testCoreLiveness();
     testIndependentCheck();

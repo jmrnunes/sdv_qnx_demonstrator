@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build what the hypervisor host on the Pi 4 needs: the host image, the guest files and the test programs
-# (build/host, build/guest, build/tests, build/hostbin, build/ui).
+# (build/host, build/guest, build/tests, build/hostbin, build/safety, build/ui).
 # Usage: source <sdp>/qnxsdp-env.sh; ./build.sh [build_dir]      (build_dir defaults to ./build, ignored by git)
 # Needs: a QNX SDP 8.0 with the Pi 4 BSP, the hypervisor guest BSP and the hypervisor package installed.
 set -euo pipefail
@@ -27,6 +27,8 @@ unzip -q -o "$GUEST_ZIP" -d "$BUILD/guest_bsp"; (cd "$BUILD/guest_bsp" && make >
 # the programs that run on the QNX host (the cluster, the viewer for the guest's frames, the audio sink, the shared-memory frame test and the
 # touch probe; shm_guest runs in the QNX guest) (C++, docs/studies/S12)
 "$HERE/host/build_host.sh" "$BUILD/hostbin" "$BUILD/ui/gen" > "$BUILD/make_hostbin.log" 2>&1 || { tail "$BUILD/make_hostbin.log"; exit 1; }
+# the safety core and the auditor, which run on the host and start at boot (qnx/safety_core, qnx/auditor)
+{ "$HERE/../safety_core/build.sh" "$BUILD/safety" && "$HERE/../auditor/build.sh" "$BUILD/safety"; } > "$BUILD/make_safety.log" 2>&1 || { tail "$BUILD/make_safety.log"; exit 1; }
 # the guest files for write_sd_card.sh to put on the card: the plain guest image, unchanged ...
 cp "$BUILD/guest_bsp/images/guest-1/qnx800-guest-1.ifs" "$HERE/guests/qnx-guest/guest1.qvmconf" "$BUILD/guest/"
 # ... and a guest image with the shared-memory test added (built from the guest BSP's build file, patched here)
@@ -37,5 +39,5 @@ cp "$HERE/guests/qnx-guest/guest_shm.qvmconf" "$HERE/guests/qnx-guest/guest_shm_
 # the device tree rewrite for the Linux guest, as a tool that runs on the Pi (see linux-guest/fdt_gicv2.c)
 mkdir -p "$BUILD/tools"
 qcc -Vgcc_ntoaarch64le -O2 -Wall -Wextra -D_GNU_SOURCE -o "$BUILD/tools/fdt_gicv2" "$HERE/linux-guest/fdt_gicv2.c" > "$BUILD/make_tools.log" 2>&1 || { tail "$BUILD/make_tools.log"; exit 1; }
-"$HERE/make_host_ifs.sh" "$BUILD/bsp_rpi4" "$BUILD/host" "$BUILD/hostbin" "$BUILD/tools"
+"$HERE/make_host_ifs.sh" "$BUILD/bsp_rpi4" "$BUILD/host" "$BUILD/hostbin" "$BUILD/tools" "$BUILD/safety"
 echo "next: write the SD card with write_sd_card.sh (see README.md)"

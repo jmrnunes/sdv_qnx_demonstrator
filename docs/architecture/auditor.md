@@ -50,7 +50,7 @@ One line per event: host time in ms, a tab, the kind, a tab, the detail. A summa
 | `source_stale`, `source_fresh` | vehicle, drive, remote (older than 500 ms) or gateway (older than 2.5 s) |
 | `core_stalled`, `core_resumed` | no command written for 250 ms while the core writes them; and the recovery (a core fed a test stream writes none and is not judged) |
 | `core_restarted` | the core's counters went down: it started again with a fresh region; the new counters are reported from zero |
-| `counter_backwards` | a source's counter went down with no sender restart counted |
+| `counter_backwards` | a source's counter went down with no sender restart counted, within one run of the core |
 | `safe_state_missing` | an input is older than 700 ms and the core's mode is still normal after 300 ms |
 | `safe_state_stuck` | every input is current and the core's mode has been a safe state for 700 ms |
 | `test_tag` | the injection tag of the last accepted frame changed, with the unit, counter and sender time |

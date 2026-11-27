@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cstdio>
@@ -112,34 +113,50 @@ LiveSource::~LiveSource()
     }
 }
 
-bool LiveSource::open()
+bool LiveSource::attach()
 {
     const int fd = shm_open(sdv::core::kRegionName, O_RDONLY, 0);
     if (fd < 0) {
-        std::fprintf(stderr, "live source: no region %s (is the safety core running?)\n", sdv::core::kRegionName);
+        return false;
+    }
+    struct stat info{};
+    if ((fstat(fd, &info) != 0) || (info.st_size < static_cast<off_t>(sizeof(sdv::core::Region)))) {   // not yet sized: reading it would fault
+        close(fd);
         return false;
     }
     void* const mapped = mmap(nullptr, sizeof(sdv::core::Region), PROT_READ, MAP_SHARED, fd, 0);
     close(fd);
     if (mapped == MAP_FAILED) {
-        std::fprintf(stderr, "live source: cannot map the region\n");
         return false;
     }
-    region_ = static_cast<const sdv::core::Region*>(mapped);
-    if (!sdv::core::looksValid(*region_)) {
-        std::fprintf(stderr, "live source: the region is not one the safety core wrote (magic, version or size differ)\n");
+    const sdv::core::Region* const region = static_cast<const sdv::core::Region*>(mapped);
+    if (!sdv::core::looksValid(*region)) {
         munmap(mapped, sizeof(sdv::core::Region));
-        region_ = nullptr;
         return false;
     }
-    state_.gear = 'P';
-    state_.message = "NO LINK";
+    region_ = region;
     return true;
 }
 
 sdv::cluster::ClusterState LiveSource::update(double dtS, double socTempC)
 {
-    state_ = toClusterState(*region_, monotonicMs(), dtS, state_, message_);
+    const uint64_t nowMs = monotonicMs();
+    if ((region_ == nullptr) && (nowMs >= nextAttachMs_)) {
+        nextAttachMs_ = nowMs + kAttachRetryMs;
+        if (attach()) {
+            std::fprintf(stderr, "live source: reading the region %s\n", sdv::core::kRegionName);
+        } else if (!waitingReported_) {
+            waitingReported_ = true;
+            std::fprintf(stderr, "live source: waiting for the region %s of the safety core\n", sdv::core::kRegionName);
+        }
+    }
+    if (region_ != nullptr) {
+        state_ = toClusterState(*region_, nowMs, dtS, state_, message_);
+    } else {
+        state_.linkOk = false;
+        state_.gear = 'P';
+        state_.message = "NO LINK";
+    }
     state_.socTempC = socTempC;
     return state_;
 }

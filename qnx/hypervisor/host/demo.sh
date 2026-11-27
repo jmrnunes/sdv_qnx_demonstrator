@@ -19,6 +19,9 @@ LX=/boot/guests/linux-guest
 # between. /boot/demo.local can override every one of these (<name>_PRIO, <name>_CPU, <name>_RUNMASK).
 cluster_PRIO=25
 cluster_CPU=0
+# The cluster shows the vehicle state that the safety core publishes (/scripts/vehicle_chain.sh), and NO LINK while there is none. Set cluster_MODE= (empty) in
+# /boot/demo.local for random data that needs no vehicle.
+cluster_MODE=live
 waitfor /dev/screen/command 20
 rm -f /dev/shmem/QVMSHM-*
 
@@ -120,7 +123,8 @@ sound() {
 }
 
 soc_temp &
-supervise cluster cluster_app 1 0 &
+[ -f /boot/demo.local ] && . /boot/demo.local
+supervise cluster cluster_app 1 0 $cluster_MODE &
 [ -n "$LX" ] && supervise viewer shm_show QVMSHM-lxfb 0 0 QVMSHM-lxtouch &
 [ -n "$LX" ] && supervise linux linux_guest &
 [ -n "$LX" ] && watchdog &

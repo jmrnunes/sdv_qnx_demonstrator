@@ -96,6 +96,46 @@ cd /boot/guests/qnx-guest && nohup qvm @guest_shm_show.qvmconf > /tmp/guest.log 
 If no frame arrives for 0.5 s the viewer shows a dark red picture with a white cross, and it opens the region again by
 name every 0.5 s until a new guest's frames appear. Stop a guest with `slay -f qvm` (without `-f` it asks).
 
+## The vehicle chain at boot (`host/vehicle_chain.sh`)
+
+`build.sh` puts `safety_core`, `state_dump`, `auditor` and `devc-serusb` into the host image, and the startup script runs `host/vehicle_chain.sh` as soon as the SD card is
+mounted, before the screens and independently of them. It starts the serial driver for the radio gateway, the safety core whenever `/dev/serusb1` exists, and the
+auditor, and starts the core and the auditor again a second after they exit. The cluster starts in live mode: it shows what the core publishes, and NO LINK until there is
+something to show.
+
+| What | Where |
+|---|---|
+| Starts and exits | `/tmp/chain.log` |
+| The core's counters, the serial driver | `/tmp/safety_core.log`, `/tmp/serusb.log` |
+| The auditor's record, its errors | `/tmp/auditor.log`, `/tmp/auditor.out` |
+| Flaw files, one directory per boot | `/boot/flaws/boot_<n>/` on the card |
+| Priorities | safety core 50, auditor 40, cluster 25 |
+
+Switches: a file `/boot/no-vehicle` on the card turns the chain off; `cluster_MODE=` (empty) in `/boot/demo.local` gives the cluster random data that needs no
+vehicle; `/tmp/chain.stop` stops the supervisors once their processes exit. Everything the chain starts runs as root.
+
+Automatic restart is a convenience of this demonstrator: a restarted core begins with an empty region and so in its safe state until the inputs arrive. It is not the
+takeover of the safety concept, which sits in the gateway and is not built.
+
+Tried on the Pi:
+
+- **2026-11-26, from its memory disk, on the previous image**, with the gateway on a USB port in its simulation build: the script started the three programs, the core was
+  in its normal mode within seconds, the cluster in live mode read the region, and a killed core was started again within a second (the auditor wrote the flaw file).
+- **2026-11-26, same setup, the gateway unplugged and plugged in again:** the core exited when the port disappeared and was started again when it came back (10 s after
+  the exit, the time unplugged included), in its normal mode, about 51 frames a second, none missing. The auditor reported flaws that were not there
+  (`qnx/auditor/README.md`).
+- **2026-11-27, start from the card with the gateway plugged in**, read 3 h 8 min after the boot: the auditor and the core had started 6 s and 7 s after the boot, with no
+  restart of either since. The core was in its normal mode: 577,757 frames accepted, none missing, 226,555 commands sent, none failed, and 52 frames refused (`bad encoding`),
+  all counted before its first status line and none after (cause not checked). The auditor had written no flaw file. The cluster, the viewer, the Linux guest and
+  `audio_sink` were running, with no exit in `/tmp/demo.log` (what the screens showed and whether sound came out were not checked from the logs). 1069 MB of 2048 MB
+  were free. Read again at 5 h 42 min: 1,046,559 frames accepted, none missing, still no restart, no further refusal and no flaw file.
+- **2026-11-27, a second start from the card, with the auditor fixed and the gateway unplugged during the boot:** the core was started only when the port appeared, 22 s after
+  the boot. The gateway was then unplugged and plugged in again twice, 25 s and 47 min after the boot: each time the core exited and was started again when the port came
+  back (8 s and 11 s later, the time unplugged included), with no frames missing. The auditor reported no counter going backwards.
+
+Frame rates in the first run from the card: the viewer logged 29.5 to 30.6 (the guest draws 30). The cluster, in live mode, logged a mean of 56.5 and a lowest value of
+30.0, with 651 of 5614 values below 50, in every part of the run; not investigated. Not tried: a run longer than 5 h 42 min.
+
 ## Crude cluster, Linux infotainment and touch (S06)
 
 `build.sh` also builds `ui/`: `cluster_app` for the QNX host, a native `selftest` that draws the cluster scene into an image file on the

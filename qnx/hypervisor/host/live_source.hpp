@@ -1,6 +1,7 @@
 /* The cluster's live data: the vehicle state the safety core publishes (qnx/safety_core/vehicle_state.hpp), turned into what the cluster scene draws
  * (C++17). A reader only: the region is mapped read-only and nothing is written. If the core stops updating the region, the data goes stale and the
- * cluster shows it (the link icon off and the message NO LINK) instead of drawing the last values as if they were current.
+ * cluster shows it (the link icon off and the message NO LINK) instead of drawing the last values as if they were current. The cluster may start before the core:
+ * until the region exists it shows NO LINK and looks again every kAttachRetryMs.
  *
  * Scale: the vehicle is a 1:10 model and the cluster is a full-size one (0 to 240 km/h), so the speed is multiplied by kModelScale. */
 #ifndef SDV_HOST_LIVE_SOURCE_HPP
@@ -16,6 +17,7 @@ namespace sdv::host {
 
 constexpr double kModelScale = 10.0;       // a 1:10 model drawn on a full-size cluster
 constexpr double kStaleAfterMs = 1000.0;   // a state older than this (host clock) is not current
+constexpr uint64_t kAttachRetryMs = 500U;  // how often a missing region is looked for
 
 /* The cluster state for the region contents at `nowMs` (the host's monotonic clock, the one `publishedAtMs` uses). `previous` carries what accumulates
  * (trip distance, frame count) and `dtS` is the time since the last call. Pure: no I/O, so it is tested on the laptop. */
@@ -25,13 +27,16 @@ sdv::cluster::ClusterState toClusterState(const sdv::core::Region& region, uint6
 class LiveSource {
 public:
     ~LiveSource();
-    /* Maps the region read-only. False (with the reason on standard error) if it does not exist yet or is not one the core wrote. */
-    bool open();
-    /* Reads the region now. The message text of the returned state points into storage of this object. */
+    /* Reads the region now, mapping it first if that has not succeeded yet. The message text of the returned state points into storage of this object. */
     sdv::cluster::ClusterState update(double dtS, double socTempC);
 
 private:
+    /* Maps the region read-only. False if it does not exist yet, is still being made, or is not one the core wrote. */
+    bool attach();
+
     const sdv::core::Region* region_ = nullptr;
+    uint64_t nextAttachMs_ = 0U;
+    bool waitingReported_ = false;
     sdv::cluster::ClusterState state_{};
     std::string message_{};
 };

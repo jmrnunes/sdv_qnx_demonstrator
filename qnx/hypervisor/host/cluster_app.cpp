@@ -173,9 +173,6 @@ int main(int argc, char** argv)
     std::cout << "background drawn in " << std::fixed << std::setprecision(0) << (1000.0 * (now() - b0)) << " ms" << std::endl;
 
     sdv::host::LiveSource liveSource;   // `live`: the data is what the safety core publishes, not the random walk
-    if (live && !liveSource.open()) {
-        return 1;
-    }
     const double t0 = now();
     Simulation simulation(t0);
     ClusterState liveState{};

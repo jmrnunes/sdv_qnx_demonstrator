@@ -59,11 +59,11 @@ the gateway reports the time since its last frame from the Pi in its status, whi
 **The gear in the safe state.** A current gear is repeated, which changes nothing. When the drive state (which carries the gear) is stale or was never received, the core
 commands Park only if a current speed shows a standstill (at most 50 mm/s); otherwise it commands no gear (gear byte 0) and the vehicle keeps the engaged one. A gear that
 is no longer current is never repeated. Until 2026-11-26 the core commanded Park in this case whatever the speed (found by a review, reproduced with a test program on the
-laptop; FM-028 in `docs/safety/fmea.csv`). The hardware runs below were made before the change; it has been run on the laptop only.
+laptop; FM-028 in `docs/safety/fmea.csv`). The hardware runs below were made before the change; the changed core has run on the Pi in normal operation (2026-11-26), and these safe-state cases on the laptop only.
 
 **The driver in the safe state.** The safe state takes the throttle away. It does not take the steering or the brake from a driver whose demands are current: until
 2026-11-26 it sent 30 % brake and zero steering also when only the drive state or the vehicle state was old, so a full brake demand became 30 % (reproduced with a test
-program on the laptop; FM-038 and FM-041). Changed the same day, run on the laptop only.
+program on the laptop; FM-038 and FM-041). Changed the same day; these cases have been run on the laptop only.
 
 **When the remote is lost** (decided 2026-11-26 for version 1): the steering is centred. In a curve the vehicle then goes straight while it stops (HE-009, HE-064).
 Holding the last demand may keep a wrong angle, and following the lane would need a function that is out of scope. A known limitation, to be revisited in the safety
@@ -123,5 +123,8 @@ simulated frame types and the gateway's status), and `state_dump` showed vehicle
 read after the port had been unread gave 106 frames missing (the overflow of the driver's buffer) and 79 refusals (a partial first chunk); nothing more over the next 40 s. The cluster in live mode
 logged live speeds and gears from it.
 
-Not done: a long run, the real safety functions, the auditor, the reading by the cluster, a test with fault injection,
-and a start at boot (the host image does not carry the core or the serial driver on the card yet).
+The host image carries the core, the auditor and the serial driver and starts them at boot. Booted from the card on 2026-11-27, the core ran for 5 h 42 min up to the last
+reading with none of the gateway's frames missing and no command failing (figures in `qnx/hypervisor/README.md`, which also has the gateway being unplugged and plugged
+in again).
+
+Not done: a longer run, the real safety functions, a test with fault injection.

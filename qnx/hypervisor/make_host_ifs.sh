@@ -1,14 +1,16 @@
 #!/bin/bash
 # Build the hypervisor host image (an IFS) for the Raspberry Pi 4 from the SDP's own BSP build file.
 # Nothing from the BSP is copied into this repository: the stock build file is patched here, at build time.
-# Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [hostbin_dir [tools_dir]]
+# Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [hostbin_dir [tools_dir [safety_dir]]]
+#   safety_dir (built by safety_core/build.sh and auditor/build.sh): puts safety_core, state_dump and auditor in /bin of the image, with host/vehicle_chain.sh,
+#   which starts the gateway's serial driver, the core and the auditor at boot.
 #   tools_dir: fdt_gicv2 (built by build.sh) for /bin; with it the image also carries host/demo.sh, which starts the whole scene at boot.
 #   hostbin_dir (built by host/build_host.sh): puts cluster_app, shm_show, shm_latest, audio_sink, shm_host and touch_probe in /bin of the image (docs/studies/S04, S06, S07, S11, S12).
 #   The image also carries the SDP's sound server io-snd, its USB driver, mixer and splitter libraries, libasound, aplay and the SDP's io_snd_usb.conf, for the guest's audio (S11).
 #   needs the SDP environment (source <sdp>/qnxsdp-env.sh) and a Pi 4 BSP on which `make` was already run.
 set -euo pipefail
 HERE=$(dirname "$(realpath "$0")")
-BSP=$(realpath "${1:?Pi 4 BSP directory}"); OUT=$(realpath -m "${2:?output directory}"); HOSTBIN=${3:-}; TOOLS=${4:-}
+BSP=$(realpath "${1:?Pi 4 BSP directory}"); OUT=$(realpath -m "${2:?output directory}"); HOSTBIN=${3:-}; TOOLS=${4:-}; SAFETY=${5:-}
 mkdir -p "$OUT"
 SRC="$BSP/images/rpi4.build"; BUILD="$OUT/rpi4-hyp.build"
 [ -f "$SRC" ] || { echo "$SRC not found"; exit 1; }
@@ -68,6 +70,8 @@ cat >> "$BUILD" <<EOF
 #!/bin/ksh
 waitfor /dev/sd0t12 10
 mount -t dos /dev/sd0t12 /boot && echo "FAT boot partition mounted on /boot (guests are in /boot/guests)"
+# the vehicle chain first (gateway driver, safety core, auditor), if the image was built with it: it does not wait for the screens
+[ -x /scripts/vehicle_chain.sh ] && /scripts/vehicle_chain.sh &
 /scripts/graphics_start.sh
 }
 
@@ -149,7 +153,7 @@ libasound.so.5
 ## Serial port over USB for the radio gateway (an ESP32 board with a CP210x USB-serial chip, USB 10c4:ea60;
 ## docs/architecture/link_frame.md). devc-serusb has a built-in CP210x module and talks to the USB stack that
 ## usb_start.sh already runs (io-usb-otg); its libraries (libusbdi, libsecpol, libc, libgcc_s) are in the BSP's image.
-## Not started at boot yet: started by hand for the first test, it creates /dev/serusb1.
+## Started at boot by /scripts/vehicle_chain.sh; it creates /dev/serusb1.
 ################################################################################################
 [uid=0 gid=0 perms=0755] /sbin/devc-serusb=devc-serusb
 EOF
@@ -165,6 +169,13 @@ fi
 if [ -n "$TOOLS" ]; then
   [ -x "$TOOLS/fdt_gicv2" ] || { echo "$TOOLS/fdt_gicv2 not found"; exit 1; }
   printf '\n[uid=0 gid=0 perms=0755] /bin/fdt_gicv2=%s\n[uid=0 gid=0 perms=0755] /scripts/demo.sh=%s\n' "$(realpath "$TOOLS")/fdt_gicv2" "$HERE/host/demo.sh" >> "$BUILD"
+fi
+if [ -n "$SAFETY" ]; then
+  for t in safety_core state_dump auditor; do
+    [ -x "$SAFETY/$t" ] || { echo "$SAFETY/$t not found"; exit 1; }
+    printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$SAFETY")/$t" >> "$BUILD"
+  done
+  printf '\n[uid=0 gid=0 perms=0755] /scripts/vehicle_chain.sh=%s\n' "$HERE/host/vehicle_chain.sh" >> "$BUILD"
 fi
 mkifs -v -r"$BSP/install" "$BUILD" "$OUT/ifs-rpi4-hyp.bin" > "$OUT/mkifs.log" 2>&1 \
   || { tail -20 "$OUT/mkifs.log"; exit 1; }

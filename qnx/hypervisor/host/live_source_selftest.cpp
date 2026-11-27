@@ -1,6 +1,11 @@
 /* Native test of the cluster's live data mapping (live_source.hpp). Prints PASS or FAIL for each check and exits 1 on any failure. */
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <iostream>
 #include <new>
 #include <string>
@@ -45,6 +50,48 @@ Region& filled(uint64_t atMs, uint8_t lights, uint8_t warnings, uint16_t speedMm
     r.steeringPct = -20;
     publish(region.remote, r, atMs);
     return region;
+}
+
+/* The reader and a region that is not there yet, on the real shared memory of the machine that runs the test. */
+void testAttach()
+{
+    shm_unlink(kRegionName);
+    sdv::host::LiveSource source;
+    ClusterState s = source.update(0.1, 40.0);
+    check(!s.linkOk && (std::string(s.message) == "NO LINK") && near(s.socTempC, 40.0), "no region yet: NO LINK, and the cluster keeps running");
+
+    const int fd = shm_open(kRegionName, O_RDWR | O_CREAT, 0600);
+    const timespec pause{0, static_cast<long>(sdv::host::kAttachRetryMs + 100U) * 1000L * 1000L};
+    nanosleep(&pause, nullptr);
+    s = source.update(0.1, 40.0);
+    check((fd >= 0) && !s.linkOk, "a region that is not sized yet is not read");
+
+    bool ready = (fd >= 0) && (ftruncate(fd, static_cast<off_t>(sizeof(Region))) == 0);
+    void* const mapped = ready ? mmap(nullptr, sizeof(Region), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
+    ready = mapped != MAP_FAILED;
+    if (ready) {
+        Region* const region = new (mapped) Region();
+        initialise(*region);
+        timespec now{};
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        const uint64_t nowMs = (static_cast<uint64_t>(now.tv_sec) * 1000U) + (static_cast<uint64_t>(now.tv_nsec) / 1000000U);
+        VehicleState vehicle;
+        vehicle.speedMmPerS = 1000;
+        publish(region->vehicle, vehicle, nowMs + sdv::host::kAttachRetryMs);
+        DriveState drive;
+        drive.gear = 'D';
+        publish(region->drive, drive, nowMs + sdv::host::kAttachRetryMs);
+        nanosleep(&pause, nullptr);
+        s = source.update(0.1, 40.0);
+    }
+    check(ready && s.linkOk && near(s.speedKmh, 36.0) && (s.gear == 'D'), "the region appears later: the reader maps it and shows its data");
+    if (ready) {
+        munmap(mapped, sizeof(Region));
+    }
+    if (fd >= 0) {
+        close(fd);
+    }
+    shm_unlink(kRegionName);
 }
 
 }  // namespace
@@ -99,6 +146,7 @@ int main()
         const ClusterState s = sdv::host::toClusterState(filled(10000, 0, 0, 1000), 10100, 3600.0, previous, text);
         check(near(s.tripKm, 1.0 + 36.0), "the trip distance accumulates: 36 km/h for an hour adds 36 km");
     }
+    testAttach();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;
 }

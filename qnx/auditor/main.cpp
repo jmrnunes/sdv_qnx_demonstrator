@@ -11,6 +11,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -51,6 +52,11 @@ const sdv::core::Region* mapRegion()
 {
     const int fd = shm_open(sdv::core::kRegionName, O_RDONLY, 0);
     if (fd < 0) {
+        return nullptr;
+    }
+    struct stat info{};
+    if ((fstat(fd, &info) != 0) || (info.st_size < static_cast<off_t>(sizeof(sdv::core::Region)))) {   // not yet sized by the core: reading it would fault
+        close(fd);
         return nullptr;
     }
     void* const mapped = mmap(nullptr, sizeof(sdv::core::Region), PROT_READ, MAP_SHARED, fd, 0);
