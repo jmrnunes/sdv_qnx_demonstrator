@@ -1,6 +1,5 @@
 #include "console.hpp"
 
-#include <cstdio>
 #include <cstring>
 
 namespace sdv::injection {
@@ -57,11 +56,6 @@ Command run(Selection selection) noexcept
     return (selection == 0U) ? Command{} : Command{Action::Run, selection};
 }
 
-double seconds(std::uint32_t ms) noexcept
-{
-    return static_cast<double>(ms) / 1000.0;
-}
-
 }  // namespace
 
 Command parseCommand(const char* line) noexcept
@@ -100,36 +94,177 @@ Command parseCommand(const char* line) noexcept
     return Command{};
 }
 
-void describe(const Event& event, char* out, std::size_t capacity) noexcept
+void Console::start(std::uint32_t nowMs) noexcept
 {
-    const unsigned id = (event.test != nullptr) ? static_cast<unsigned>(event.test->id) : 0U;
-    const char* const name = (event.test != nullptr) ? event.test->name : "";
-    const unsigned long affected = static_cast<unsigned long>(event.framesAffected);
-    switch (event.kind) {
-        case EventKind::Started:
-            std::snprintf(out, capacity, "test %u started: %s (%s)", id, name, event.test->detail);
+    startedMs_ = nowMs;
+    menuDue_ = true;
+}
+
+bool Console::coreAnswering(std::uint32_t nowMs) const noexcept
+{
+    return haveCommand_ && ((nowMs - lastCommandMs_) <= Runner::kCommandGapMs);
+}
+
+void Console::menu(std::uint32_t nowMs) noexcept
+{
+    place_ = Place::Menu;
+    menuDue_ = false;
+    showMenu(out_, coreAnswering(nowMs));
+}
+
+void Console::key(char c, std::uint32_t nowMs) noexcept
+{
+    // an arrow or function key arrives as ESC, '[' or 'O', and characters up to one of '@' to '~'
+    if (escape_ == Escape::Started) {
+        escape_ = ((c == '[') || (c == 'O')) ? Escape::Sequence : Escape::None;
+        return;
+    }
+    if (escape_ == Escape::Sequence) {
+        if ((c >= '@') && (c <= '~')) {
+            escape_ = Escape::None;
+        }
+        return;
+    }
+    if (c == '\x1b') {
+        escape_ = Escape::Started;
+        return;
+    }
+    const bool secondOfPair = (c == '\n') && afterReturn_;
+    afterReturn_ = (c == '\r');
+    if (secondOfPair) {
+        return;
+    }
+    if ((c == '\r') || (c == '\n')) {
+        out_.write("\r\n");
+        typed_[length_] = '\0';
+        length_ = 0U;
+        entered(typed_.data(), nowMs);
+    } else if ((c == '\b') || (c == '\x7f')) {
+        if (length_ != 0U) {
+            --length_;
+            out_.write("\b \b");
+        }
+    } else if ((c >= ' ') && (c <= '~') && (length_ < (kLineCapacity - 1U))) {
+        typed_[length_++] = c;
+        const char shown[2] = {c, '\0'};
+        out_.write(shown);
+    }
+}
+
+void Console::entered(const char* line, std::uint32_t nowMs) noexcept
+{
+    if (place_ == Place::Live) {
+        menu(nowMs);
+        return;
+    }
+    const Command command = parseCommand(line);
+    switch (command.action) {
+        case Action::Run:
+            run(command.selection, nowMs);
             break;
-        case EventKind::Finished:
-            if (event.verdict == Verdict::NotRun) {
-                std::snprintf(out, capacity, "test %u NOT RUN: %s", id, event.reason);
-            } else if (event.verdict == Verdict::Fail) {
-                std::snprintf(out, capacity, "test %u FAIL: %s; frames affected %lu", id, event.reason, affected);
-            } else if (event.safeStateSeen) {
-                std::snprintf(out, capacity, "test %u PASS: safe state after %.2f s, normal again after %.2f s; frames affected %lu", id, seconds(event.safeStateAfterMs),
-                              seconds(event.normalAfterMs), affected);
+        case Action::List:
+            showTests(out_);
+            showPrompt(out_, nullptr);
+            break;
+        case Action::Nothing:
+            if (!runner_.busy()) {
+                menu(nowMs);
+            }
+            break;
+        case Action::Invalid:
+            chosen(line, nowMs);
+            break;
+    }
+}
+
+void Console::chosen(const char* line, std::uint32_t nowMs) noexcept
+{
+    if (runner_.busy()) {
+        showLine(out_, "A test is running: wait until it is done.");
+        return;
+    }
+    switch (place_) {
+        case Place::Menu:
+            if (std::strcmp(line, "1") == 0) {
+                place_ = Place::PickTest;
+                showTests(out_);
+                showPrompt(out_, "Test number, or Enter for the menu");
+            } else if (std::strcmp(line, "2") == 0) {
+                place_ = Place::PickGroup;
+                showGroups(out_);
+                showPrompt(out_, "Group number or name, or Enter for the menu");
+            } else if (std::strcmp(line, "3") == 0) {
+                run(selectAll(), nowMs);
+            } else if (std::strcmp(line, "4") == 0) {
+                place_ = Place::Live;
+                showLine(out_, "Live data, a line every 2 s. Press Enter for the menu.");
+            } else if (std::strcmp(line, "5") == 0) {
+                if (report_.empty()) {
+                    showPrompt(out_, "No test has run yet: there is nothing to report.");
+                } else {
+                    report_.print(out_, nowMs);
+                    showPrompt(out_, "The console program (injector_console.py) saves this report to a file.");
+                }
             } else {
-                std::snprintf(out, capacity, "test %u PASS: no safe state, as expected; frames affected %lu", id, affected);
+                showPrompt(out_, "Type 1 to 5, or: run -l, run -t <test>, run -g <group>, run -a. Enter shows the menu.");
             }
             break;
-        case EventKind::Done:
-            std::snprintf(out, capacity, "done: %u passed, %u failed, %u not run", static_cast<unsigned>(event.passed), static_cast<unsigned>(event.failed),
-                          static_cast<unsigned>(event.notRun));
-            break;
-        case EventKind::Nothing:
-            if (capacity != 0U) {
-                out[0] = '\0';
+        case Place::PickTest: {
+            const Test* const test = testNamed(line);
+            if (test != nullptr) {
+                run(selectTest(test->id), nowMs);
+            } else {
+                showPrompt(out_, "No such test. Test number, or Enter for the menu");
             }
             break;
+        }
+        case Place::PickGroup: {
+            for (std::size_t k = 0U; k < kGroups.size(); ++k) {
+                const char number[2] = {static_cast<char>('1' + static_cast<int>(k)), '\0'};
+                if ((std::strcmp(line, number) == 0) || (std::strcmp(line, kGroups[k].name) == 0)) {
+                    run(selectGroup(kGroups[k].group), nowMs);
+                    return;
+                }
+            }
+            showPrompt(out_, "No such group. Group number or name, or Enter for the menu");
+            break;
+        }
+        case Place::Live:
+            break;
+    }
+}
+
+void Console::run(Selection selection, std::uint32_t nowMs) noexcept
+{
+    if (!runner_.begin(selection, nowMs)) {
+        showLine(out_, "A test is running: wait until it is done.");
+        return;
+    }
+    place_ = Place::Menu;
+    menuDue_ = false;
+    showLine(out_, "Waiting for the safety core to be in normal mode...");
+}
+
+void Console::command(bool safeState, std::uint32_t nowMs) noexcept
+{
+    haveCommand_ = true;
+    lastCommandMs_ = nowMs;
+    runner_.command(safeState, nowMs);
+}
+
+void Console::poll(Injector& injector, std::uint32_t nowMs) noexcept
+{
+    if (menuDue_ && (coreAnswering(nowMs) || ((nowMs - startedMs_) >= kStartDelayMs))) {
+        menu(nowMs);
+    }
+    const Event event = runner_.poll(injector, nowMs);
+    if (event.kind == EventKind::Nothing) {
+        return;
+    }
+    report_.add(event);
+    showEvent(out_, event);
+    if (event.kind == EventKind::Done) {
+        menu(nowMs);
     }
 }
 

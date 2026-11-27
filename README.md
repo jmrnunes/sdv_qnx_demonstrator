@@ -224,8 +224,12 @@ brings:
   gateway board over the same radio link (ESP-NOW) as the vehicle and the remote, so
   the gateway board is its only way to the Pi. It sends the messages of the vehicle and of
   the remote alternately, each with its own unit identifier, counter and timestamp. Its
-  tests are run from its serial console, which shows the results, one test, a group or all
+  tests are run from a menu on its serial console, one test, a group or all, which shows
+  the results in colour and gives a report of them
   ([fault_injection.md](docs/architecture/fault_injection.md)).
+- **Trying it without the vehicle.** Because that board stands in for the vehicle and the
+  remote, the software can be run and tested with the Pi, two ESP32 boards and a laptop
+  ([quick start](esp32/fault_injector/README.md)).
 - **Build flag.** A *production* and a *development* build. In production all
   test-related features are compiled out. The production build is checked
   automatically for the absence of injection code. The mode applies to the Pi
@@ -351,6 +355,7 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 | The analyses stop at the vehicle interface: failures inside the sensors, actuators and mechanics are the vehicle supplier's | The item is generic software developed against an assumed interface. The hazards stay: software can cause them too, and missing, old or wrong data reaching the core is still the item's to handle (HARA assumption A-083) | decided 2026-11-26 |
 | When the remote is lost, version 1 removes the throttle, brakes at 30 %, lights the hazard lights and centres the steering | Neither centring nor holding the last angle is right on every road, and following the lane would add a camera and a function out of scope. Known limitation: in a curve the vehicle goes straight while it stops (HE-009, HE-064) | decided 2026-11-26; to revisit in the safety concept |
 | The injector board starts every fault from its serial console, one test, a group per feature or all, and shows the results there. A fault inside the Pi is carried out by whichever part has it when it reads the test code from the shared memory. The infotainment only shows logs, in a development build, mainly while tests run on the vehicle | One place to run and judge tests, no path from the Pi to the radio and no extra program in front of the safety core: the code arrives in frames that are already sent and is read from memory that is already shared. The cost: an unauthenticated field of a data message can start a fault in a development build | decided 2026-11-27 by the author; the message tests are built, faults inside the Pi and the log screen are not |
+| The second ESP32 is used only for fault injection. Its console opens with a menu, shows each result in colour and prints a report that a small laptop program saves; with no test running it feeds the Pi made-up data | It is also the cheap way for anyone to run and test the system without building the vehicle, and the colours show well in the video. A board cannot write a file on the laptop, hence the program; any terminal with ANSI colours still shows the menu | decided and built 2026-11-27 |
 | Licence: Apache-2.0 | See section 12. | decided |
 
 ## 10. Open questions
@@ -406,7 +411,8 @@ and one submodule:
 - `docs/hardware/pcb/`: the design files of the two custom boards.
 - `qnx/`: the scripts that build the QNX side from the SDP, so it can be rebuilt on any machine with a QNX
   licence (today the hypervisor host for the Pi 4 and the SD card).
-- `injection/`: the fault injection's test list, injector, test runner and console commands (no operating system), used by the injector board and the laptop test.
+- `injection/`: the fault injection's test list, injector, test runner, console menu and report (no operating system), used by the injector board, with their laptop tests.
+- `esp32/`: the firmware of the gateway and of the fault injector board, with the console program that runs on the laptop ([quick start](esp32/fault_injector/README.md)).
 - `qnx/auditor/`: the auditor, version 1: a read-only observer of the safety core's region that records refusals, stale sources, the core's mode changes and findings against its own thresholds, and writes the 5 s before a flaw to the card.
 - `qnx/safety_core/`: the safety core, version 1 (receive path): the process on the QNX host that reads the gateway, applies the counter, timestamp and
   unit rules, and publishes the vehicle state into a shared region; with a laptop test and a reader tool.

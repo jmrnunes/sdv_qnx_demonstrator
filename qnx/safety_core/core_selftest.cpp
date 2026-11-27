@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-#include "console.hpp"
 #include "frame.hpp"
 #include "control_logic.hpp"
 #include "frame_checker.hpp"
@@ -671,43 +670,15 @@ void testInjection()
     check(stop.done(0U, 1U, 0U), "commands that stop during a test fail it");
 }
 
-/* The console's commands, the runner's and the injector's own rules, and the test code in the region. */
+/* The runner's and the injector's own rules, and the test code in the region. The console's own checks are in injection/console_selftest.cpp. */
 void testInjectionRules()
 {
-    using sdv::injection::Action;
-    using sdv::injection::parseCommand;
-    const auto runs = [](const char* line, sdv::injection::Selection selection) {
-        const sdv::injection::Command c = parseCommand(line);
-        return (c.action == Action::Run) && (c.selection == selection);
-    };
-    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x1FU) && runs("run -t 3", 0x04U) && runs("  run   -g  integrity ", 0x03U) &&
-              runs("run -g counter", 0x04U) && runs("run -g loss", 0x18U) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
-          "console: list, all, one test, each group, and an empty line");
-    bool refused = true;
-    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 6", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
-                             "run -g integrityintegrity", "run -a now", "run -l 1", "stop", "RUN -a"}) {
-        refused = refused && (parseCommand(line).action == Action::Invalid);
-    }
-    check(refused, "console: anything else is refused, and nothing is run");
-
     sdv::injection::Runner runner;
     check(!runner.begin(0U, 0U) && runner.begin(1U, 0U) && runner.busy() && !runner.begin(2U, 10U), "runner: nothing selected, or a run going on: refused");
     sdv::injection::Injector injector;
     check(!injector.start(99U, 100U) && injector.start(4U, 1000U) && !injector.start(5U, 1500U) && (injector.activeTest(1500U) == 4U) && (injector.activeTest(4000U) == 0U) &&
               injector.start(5U, 4100U),
           "injector: an unknown test and a second one while one runs are refused; after it the next starts");
-
-    sdv::injection::Event event;
-    event.kind = sdv::injection::EventKind::Finished;
-    event.test = &sdv::injection::kCatalogue[3];
-    event.verdict = sdv::injection::Verdict::Pass;
-    event.safeStateSeen = true;
-    event.safeStateAfterMs = 550U;
-    event.normalAfterMs = 3050U;
-    event.framesAffected = 90U;
-    char line[sdv::injection::kLineSize];
-    sdv::injection::describe(event, line, sizeof(line));
-    check(std::string(line) == "test 4 PASS: safe state after 0.55 s, normal again after 3.05 s; frames affected 90", "console: the line of a result");
 
     static Region region;
     new (&region) Region();

@@ -1,6 +1,6 @@
 /* The simulated vehicle and remote as one sender (C++17, no operating system, no heap): when each frame of sim_signals.hpp is due, the counters, and what the
- * simulated vehicle does with the safety core's commands. Two firmwares use it and differ only in how the frames travel: the dummy vehicle board sends them
- * over the radio (esp32/dummy_vehicle), the gateway's simulation build writes them straight to the USB port (esp32/gateway). The laptop test uses it too.
+ * simulated vehicle does with the safety core's commands. Two firmwares use it and differ only in how the frames travel: the fault injector board sends them
+ * over the radio (esp32/fault_injector), the gateway's simulation build writes them straight to the USB port (esp32/gateway). The laptop test uses it too.
  * Every frame goes through the fault injector (injection/injector.hpp), which leaves it alone unless a test is running.
  *
  * One board stands in for two units, the vehicle (unit 1) and the remote (unit 2), each with its own counter. */

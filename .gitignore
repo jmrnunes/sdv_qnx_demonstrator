@@ -1,2 +1,6 @@
 # PlatformIO build output
 esp32/**/.pio/
+
+# Reports saved by the fault injector console
+esp32/fault_injector/reports/
+__pycache__/

@@ -51,7 +51,7 @@ implemented, and what this file describes is what the code does.
 | 16 | gateway (unit 0) | 28 bytes, u32 each: radio frames queued, dropped for a full queue, dropped for a full USB buffer, frames received from the Pi, of those sent on over the radio, of those dropped, milliseconds since the last frame from the Pi (0xFFFFFFFF: none yet) |
 
 Types 1 to 3 are made-up signals for developing the core and the cluster before the real vehicle and remote exist (`esp32/common/sim_signals.hpp` has the bit
-layouts and the generator; the dummy vehicle board and the gateway's simulation build send them); the real values come with the signal tables of vehicle_api.md, which replace them. The counter is one per unit, shared by every type the unit sends.
+layouts and the generator; the fault injector board and the gateway's simulation build send them); the real values come with the signal tables of vehicle_api.md, which replace them. The counter is one per unit, shared by every type the unit sends.
 
 ## How it is tested
 

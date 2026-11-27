@@ -1,12 +1,15 @@
 # Fault injection
 
-Status: **built 2026-11-27: five tests of the vehicle and remote messages, run from the injector board's serial console and passed on the real link. The test code is
-published in the safety core's shared region (laptop test only, not on the Pi yet). No fault inside the Pi and no screen for the logs is built.**
+Status: **built 2026-11-27: five tests of the vehicle and remote messages, run from the menu on the injector board's serial console and passed on the real link,
+with a report saved on the laptop. The test code is published in the safety core's shared region (laptop test only, not on the Pi yet). No fault inside the Pi and
+no screen for the logs is built.**
 
 Directed by the author on 2026-11-27:
 
 - the **injector board** (a separate ESP32, not wired to the Pi) triggers every fault: one test, a group (per feature) or all, from its serial console;
 - the **serial console shows the results** of the tests;
+- that board is used **only for fault injection**; its console opens with a menu, shows the results in colour and offers to save a report; with no test running it
+  feeds the Pi made-up data, which also lets anyone run the system without the vehicle;
 - the **test code** goes to whoever needs it through the shared memory the software already uses, and each of them triggers whatever fault it has to;
 - the **infotainment only shows logs**, in a development build, mainly while tests run on the vehicle.
 
@@ -15,7 +18,7 @@ This is the first part of the fault injection described in [vehicle_architecture
 ## 1. The path
 
 ```
- laptop            injector board (dummy vehicle)                 gateway            QNX host
+ laptop            injector board                                 gateway            QNX host
  serial    --->    runner: starts tests, judges them    ~radio~>   passes   --USB-->  safety core ---> shared region: test code
  console   <---    injector: damages, repeats or        <~radio~   on       <--USB--    (commands)       read by whoever has a fault
  (results)         holds back its own frames                                                            to carry out (not built)
@@ -27,17 +30,40 @@ This is the first part of the fault injection described in [vehicle_architecture
 
 ## 2. Console
 
-On the board's USB port, 115200, each line ended with Enter:
+On the board's USB port, 115200. `python3 esp32/fault_injector/injector_console.py <port>` shows it and saves the reports
+([quick start](../../esp32/fault_injector/README.md)). Any terminal that shows ANSI colours can be used instead, without the saving; `pio device monitor` is set
+up for it. Each line ends with Enter.
 
-| Line | What it does |
+```
+ FAULT INJECTOR                    safety core: answering
+
+   1  Run one test
+   2  Run a group
+   3  Run all tests
+   4  Live data
+   5  Save report
+ >
+```
+
+| Choice | What it does |
 |---|---|
-| `run -l` | lists the groups and tests |
-| `run -t 3` | runs one test |
-| `run -g loss` | runs the tests of a group |
-| `run -a` | runs all tests |
+| 1 | lists the tests and asks for a number |
+| 2 | lists the groups and asks for a number or a name |
+| 3 | runs all tests |
+| 4 | shows a status line every 2 s (frames sent and refused by the radio with the last error, commands received, gear, speed) until Enter |
+| 5 | prints the report of the results since the board started |
+| Enter | shows the menu again |
 
-Tests run one after the other. Each starts once the core has been in normal mode for 2 s, and is reported as not run if that does not happen within 10 s. The
-console shows a line when a test starts, one with its result, and a count at the end; the board's periodic status line is silent while tests run.
+The commands `run -l`, `run -t 3`, `run -g loss` and `run -a` work as well, from any place in the menu.
+
+Tests run one after the other. Each starts once the core has been in normal mode for 2 s, and is reported as not run if that does not happen within 10 s. A test
+shows **TESTING** in yellow, then **PASS** in green, **FAIL** in red or **NOT RUN** in magenta with what was seen; a count ends the run. While tests run, the
+menu takes no other choice.
+
+**The report** is a Markdown table: for each result the test, its group and name, the rows of the failure analysis, the result, the time to the safe state and
+back, the frames affected and the reason of a failure. It states what a result does and does not show. The board keeps the newest 40 results in memory (lost when
+it restarts) and cannot write a file: it prints the report between two marker lines and `injector_console.py` writes what is between them to a new file in
+`esp32/fault_injector/reports/` (not kept in git), with the laptop's date.
 
 **What a result means.** The board judges only what it can see: the safety core's drive commands. A test **passes** if the commands never stopped for more than
 500 ms and either the safe-state flag appeared and had gone again 1.5 s after the test, or, for a test that expects no reaction, never appeared. It cannot see
@@ -53,7 +79,7 @@ whether a damaged or repeated frame was refused, or why: that is in the auditor'
 | 4 | `loss` (loss of inputs) | Vehicle silent | sends no vehicle frames, 3 s | safe state (vehicle stale); recovers | FM-009 |
 | 5 | `loss` | Remote silent | sends no remote frames, 3 s | safe state (remote stale); recovers | FM-009 |
 
-The code's copy of the list is `injection/catalogue.hpp`. A test code is never reused.
+The code's copy of the list, with the analysis rows, is `injection/catalogue.hpp`. A test code is never reused.
 
 ## 4. The test code in the shared region
 
@@ -71,10 +97,11 @@ reader that carries out a fault does so when the value changes to its number.
 
 ## 5. Results
 
-Laptop (`qnx/safety_core/build_selftest.sh`): the runner, the injector, the console's commands, the real receive checks and the control logic in one loop,
-including a core that does not react, one that stays in its safe state and commands that stop, which fail the test.
+Laptop (`qnx/safety_core/build_selftest.sh`): the runner, the injector, the real receive checks and the control logic in one loop, including a core that does
+not react, one that stays in its safe state and commands that stop, which fail the test. The console, its menu and the report are tested with an imitated core
+(`injection/build_selftest.sh`), the saving of the report by `esp32/fault_injector/injector_console_selftest.py`.
 
-Real link, 2026-11-27 (gateway on the Pi, injector board on the laptop, `run -a` typed on its console):
+Real link, 2026-11-27 (gateway on the Pi, injector board on the laptop, `run -a` typed on its console, which then had typed commands only):
 
 | Test | Console: result | Safe state after | Normal again after | Frames affected |
 |---|---|---|---|---|
@@ -91,6 +118,15 @@ counted 331 missing frames (the number the laptop test gives), changed to vehicl
 A second full run the same day, started by the author from the console: the Pi's records, read afterwards, show the same counts (91 refused for a bad CRC, 90 as
 repeated, 331 missing) and no new flaw file. The author watched the instrument cluster: it showed NO LINK during tests 2 to 4 and came back afterwards.
 
+With the menu (same day), driven through `injector_console.py` by a script: all five passed again from choice 3, with times of 0.53 s to the safe state and 3.08
+to 3.13 s back to normal and the same frame counts; the report was saved to a file; the group `loss` chosen from the menu passed; PlatformIO's monitor passed the
+colour codes through. The Pi's core refused 91 more frames for a bad CRC and 90 as repeated in the full run, and no flaw file was added. How it looks on the
+screen has not been judged by the author yet.
+
+The first opening of the port after the board had been flashed delivered about 400 KB of unreadable bytes within a second, also to a plain serial read, and
+sometimes repeated fragments of the start message; the second opening was clean. That is more than the port can carry in the time, so it was already waiting on
+the laptop; the cause was not established. The console program drops what is waiting when it opens.
+
 An earlier run on the same day, with the tests started another way, showed that the auditor's log reported the tag going off and on every second, because the
 gateway's status frames carry none. The auditor now follows the tag per unit; a run of two tests with the changed auditor, from the Pi's memory, logged one start
 and one end for each.
@@ -100,5 +136,6 @@ and one end for each.
 - Any fault inside the Pi, and the one-way copy of the test code and the logs to the Linux guest.
 - The infotainment application that shows the logs, in a development build.
 - The new core on the Pi.
-- A log kept on the injector board, scenarios, the random mode with a seed, value faults.
+- A log kept in the injector board's flash, scenarios, the random mode with a seed, value faults.
+- A confirmation from the Pi that it saw a fault, so that a PASS cannot come from a fault that never arrived.
 - The same hooks in the vehicle firmware, which does not exist yet.

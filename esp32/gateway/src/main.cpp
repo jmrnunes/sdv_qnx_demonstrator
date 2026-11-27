@@ -12,8 +12,8 @@
  * its status, with the time since the last frame from the Pi (the safety core's commands are also its heartbeat).
  *
  * Simulation build (env gateway_sim, -DSDV_SIMULATE; development only, the production build contains none of this code): it also stands in for the vehicle and
- * the remote. It sends the frames of a simulated vehicle (unit 1) and remote (unit 2) on the USB port, from esp32/common/sim_node.hpp, the same code the dummy
- * vehicle board sends over the radio; the vehicle is a small closed-loop model that obeys the drive commands the Pi sends back, so a round trip through the
+ * the remote. It sends the frames of a simulated vehicle (unit 1) and remote (unit 2) on the USB port, from esp32/common/sim_node.hpp, the same code the fault
+ * injector board sends over the radio; the vehicle is a small closed-loop model that obeys the drive commands the Pi sends back, so a round trip through the
  * safety core can be seen. They are written straight to the port: the radio path is not exercised by the simulation. */
 #include <Arduino.h>
 

@@ -1,6 +1,6 @@
 /* The injector at the sending end (docs/architecture/fault_injection.md; C++17, no operating system, no heap): once a test is started, it changes what is put
- * on the link while the test runs: every frame goes through apply() just before it is sent. At most one test runs at a time. It is used by the dummy vehicle
- * board; the vehicle firmware can use the same code later. It acts on the frames only: it knows nothing about the radio, the console or the receiver. */
+ * on the link while the test runs: every frame goes through apply() just before it is sent. At most one test runs at a time. It is used by the fault injector
+ * board (esp32/fault_injector); the vehicle firmware can use the same code later. It acts on the frames only: it knows nothing about the radio, the console or the receiver. */
 #ifndef SDV_INJECTION_INJECTOR_HPP
 #define SDV_INJECTION_INJECTOR_HPP
 #include <array>

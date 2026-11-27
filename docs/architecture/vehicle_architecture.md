@@ -93,8 +93,8 @@ can inject faults from the inside while the truck is driven. The remote firmware
 the same hooks only if a scenario needs a real remote in the loop; the faults of the
 remote side, such as a stuck throttle or a skipped counter, come from the standalone
 board, which plays the remote. This is the
-environment misbehaving, which the safety core has to tolerate. No test code goes into
-the item.
+environment misbehaving, which the safety core has to tolerate. No tests go in the
+production item.
 
 - **First part built (2026-11-27).** Five tests of the vehicle and remote messages, run from the standalone board's serial console, and the test code in the
   safety core's shared region: [fault_injection.md](fault_injection.md). The rest of this section is not built.

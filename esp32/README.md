@@ -1,7 +1,7 @@
 # ESP32 firmware
 
-Status: **the radio path works in both directions (2026-11-27): the dummy vehicle's frames reach the safety core on the Pi through the gateway's production build, and
-the core's commands reach the dummy vehicle. The real vehicle and remote firmware do not exist.**
+Status: **the radio path works in both directions (2026-11-27): the injector board's frames reach the safety core on the Pi through the gateway's production build, and
+the core's commands reach the injector board. The real vehicle and remote firmware do not exist.**
 
 Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0.1`), forced to C++17. The frame code is shared with the QNX side
 (`sdv_common_components/link/`, [link_frame.md](../docs/architecture/link_frame.md)); nothing else is shared yet.
@@ -9,8 +9,8 @@ Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0
 | Folder | What it does |
 |---|---|
 | `gateway/` | Relays every radio frame to the Pi over USB (COBS and a zero delimiter), unchanged and unchecked. Builds its own status frame (unit 0, type 16: frames queued, dropped for a full queue, dropped for a full USB buffer) once a second, so the Pi can tell a silent vehicle from a dead gateway. Never prints text on the USB port. LED: on for 1 s after a successful start-up check, a fast blink for ever if the check or the radio start failed. |
-| `dummy_vehicle/` | Stands in for the vehicle and the remote over ESP-NOW, before the real ones exist: sends a simulated vehicle (unit 1, types 1 and 2) and remote (unit 2, type 3) and obeys the safety core's drive commands that come back. It is also the **fault injector**: from its serial console (`run -l`, `run -t 3`, `run -g loss`, `run -a`) it damages, repeats or holds back its own frames for a few seconds and reports how the safety core answered ([fault_injection.md](../docs/architecture/fault_injection.md)). Console on USB at 115200, a line every 2 s while no test runs (frames sent and refused by the radio with the last error, commands received, gear, speed); the LED is on while commands arrive in time. |
-| `common/` | `radio.hpp/.cpp` (ESP-NOW on a fixed channel, to everyone), `radio_queue.hpp` (received packets from the Wi-Fi task to the main loop), `relay_rx` (frames in the gateway's USB input), `sim_signals` (the made-up signals and the model vehicle), `sim_node` (the sender of those signals, with the fault injector of `../injection/`, shared by the dummy vehicle and the gateway's simulation build) and `strict_flags.py` (applies the project's strict warnings to the shared frame code only). |
+| `fault_injector/` | The second board, used only for fault injection (called the dummy vehicle until 2026-11-27). It stands in for the vehicle and the remote over ESP-NOW: it sends a simulated vehicle (unit 1, types 1 and 2) and remote (unit 2, type 3) and obeys the safety core's drive commands that come back. Its console has a menu in colour from which tests damage, repeat or hold back its own frames for a few seconds, shows how the safety core answered and prints a report; `injector_console.py` shows it on the laptop and saves the report ([quick start](fault_injector/README.md), [fault_injection.md](../docs/architecture/fault_injection.md)). The LED is on while commands arrive in time. |
+| `common/` | `radio.hpp/.cpp` (ESP-NOW on a fixed channel, to everyone), `radio_queue.hpp` (received packets from the Wi-Fi task to the main loop), `relay_rx` (frames in the gateway's USB input), `sim_signals` (the made-up signals and the model vehicle), `sim_node` (the sender of those signals, with the fault injector of `../injection/`, shared by the fault injector and the gateway's simulation build) and `strict_flags.py` (applies the project's strict warnings to the shared frame code only). |
 
 Build and flash (the board on the laptop): `cd esp32/gateway && pio run -t upload --upload-port /dev/ttyUSB1`. See what the gateway sends:
 `stty -F /dev/ttyUSB1 115200 raw -echo; cat /dev/ttyUSB1 | <build>/frame_dump` (build it with `sdv_common_components/link/build_selftest.sh`). On the laptop (Linux)
@@ -46,13 +46,13 @@ as seen on the Pi (below), so that effect is not specific to the QNX driver; its
 
 ## Radio path, first test (2026-11-27)
 
-The gateway (production build) on the Pi's USB port, the dummy vehicle on a second ESP32 powered from the laptop, both on the author's bench (distance not noted), the
+The gateway (production build) on the Pi's USB port, the second ESP32 (then called the dummy vehicle) powered from the laptop, both on the author's bench (distance not noted), the
 Pi started from its card.
 
 - **To the Pi:** the core went from its safe state (vehicle stale) to normal mode when the frames arrived. Over a 50 s window it accepted 2,499 frames, about 51 a second
   (30 of the vehicle, 20 of the remote, 1 of the gateway) with 2 missing; 5 missing of 5,726 since the sender started. State ages 12 to 17 ms in the samples. The gateway
   dropped none for a full queue or a full USB buffer. Where the missing frames were lost was not determined.
-- **To the vehicle:** the gateway passed all 11,105 commands to the radio with none refused. The dummy vehicle's console showed 869 commands after 2,180 frames sent, about
+- **To the vehicle:** the gateway passed all 11,105 commands to the radio with none refused. The second board's console showed 869 commands after 2,180 frames sent, about
   the 20 a second that the core writes, none of its own frames refused by the radio, and the model vehicle out of its safe state, its speed changing.
 - The refusals of about 300 commands seen on 2026-11-22, with no vehicle listening, did not occur, neither with the sender nor before it was powered.
 - Reading the sender's console started with a large amount of repeated text, as with the gateway's port; a second read, with the port settings already made, was clean.
