@@ -113,6 +113,20 @@ void testByHand()
     e = look(auditor, region, 1080);
     check(has(e, "test_tag", "0 -> 12") && has(e, "test_tag", "counter 99") && has(e, "test_tag", "sender time 5000"), "a new test tag is an event with the unit, counter and sender time that join it to an injection record");
     check(look(auditor, region, 1100).empty(), "the same tag again: no event");
+    // the core's slot holds whatever unit's frame came last: a unit without a test must not look like the end of another unit's test
+    sdv::core::LastFrame other;
+    other.unit = 0;
+    other.counter = 3;
+    publish(region.lastFrame, other, 1120);
+    check(look(auditor, region, 1130).empty(), "a frame of another unit without a tag, between two tagged ones: no event");
+    tagged.counter = 100;
+    publish(region.lastFrame, tagged, 1140);
+    check(look(auditor, region, 1150).empty(), "the tagged unit again, with the same tag: no event");
+    tagged.testTag = 0;
+    tagged.counter = 101;
+    publish(region.lastFrame, tagged, 1160);
+    e = look(auditor, region, 1170);
+    check(has(e, "test_tag", "12 -> 0") && has(e, "test_tag", "counter 101"), "the tagged unit's tag going back to 0 is an event");
 }
 
 void testCoreRestart()

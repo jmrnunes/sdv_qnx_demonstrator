@@ -9,6 +9,7 @@ namespace sdv::esp32 {
 namespace {
 
 ReceiveHandler handler = nullptr;
+esp_err_t lastSendError = ESP_OK;
 const uint8_t kBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 void onPacket(const uint8_t* /*sender*/, const uint8_t* uncheckedData, int uncheckedSize)
@@ -45,7 +46,16 @@ bool radioStart(ReceiveHandler onReceive)
 
 bool radioSend(const uint8_t* data, size_t size)
 {
-    return esp_now_send(kBroadcast, data, size) == ESP_OK;
+    const esp_err_t result = esp_now_send(kBroadcast, data, size);
+    if (result != ESP_OK) {
+        lastSendError = result;
+    }
+    return result == ESP_OK;
+}
+
+const char* radioLastSendError()
+{
+    return lastSendError == ESP_OK ? "none" : esp_err_to_name(lastSendError);
 }
 
 }  // namespace sdv::esp32

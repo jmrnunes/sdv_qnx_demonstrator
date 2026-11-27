@@ -70,6 +70,9 @@ function with three modes, chosen on the screen:
 safety core passes it on unless the handling is compromised (understeer or oversteer), and then it drops
 the request.
 
+**Decided (2026-11-27):** the rear steering works only from the safety core on the Pi 4, which commands it separately from the front; the remote never moves it
+([vehicle_api.md](vehicle_api.md) section 5). A request like this one reaches the wheels only through the core.
+
 **Open:**
 - Whether the rear steering is part of the steering function in the safety item (README section 10).
 - How understeer and oversteer are detected. The vehicle has an IMU and a speed sensor; the steering

@@ -96,6 +96,8 @@ board, which plays the remote. This is the
 environment misbehaving, which the safety core has to tolerate. No test code goes into
 the item.
 
+- **First part built (2026-11-27).** Five tests of the vehicle and remote messages, run from the standalone board's serial console, and the test code in the
+  safety core's shared region: [fault_injection.md](fault_injection.md). The rest of this section is not built.
 - **Build.** A development build, chosen when the firmware is compiled. The production
   firmware has none of it. Every message has a test tag field (A-039 in
   [vehicle_api.md](vehicle_api.md)), zero outside a test, and set to the identifier of
@@ -125,21 +127,11 @@ the item.
   its class (value, link or Pi-side), the failure analysis row it exercises and what it
   does. The identifier is the one carried in the test tag, so the logs, the catalogue
   and the failure analysis refer to the same thing.
-- **Tests on the Pi.** Routines such as a bit flip in memory are in a separate fault
-  agent, not in the safety core. The build mode decides whether they exist: in the
-  production build of the Pi software no fault-injection code is compiled in, and in the
-  development build it is. The agent is started by a keyed trigger message that carries
-  the test identifier. The agent looks the identifier up in the catalogue. A plain data
-  message that carries a test tag never starts anything.
-- **One cable, two channels.** The gateway board is plugged into the Pi with one
-  standard USB cable, which gives one serial port. Every message on it has a channel
-  marker, data or test. A small link driver on the Pi, which belongs to the untrusted
-  channel, separates them: data goes to the safety core, and in the development build the
-  test messages go to the fault agent. In the production build the driver only forwards
-  data and discards anything else. The safety core checks every message it receives
-  itself, so anything that is not a valid data message is rejected there even if the
-  driver passes it by mistake. The gateway board, in its development build, is what
-  turns a trigger from the radio into a test message.
+- **Tests on the Pi (changed 2026-11-27).** A fault such as a bit flip in memory is carried out by the part of the software that has it, not by the safety
+  core. It starts when that part sees its test code, which is the test tag of the data frames, copied by the core into its shared region
+  ([fault_injection.md](fault_injection.md) section 4). The build mode decides whether such code exists: none is compiled into a production build of the Pi
+  software. Until this date the plan was a separate fault agent started by a keyed trigger message, with a link driver splitting the gateway's serial port into
+  a data and a test channel; neither was built. The frame keeps its channel field, and the safety core refuses anything on the test channel.
 - **Port opening resets the gateway.** The gateway's USB-UART chip has its modem control
   lines wired to the ESP32's reset and boot pins. Opening the serial port can reset the
   board or leave it in its bootloader with no firmware running. The Pi software must
@@ -159,36 +151,33 @@ the item.
   what the core did, and the join gives the detection time. "Applied" comes from the
   injection log, "detected and handled" from the auditor.
 
-## 5. Limp modes (decided 2026-11-21, details open)
+## 5. Limp modes (decided 2026-11-21, changed 2026-11-27, details open)
 
-There are two limp modes, both outside the Pi, so that they do not depend on the Pi, the hypervisor
-or the safety core:
+There are two limp modes, both outside the Pi, so that they do not depend on the Pi, the hypervisor or the safety core. In both, the **vehicle obeys the remote
+directly**:
 
-1. **Gateway limp mode.** The ESP32 connected to the Pi takes command as a secondary controller if the
-   Pi stops sending a heartbeat, or if the safety core sends a message that it has a problem. The remote
-   then drives the vehicle through the gateway.
-2. **Direct mode.** If the gateway is absent (only the remote and the vehicle are powered), the remote
-   and the vehicle communicate directly and the vehicle still drives.
+1. **Gateway limp mode.** The ESP32 connected to the Pi tells the vehicle to follow the remote if the Pi stops sending its heartbeat, or if the safety core reports a
+   fault. The vehicle does so only if the core's commands have also stopped or carry the fault flag, so a faulty gateway cannot override a healthy core.
+2. **Direct mode.** If neither the gateway nor the core is heard, the vehicle follows the remote on its own.
 
-In normal operation the safety core rules over everything.
+Neither mode is entered unless the vehicle has heard the safety core since its power-up: a drive cannot start without the Pi, and one under way can go on from the remote
+until the vehicle is switched off (decided 2026-11-27; before, the remote and the vehicle alone could drive).
+
+Until 2026-11-27 the gateway was to take command itself, turning the remote's demands into commands as a secondary controller. Changed because the radio already lets
+the vehicle hear the remote, the gateway stays simple, and both modes share the same limited driving.
+
+In normal operation the safety core rules over everything. The rules, times and messages are drafted in [vehicle_api.md](vehicle_api.md) section 5.
 
 Consequences:
 
-- The gateway is no longer only an adapter. It has a heartbeat monitor, a takeover and a forwarding path
-  for the remote's commands, so it is part of the item and needs its own analysis. The decision log
-  entry of 2026-11-21 records this.
-- The vehicle accepts commands from one source at a time: the safety core through the gateway, the
-  gateway in limp mode, or the remote directly. The order of priority and the handover are to be
-  defined, so that two sources never act at once. A non-safety client that drives (an autonomy stack on
-  the Linux side, if one is added) would be one more source, and it goes through the core like any
-  request ([qm_requests.md](qm_requests.md)).
-- The vehicle shows hazards and limits what it does in the limp modes, as in the safe state of section 2.
+- The gateway is no longer only an adapter. It has a heartbeat monitor and decides the command source, so it is part of the item and needs its own analysis.
+- The vehicle accepts commands from one source at a time: the safety core or the remote. It returns to the core only at standstill, after the core has been healthy for a
+  time. A non-safety client that drives (an autonomy stack on the Linux side, if one is added) goes through the core like any request ([qm_requests.md](qm_requests.md)).
+- The vehicle shows hazards and limits its speed while it obeys the remote. If the remote is lost too, it goes to the safe state of section 2.
 
 ## 6. Open points
 
-- The limits of the two limp modes, the time after which the vehicle enters each, the heartbeat and
-  its timeout, the message by which the safety core reports a problem, and the rule for which
-  command source the vehicle accepts.
+- The limits in the limp modes, and the review of the times proposed in [vehicle_api.md](vehicle_api.md) section 5.
 - The rates and timeouts, from the requirements.
 - The reset behaviour of the PCA9685 outputs (see the pinout).
 - The channel marker is decided (a field of the frame, [link_frame.md](link_frame.md)). How the trigger key is handled, and whether a physical

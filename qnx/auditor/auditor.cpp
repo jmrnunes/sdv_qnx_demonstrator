@@ -204,11 +204,26 @@ void Auditor::checkTag(const Region& region, uint64_t nowMs, std::vector<Event>&
     if (!sdv::core::readConsistent(region.lastFrame, frame, publishedAtMs)) {
         return;
     }
-    if (frame.testTag != lastTag_) {
-        add(events, nowMs, "test_tag", format("%u -> %u at unit %u type %u counter %u sender time %u ms (joins to the injection record)", lastTag_, frame.testTag, frame.unit,
-                                              frame.type, frame.counter, frame.timestampMs));
-        lastTag_ = frame.testTag;
+    if (frame.unit >= lastTags_.size()) {
+        return;
     }
+    // per unit: the slot holds whatever unit's frame came last, and a unit without a test says nothing about another unit's test
+    uint16_t& lastTag = lastTags_[frame.unit];
+    if (frame.testTag != lastTag) {
+        add(events, nowMs, "test_tag", format("%u -> %u at unit %u type %u counter %u sender time %u ms (joins to the injection record)", lastTag, frame.testTag, frame.unit,
+                                              frame.type, frame.counter, frame.timestampMs));
+        lastTag = frame.testTag;
+    }
+}
+
+uint16_t Auditor::activeTag() const noexcept
+{
+    for (const uint16_t tag : lastTags_) {
+        if (tag != 0U) {
+            return tag;
+        }
+    }
+    return 0U;
 }
 
 void Auditor::observe(const Region& region, uint64_t nowMs, std::vector<Event>& events)
@@ -242,7 +257,7 @@ std::string Auditor::summary(uint64_t nowMs) const
     return format("accepted %llu, missing %llu, restarts %llu, commands %llu (failed %llu), mode %s, ages ms: vehicle %lld, drive %lld, remote %lld, test tag %u", ull(last_.accepted),
                   ull(last_.framesMissing), ull(last_.senderRestarts), ull(last_.commandsSent), ull(last_.commandFailures), modeName(lastMode_),
                   vehicleAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(vehicleAgeMs_), driveAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(driveAgeMs_),
-                  remoteAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(remoteAgeMs_), lastTag_) +
+                  remoteAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(remoteAgeMs_), activeTag()) +
            format(" (at %llu ms)", ull(nowMs));
 }
 
@@ -250,7 +265,7 @@ std::string Auditor::trace() const
 {
     return format("acc %llu miss %llu rst %llu cmd %llu fail %llu mode %s age v %lld d %lld r %lld tag %u", ull(last_.accepted), ull(last_.framesMissing), ull(last_.senderRestarts),
                   ull(last_.commandsSent), ull(last_.commandFailures), modeName(lastMode_), vehicleAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(vehicleAgeMs_),
-                  driveAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(driveAgeMs_), remoteAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(remoteAgeMs_), lastTag_);
+                  driveAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(driveAgeMs_), remoteAgeMs_ == UINT64_MAX ? -1LL : static_cast<long long>(remoteAgeMs_), activeTag());
 }
 
 }  // namespace sdv::auditor

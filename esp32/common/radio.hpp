@@ -18,4 +18,7 @@ bool radioStart(ReceiveHandler onReceive);
 /* Sends one raw frame (at most 250 bytes) to everyone. True means the radio accepted it, not that anyone received it. */
 bool radioSend(const uint8_t* data, size_t size);
 
+/* Why the radio last refused a frame, as ESP-IDF names the error ("none" if it never did). */
+const char* radioLastSendError();
+
 }  // namespace sdv::esp32

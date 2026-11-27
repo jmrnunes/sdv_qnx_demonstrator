@@ -24,6 +24,18 @@ const char* rejectName(Reject reason)
     return "?";
 }
 
+uint16_t activeTestCode(const Region& region, uint64_t nowMs, uint64_t maxAgeMs) noexcept
+{
+    for (const Slot<TestCode>& slot : region.testCode) {
+        TestCode value;
+        uint64_t publishedAtMs = 0U;
+        if (readConsistent(slot, value, publishedAtMs) && (value.code != 0U) && (nowMs >= publishedAtMs) && ((nowMs - publishedAtMs) <= maxAgeMs)) {
+            return value.code;
+        }
+    }
+    return 0U;
+}
+
 void initialise(Region& region) noexcept
 {
     region.sizeBytes = static_cast<uint32_t>(sizeof(Region));

@@ -8,7 +8,7 @@ state region of the safety core read-only, looks at it every 20 ms and writes on
 
 ## Test
 
-`build_selftest.sh` builds `auditor_selftest` on the laptop under the strict flags (as errors) and runs 39 checks: every kind of event on a region driven by hand (counters, modes, tags, stale and fresh sources, the core's
+`build_selftest.sh` builds `auditor_selftest` on the laptop under the strict flags (as errors) and runs 42 checks: every kind of event on a region driven by hand (counters, modes, tags, stale and fresh sources, the core's
 liveness, a counter going backwards with and without a counted restart, the core and the sender starting again together, the safe state missing and stuck), and the last three with the **real core logic, the simulated vehicle and the auditor
 together**: 12 s of normal running gives no finding, then the remote goes silent and the auditor logs the stale remote and the core's change to `remote stale`, and its own check finds no missing safe state and no event is a flaw. The recorder (`flaw_recorder.cpp`) is tested on its own: what is a flaw, the 5 s before it, one file for a burst, closing after 5 s of quiet, the 60 s and 20-file limits. Also run clean under AddressSanitizer and UBSan.
 `build.sh <out>` builds `auditor` for the Pi with `q++`.
@@ -33,6 +33,12 @@ Run on the Pi with `/boot/flaws` (the SD card's FAT partition; it survives a reb
 ## Not done
 
 The independent decode of the byte stream, the guardian's record, the join to the fault agent's log (neither exists yet), the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals. The host image starts the auditor at boot (`qnx/hypervisor/README.md`; booted from the card on 2026-11-27, no flaw in the first run of 5 h 42 min).
+
+## The test tag in the log (changed 2026-11-27)
+
+In the first fault injection run on the Pi the log showed the tag going to zero and back every second during a test: the auditor compared the tag of whatever frame
+the core had accepted last, and the gateway's status frames carry none. It now follows the tag of each unit by itself. The new checks failed before the change and
+pass with it; on the Pi a second run of two tests logged one start and one end for each ([fault_injection.md](../../docs/architecture/fault_injection.md)).
 
 ## False flaws after a replugged gateway (fixed 2026-11-27)
 

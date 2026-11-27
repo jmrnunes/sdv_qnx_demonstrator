@@ -34,11 +34,7 @@ Nothing is here yet except this file. The material is added as the video is made
 
 ## Ideas, not decided
 
-- **A hidden maintenance screen for the failures.** To make injected failures visible in the
-  video, the auditor's messages could be shown on the vehicle's own display, in a screen that is
-  not part of the normal use (opened with a hidden gesture, and only in the development build,
-  because the log names the fault injection, which is a test feature). The screen would be
-  recorded while the vehicle drives, and mixed with the footage of the vehicle and the cluster
-  in the editing, instead of filming everything in one shot or connecting a laptop to the
-  vehicle during the run. Nothing is built; the auditor and its log do not exist yet, and where
-  the screen would run (Linux guest or QNX host) is open.
+- **A log screen for the failures** (an application instead of a hidden screen, decided 2026-11-27; not built). To make injected failures visible in the
+  video, the logs are shown on the vehicle's own display by an application of the infotainment that exists in a development build only and starts nothing. The
+  screen would be recorded while the vehicle drives, and mixed with the footage of the vehicle and the cluster in the editing, instead of filming everything in
+  one shot or connecting a laptop to the vehicle during the run. How the auditor's record reaches the Linux guest is open.

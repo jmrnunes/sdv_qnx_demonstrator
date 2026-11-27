@@ -64,6 +64,7 @@ private:
     void checkSources(const sdv::core::Region& region, uint64_t nowMs, std::vector<Event>& events);
     void checkCore(const sdv::core::Region& region, uint64_t nowMs, std::vector<Event>& events);
     void checkTag(const sdv::core::Region& region, uint64_t nowMs, std::vector<Event>& events);
+    uint16_t activeTag() const noexcept;   // for the summary and the trace: the tag of the first unit that carries one, else 0
     template <typename T>
     uint64_t ageMs(const sdv::core::Slot<T>& slot, uint64_t nowMs, Source& source, const char* name, uint64_t limitMs, std::vector<Event>& events, uint32_t counterOf(const T&));
 
@@ -79,7 +80,7 @@ private:
     uint64_t commandTotalAtLastAdvance_ = 0U;
     bool sawCommands_ = false;
     bool stalled_ = false;
-    uint16_t lastTag_ = 0U;
+    std::array<uint16_t, 3> lastTags_{};   // per unit the core accepts frames from (gateway, vehicle, remote): each has its own test tag
     uint64_t vehicleAgeMs_ = 0U;
     uint64_t driveAgeMs_ = 0U;
     uint64_t remoteAgeMs_ = 0U;

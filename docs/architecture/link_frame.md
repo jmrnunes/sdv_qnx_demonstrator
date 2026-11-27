@@ -15,12 +15,12 @@ All numbers are little-endian and written byte by byte (no structure overlay, so
 |---|---|---|---|
 | 0 | 1 | version | 1; another value is refused |
 | 1 | 1 | unit | which vehicle or remote sent it |
-| 2 | 1 | channel | 0 data (to the safety core), 1 test (to the development build's fault agent; the link driver drops it in production) |
+| 2 | 1 | channel | 0 data (to the safety core), 1 test (the core refuses it; no message uses it: faults are started by the test tag, [fault_injection.md](fault_injection.md)) |
 | 3 | 1 | type | what the payload means (the signal tables of vehicle_api.md will assign the values) |
 | 4 | 1 | length | payload bytes, 0 to 48 |
 | 5 | 4 | counter | per sender, +1 per frame; 32 bits so it does not wrap in any test |
 | 9 | 4 | timestamp | the sender's milliseconds since it started (A-038) |
-| 13 | 2 | test tag | the active injection at the sender, zero outside a test; the core only logs it (A-039) |
+| 13 | 2 | test tag | the active injection at the sender (the test code), zero outside a test; the core copies it into its region and never acts on it (A-039, [fault_injection.md](fault_injection.md)) |
 | 15 | length | payload | |
 | 15 + length | 2 | CRC-16 | CRC-16/CCITT-FALSE (polynomial 0x1021, start 0xFFFF, no reflection, no final xor) over everything before it |
 
@@ -39,16 +39,19 @@ wrong unit) is in `qnx/safety_core/` (first version 2026-11-22, rules in its REA
 
 ## Types in use so far
 
+A replacement message set, with an authentication tag that will change the frame, is drafted in [vehicle_api.md](vehicle_api.md) section 5 (2026-11-27); it is not
+implemented, and what this file describes is what the code does.
+
 | Type | From | Payload |
 |---|---|---|
-| 1 | dummy vehicle (unit 1) | four corner distances in mm (u16 each), speed in mm/s (u16), flags (u8, bit 0 valid); made up, for the link test |
+| 1 | vehicle (unit 1) | **simulation only:** four corner distances in mm (u16 each), speed in mm/s (u16), flags (u8, bit 0 valid) |
 | 2 | vehicle (unit 1) | **simulation only:** gear (u8: P R N D), motor speed in rpm (u16), battery in percent (u8), motor temperature in degrees C (u8), lights (u8, bit mask), warnings (u8, bit mask); 7 bytes |
 | 3 | remote (unit 2) | **simulation only:** throttle, brake and steering demand in percent (u8, u8, i8), gear request (u8), buttons (u8); 5 bytes |
 | 4 | safety core (unit 3) | **version 1, simple:** the drive command to the vehicle: throttle and brake in percent (u8, u8), steering in percent (i8), gear (u8: P R N D, or 0 for no gear commanded: the vehicle keeps the engaged one), flags (u8: bit 0 hazard lights, bit 1 the core has taken the throttle away); 5 bytes. Written by the core on the USB port, sent on by the gateway over the radio, sent every 50 ms, so it is also the gateway's heartbeat. The rules are in `qnx/safety_core/control_logic.hpp` |
 | 16 | gateway (unit 0) | 28 bytes, u32 each: radio frames queued, dropped for a full queue, dropped for a full USB buffer, frames received from the Pi, of those sent on over the radio, of those dropped, milliseconds since the last frame from the Pi (0xFFFFFFFF: none yet) |
 
 Types 1 to 3 are made-up signals for developing the core and the cluster before the real vehicle and remote exist (`esp32/common/sim_signals.hpp` has the bit
-layouts and the generator); the real values come with the signal tables of vehicle_api.md, which replace them. The counter is one per unit, shared by every type the unit sends.
+layouts and the generator; the dummy vehicle board and the gateway's simulation build send them); the real values come with the signal tables of vehicle_api.md, which replace them. The counter is one per unit, shared by every type the unit sends.
 
 ## How it is tested
 

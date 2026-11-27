@@ -53,7 +53,7 @@ One line per event: host time in ms, a tab, the kind, a tab, the detail. A summa
 | `counter_backwards` | a source's counter went down with no sender restart counted, within one run of the core |
 | `safe_state_missing` | an input is older than 700 ms and the core's mode is still normal after 300 ms |
 | `safe_state_stuck` | every input is current and the core's mode has been a safe state for 700 ms |
-| `test_tag` | the injection tag of the last accepted frame changed, with the unit, counter and sender time |
+| `test_tag` | the injection tag in a unit's accepted frames changed, with the unit, counter and sender time (followed per unit since 2026-11-27: a unit without a test, such as the gateway with its status frames, no longer looks like the end of another unit's test) |
 | `summary`, `auditor_started`, `auditor_stopped` | housekeeping |
 
 ## 5. The record of a flaw on the card

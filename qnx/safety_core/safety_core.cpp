@@ -111,6 +111,9 @@ void SafetyCore::feed(uint8_t uncheckedByte, uint64_t nowMs) noexcept
     last.unit = frame.unit;
     last.type = frame.type;
     publish(region_.lastFrame, last, nowMs);
+    if ((frame.unit == kUnitVehicle) || (frame.unit == kUnitRemote)) {
+        publish(region_.testCode[frame.unit - kUnitVehicle], TestCode{frame.testTag, 0U}, nowMs);
+    }
     increment(region_.counters.accepted);
 }
 

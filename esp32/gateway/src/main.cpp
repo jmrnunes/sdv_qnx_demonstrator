@@ -12,23 +12,21 @@
  * its status, with the time since the last frame from the Pi (the safety core's commands are also its heartbeat).
  *
  * Simulation build (env gateway_sim, -DSDV_SIMULATE; development only, the production build contains none of this code): it also stands in for the vehicle and
- * the remote. It sends the frames of a simulated vehicle (unit 1) and remote (unit 2) on the USB port, from esp32/common/sim_signals.hpp; the vehicle is a small
- * closed-loop model that obeys the drive commands the Pi sends back, so a round trip through the safety core can be seen. They are written straight to the port:
- * the radio path is not exercised by the simulation. */
+ * the remote. It sends the frames of a simulated vehicle (unit 1) and remote (unit 2) on the USB port, from esp32/common/sim_node.hpp, the same code the dummy
+ * vehicle board sends over the radio; the vehicle is a small closed-loop model that obeys the drive commands the Pi sends back, so a round trip through the
+ * safety core can be seen. They are written straight to the port: the radio path is not exercised by the simulation. */
 #include <Arduino.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/queue.h>
 
 #include <array>
 #include <atomic>
-#include <cstring>
 
 #include "frame.hpp"
 #include "golden.hpp"
 #include "radio.hpp"
+#include "radio_queue.hpp"
 #include "relay_rx.hpp"
 #ifdef SDV_SIMULATE
-#include "sim_signals.hpp"
+#include "sim_node.hpp"
 #endif
 
 using namespace sdv::link;
@@ -44,17 +42,9 @@ constexpr uint8_t kTypeGatewayStatus = 16;  // payload (u32 each): radio frames 
 constexpr uint8_t kStatusLength = 28;
 constexpr uint32_t kNeverMs = 0xFFFFFFFFU;
 constexpr uint32_t kStatusPeriodMs = 1000;
-constexpr size_t kQueueDepth = 16;
 
-struct RadioItem {
-    uint8_t uncheckedSize;  // the gateway is a relay: it does not look inside, so these bytes stay unchecked until the Pi checks them
-    std::array<uint8_t, kMaxRawSize> uncheckedBytes;
-};
-
-/* The radio task puts frames in, the main loop takes them out. Static storage: nothing is allocated while running. */
-StaticQueue_t queueControl;
-std::array<uint8_t, kQueueDepth * sizeof(RadioItem)> queueStorage;
-QueueHandle_t queue = nullptr;
+/* The radio task puts frames in, the main loop takes them out. The gateway is a relay: it does not look inside, so the bytes stay unchecked until the Pi checks them. */
+RadioQueue radioQueue;
 
 std::atomic<uint32_t> queued{0};
 std::atomic<uint32_t> droppedQueueFull{0};
@@ -71,13 +61,10 @@ uint32_t ledOffAtMs = 0;
 
 void onRadio(const uint8_t* uncheckedData, size_t uncheckedSize)
 {
-    if (uncheckedSize == 0 || uncheckedSize > kMaxRawSize) {
+    if (!RadioQueue::fits(uncheckedSize)) {
         return;  // cannot be a frame of ours; the Pi would refuse it anyway
     }
-    RadioItem item;
-    item.uncheckedSize = static_cast<uint8_t>(uncheckedSize);
-    std::memcpy(item.uncheckedBytes.data(), uncheckedData, uncheckedSize);
-    if (xQueueSend(queue, &item, 0) == pdTRUE) {
+    if (radioQueue.push(uncheckedData, uncheckedSize)) {
         queued.fetch_add(1);
     } else {
         droppedQueueFull.fetch_add(1);
@@ -106,38 +93,13 @@ void writeWire(const uint8_t* uncheckedRaw, size_t uncheckedRawSize)
 }
 
 #ifdef SDV_SIMULATE
-sdv::sim::SimVehicle simVehicle;   // closed loop: it obeys the drive commands that come back from the Pi
-uint32_t simCounterVehicle = 0;   // one counter per unit, shared by every type the unit sends
-uint32_t simCounterRemote = 0;
-uint32_t simLastMs = 0;
-uint32_t simTick = 0;
+sdv::sim::SimNode simNode;
 
-void sendSimFrame(const Frame& frame)
-{
-    std::array<uint8_t, kMaxRawSize> raw{};
-    const size_t n = encodeRaw(frame, raw.data(), raw.size());
-    if (n != 0) {
-        writeWire(raw.data(), n);
-    }
-}
-
-/* Every 50 ms: the vehicle state and the remote demands; every second tick also the vehicle's drive state. */
 void simulate(uint32_t nowMs)
 {
-    if (nowMs - simLastMs < 50) {
-        return;
-    }
-    simLastMs = nowMs;
-    Frame state = simVehicle.state(nowMs);
-    state.counter = simCounterVehicle++;
-    sendSimFrame(state);
-    Frame demands = sdv::sim::remoteDemands(nowMs);
-    demands.counter = simCounterRemote++;
-    sendSimFrame(demands);
-    if ((simTick++ % 2) == 0) {
-        Frame drive = simVehicle.drive(nowMs);
-        drive.counter = simCounterVehicle++;
-        sendSimFrame(drive);
+    const sdv::sim::SimNode::Due due = simNode.poll(nowMs);
+    for (size_t i = 0; i < due.packetCount; ++i) {
+        writeWire(due.packets[i].bytes.data(), due.packets[i].size);
     }
 }
 #endif
@@ -159,11 +121,7 @@ void pollPi(uint32_t nowMs)
             droppedFromPi.fetch_add(1);
         }
 #ifdef SDV_SIMULATE
-        Frame decoded;   // the simulated vehicle checks what it receives, as the real one will
-        sdv::sim::DriveCommand command;
-        if (decodeRaw(frame.uncheckedRaw, frame.uncheckedSize, decoded) == DecodeStatus::Ok && sdv::sim::readDriveCommand(decoded, command)) {
-            simVehicle.command(command, nowMs);
-        }
+        simNode.accept(frame.uncheckedRaw, frame.uncheckedSize, nowMs);
 #endif
     }
 }
@@ -209,8 +167,7 @@ void setup()
     if (!golden::check()) {
         failForever();
     }
-    queue = xQueueCreateStatic(kQueueDepth, sizeof(RadioItem), queueStorage.data(), &queueControl);
-    if (!radioStart(onRadio)) {
+    if (!radioQueue.begin() || !radioStart(onRadio)) {
         failForever();
     }
     digitalWrite(kLedPin, HIGH);
@@ -221,7 +178,7 @@ void setup()
 void loop()
 {
     RadioItem item;
-    while (xQueueReceive(queue, &item, 0) == pdTRUE) {
+    while (radioQueue.pop(item)) {
         writeWire(item.uncheckedBytes.data(), item.uncheckedSize);
         blink();
     }

@@ -22,7 +22,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 4U;
+constexpr uint32_t kRegionVersion = 5U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -93,6 +93,15 @@ struct LastFrame {
     uint8_t type = 0U;
 };
 
+/* The fault injection's test code as a sender's last accepted frame carried it (its test tag; docs/architecture/fault_injection.md): the number of the test
+ * running at that sender, 0 outside a test. The core only copies it here, so that whatever has a fault to carry out in a development build can read it without a
+ * copy of its own, with activeTestCode(); the core itself never reads it. */
+struct TestCode {
+    uint16_t code = 0U;
+    uint16_t unused = 0U;
+};
+constexpr size_t kTestCodeSenders = 2U;   // the vehicle (unit 1) and the remote (unit 2), in that order; the gateway's status frames carry no code
+
 template <typename T>
 struct Slot {
     std::atomic<uint32_t> sequence{0U};   // 0: never written; odd: being written
@@ -123,6 +132,7 @@ struct Region {
     Slot<RemoteDemands> remote{};
     Slot<GatewayStatus> gateway{};
     Slot<LastFrame> lastFrame{};
+    std::array<Slot<TestCode>, kTestCodeSenders> testCode{};
     Counters counters{};
 };
 
@@ -156,6 +166,10 @@ bool readConsistent(const Slot<T>& slot, T& value, uint64_t& publishedAtMs, int 
     }
     return false;
 }
+
+/* The test code in force at `nowMs` (the host's monotonic clock): that of the vehicle or the remote, from a frame accepted at most `maxAgeMs` ago, 0 if none.
+ * A reader that carries out a fault does so when this changes to the number it is waiting for, not on every read. */
+uint16_t activeTestCode(const Region& region, uint64_t nowMs, uint64_t maxAgeMs) noexcept;
 
 /* Prepares a zeroed region for use (the core calls this once when it creates it). */
 void initialise(Region& region) noexcept;

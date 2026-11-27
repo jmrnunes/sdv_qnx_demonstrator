@@ -75,6 +75,8 @@ button is connected to anything.
 - **Vehicle attitude** (the first of the later features in the README): inclination, acceleration and
   heading, in an aircraft mode and a raw mode, with a yellow then red warning (yellow from 30 degrees, red from
   45, where the scale ends). Built with simulated data (S10); no sensor path yet.
+- **Fault logs** (development builds only, planned): shows the logs while fault injection tests run, mainly on the vehicle. It starts nothing
+  ([fault_injection.md](fault_injection.md)). Not built.
 - Others: open (README section 4), and some of them may be dummies.
 
 ## 5. Where things run

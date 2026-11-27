@@ -4,12 +4,17 @@
 #include <cstdint>
 #include <iostream>
 #include <new>
+#include <string>
 #include <vector>
 
+#include "console.hpp"
 #include "frame.hpp"
 #include "control_logic.hpp"
 #include "frame_checker.hpp"
+#include "injector.hpp"
 #include "relay_rx.hpp"
+#include "runner.hpp"
+#include "sim_node.hpp"
 #include "safety_core.hpp"
 #include "sim_signals.hpp"
 #include "vehicle_state.hpp"
@@ -67,6 +72,16 @@ Frame gatewayFrame(uint32_t counter, uint32_t timestampMs)
 bool is(const CheckResult& r, Verdict verdict, Reject reason = Reject::Count)
 {
     return (r.verdict == verdict) && ((verdict != Verdict::Refused) || (r.reason == reason));
+}
+
+/* Feeds one raw frame, as the gateway puts it on the cable, to the core. */
+void sendPacket(SafetyCore& core, const sdv::injection::Packet& packet, uint64_t nowMs)
+{
+    uint8_t wire[sdv::link::kMaxWireSize];
+    const size_t size = sdv::link::wrapWire(packet.bytes.data(), packet.size, wire, sizeof(wire));
+    for (size_t i = 0; i < size; ++i) {
+        core.feed(wire[i], nowMs);
+    }
 }
 
 /* Feeds the wire bytes of one frame to the core. */
@@ -441,32 +456,65 @@ void testRelay()
     check(frames == 1U, "relay: the next good frame is passed on");
 }
 
+/* The sender both firmwares use (esp32/common/sim_node.hpp): when its frames are due, how they are counted and what it takes from the radio. */
+void testSimNode()
+{
+    sdv::sim::SimNode node;
+    size_t perType[4] = {};
+    bool countersInOrder = true;
+    bool onlyOnPeriod = true;
+    uint32_t nextVehicle = 0;
+    uint32_t nextRemote = 0;
+    for (uint32_t nowMs = 0; nowMs <= 1000U; ++nowMs) {
+        const sdv::sim::SimNode::Due due = node.poll(nowMs);
+        onlyOnPeriod = onlyOnPeriod && ((due.packetCount == 0U) || ((nowMs % sdv::sim::SimNode::kPeriodMs) == 0U));
+        for (size_t i = 0; i < due.packetCount; ++i) {
+            Frame f;
+            if (sdv::link::decodeRaw(due.packets[i].bytes.data(), due.packets[i].size, f) != sdv::link::DecodeStatus::Ok) {
+                countersInOrder = false;
+                continue;
+            }
+            ++perType[f.type];
+            uint32_t& next = (f.unit == kUnitRemote) ? nextRemote : nextVehicle;
+            countersInOrder = countersInOrder && (f.counter == next++) && (f.timestampMs == nowMs);
+        }
+    }
+    check(onlyOnPeriod && (perType[kTypeVehicleState] == 20U) && (perType[kTypeRemoteDemands] == 20U) && (perType[kTypeVehicleDrive] == 10U),
+          "sim node: polled every millisecond for 1 s it sends 20 vehicle states, 20 remote demands and 10 drive states, only when a period ends");
+    check(countersInOrder, "sim node: one counter for the vehicle's two types and one for the remote, in order, each frame stamped with the time it was made");
+
+    uint8_t raw[sdv::link::kMaxRawSize];
+    sdv::sim::DriveCommand command;
+    command.throttlePct = 60;
+    command.gear = 'D';
+    Frame frame = sdv::sim::driveCommandFrame(command);
+    size_t size = sdv::link::encodeRaw(frame, raw, sizeof(raw));
+    check(node.vehicle().inOwnSafeState() && node.accept(raw, size, 1000U) && (node.vehicle().gear() == 'D') && (node.lastCommand().throttlePct == 60U),
+          "sim node: a drive command that arrives is obeyed and kept");
+    raw[size - 1U] ^= 0x01U;
+    check(!node.accept(raw, size, 1010U), "sim node: a damaged command is left alone");
+    frame = sdv::sim::remoteDemands(1020U);
+    size = sdv::link::encodeRaw(frame, raw, sizeof(raw));
+    check(!node.accept(raw, size, 1020U) && !node.accept(raw, 0U, 1020U), "sim node: a frame that is no drive command, and an empty packet, are left alone");
+}
+
 /* The whole loop in one process: the simulated vehicle and remote send frames, the core receives them and decides, its commands go through the gateway's
- * assembler and are read by the simulated vehicle, whose speed follows. */
+ * assembler and are taken by the simulated vehicle, whose speed follows. */
 void testClosedLoop()
 {
     static Region region;
     initialise(region);
     SafetyCore core(region);
-    sdv::sim::SimVehicle vehicle;
+    sdv::sim::SimNode node;
     sdv::esp32::UsbFrameAssembler relay;
-    uint32_t counterVehicle = 0;
-    uint32_t counterRemote = 0;
     uint32_t commandCounter = 0;
     uint16_t topSpeed = 0;
     bool safeStateAfterStart = false;
     uint64_t commandsSent = 0;
-    for (uint32_t nowMs = 0; nowMs < 30000U; nowMs += 50U) {
-        Frame state = vehicle.state(nowMs);
-        state.counter = counterVehicle++;
-        send(core, state, nowMs);
-        Frame demands = sdv::sim::remoteDemands(nowMs);
-        demands.counter = counterRemote++;
-        send(core, demands, nowMs);
-        if ((nowMs % 100U) == 0U) {
-            Frame drive = vehicle.drive(nowMs);
-            drive.counter = counterVehicle++;
-            send(core, drive, nowMs);
+    for (uint32_t nowMs = 50U; nowMs <= 30000U; nowMs += 50U) {
+        const sdv::sim::SimNode::Due due = node.poll(nowMs);
+        for (size_t i = 0; i < due.packetCount; ++i) {
+            sendPacket(core, due.packets[i], nowMs);
         }
         const Decision decision = decide(region, nowMs);   // the core's side: every 50 ms
         uint8_t wire[sdv::link::kMaxWireSize];
@@ -474,14 +522,12 @@ void testClosedLoop()
         ++commandsSent;
         for (size_t i = 0; i < size; ++i) {   // through the gateway to the vehicle
             const auto f = relay.feed(wire[i]);
-            Frame frame;
-            sdv::sim::DriveCommand command;
-            if ((f.uncheckedSize > 0U) && (sdv::link::decodeRaw(f.uncheckedRaw, f.uncheckedSize, frame) == sdv::link::DecodeStatus::Ok) && sdv::sim::readDriveCommand(frame, command)) {
-                vehicle.command(command, nowMs);
+            if (f.uncheckedSize > 0U) {
+                node.accept(f.uncheckedRaw, f.uncheckedSize, nowMs);
             }
         }
-        topSpeed = (vehicle.speedMmPerS() > topSpeed) ? vehicle.speedMmPerS() : topSpeed;
-        if ((nowMs > 1000U) && vehicle.inOwnSafeState()) {
+        topSpeed = (node.vehicle().speedMmPerS() > topSpeed) ? node.vehicle().speedMmPerS() : topSpeed;
+        if ((nowMs > 1000U) && node.vehicle().inOwnSafeState()) {
             safeStateAfterStart = true;
         }
     }
@@ -492,6 +538,188 @@ void testClosedLoop()
     check((refusals == 0U) && (region.counters.framesMissing.load() == 0U), "closed loop: 30 s, nothing refused and nothing missing on the way in");
     check(!safeStateAfterStart && (commandsSent == 600U), "closed loop: after the first second the vehicle is never in its own safe state: the commands arrive in time");
     check(topSpeed > 300U, "closed loop: once the remote asks for Drive and throttle, the vehicle's speed follows the commands the core sent back");
+}
+
+/* How the loop of runTests() distorts what the sender hears, to see that the runner can fail a test. */
+enum class Hearing : uint8_t {
+    AsSent,          // the core's commands as they are
+    NeverSafe,       // the safe-state flag never arrives: a core that does not react
+    AlwaysSafeAfter, // after the first safe state the flag stays set: a core that does not come back
+    Nothing,         // no command arrives
+    StopAfter3s      // commands stop 3 s into the run
+};
+
+struct Run {
+    std::vector<sdv::injection::Event> events;   // every event of the runner, in order
+    std::vector<uint32_t> atMs;                  // when each came
+    uint64_t refused[kRejectCount] = {};
+    uint64_t missing = 0;
+    std::vector<uint16_t> codes;                 // the test codes read from the region, each change
+    const sdv::injection::Event* finished(uint16_t id) const
+    {
+        for (const sdv::injection::Event& e : events) {
+            if ((e.kind == sdv::injection::EventKind::Finished) && (e.test->id == id)) {
+                return &e;
+            }
+        }
+        return nullptr;
+    }
+    bool done(unsigned passed, unsigned failed, unsigned notRun) const
+    {
+        return !events.empty() && (events.back().kind == sdv::injection::EventKind::Done) && (events.back().passed == passed) && (events.back().failed == failed) &&
+               (events.back().notRun == notRun);
+    }
+};
+
+/* The whole loop in one process, with the sender's test runner: the sender board's frames reach the real receive checks, the real control logic answers, its
+ * commands come back to the simulated vehicle and to the runner. The selection is given after 1 s; 60 s are simulated. */
+Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsSent)
+{
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    SafetyCore core(region);
+    sdv::sim::SimNode node;
+    sdv::injection::Runner runner;
+    sdv::esp32::UsbFrameAssembler relay;
+    Run run;
+    uint32_t commandCounter = 0;
+    bool stuck = false;
+    for (uint32_t nowMs = 10U; nowMs <= 60000U; nowMs += 10U) {
+        if (nowMs == 1000U) {
+            runner.begin(selection, nowMs);
+        }
+        const sdv::injection::Event event = runner.poll(node.injector(), nowMs);
+        if (event.kind != sdv::injection::EventKind::Nothing) {
+            run.events.push_back(event);
+            run.atMs.push_back(nowMs);
+        }
+        const sdv::sim::SimNode::Due due = node.poll(nowMs);
+        for (size_t i = 0; i < due.packetCount; ++i) {
+            sendPacket(core, due.packets[i], nowMs);
+        }
+        const uint16_t code = activeTestCode(region, nowMs, kStaleAfterMs);
+        if ((code != 0U) && (run.codes.empty() || (run.codes.back() != code))) {
+            run.codes.push_back(code);
+        }
+        if ((nowMs % 50U) != 0U) {
+            continue;
+        }
+        const Decision decision = decide(region, nowMs);
+        uint8_t wire[sdv::link::kMaxWireSize];
+        const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire));
+        for (size_t i = 0; i < size; ++i) {
+            const auto f = relay.feed(wire[i]);
+            const bool arrives = (hearing != Hearing::Nothing) && !((hearing == Hearing::StopAfter3s) && (nowMs > 4000U));
+            if ((f.uncheckedSize > 0U) && arrives && node.accept(f.uncheckedRaw, f.uncheckedSize, nowMs)) {
+                bool safe = (node.lastCommand().flags & sdv::sim::kFlagSafeState) != 0U;
+                stuck = stuck || (safe && (nowMs > 2000U));
+                if (hearing == Hearing::NeverSafe) {
+                    safe = false;
+                } else if (hearing == Hearing::AlwaysSafeAfter) {
+                    safe = safe || stuck;
+                }
+                runner.command(safe, nowMs);
+            }
+        }
+    }
+    for (size_t i = 0; i < kRejectCount; ++i) {
+        run.refused[i] = region.counters.rejected[i].load();
+    }
+    run.missing = region.counters.framesMissing.load();
+    return run;
+}
+
+/* Every test of the catalogue (injection/) run by the sender's runner against the real receive checks and control logic. */
+void testInjection()
+{
+    using sdv::injection::EventKind;
+    using sdv::injection::Verdict;
+    const auto at = [](Reject reason) { return static_cast<size_t>(reason); };
+
+    const Run all = runTests(sdv::injection::selectAll());
+    bool inOrder = all.events.size() == 11U;
+    bool apart = inOrder;
+    for (size_t k = 0; inOrder && (k < 5U); ++k) {
+        const sdv::injection::Event& start = all.events[2U * k];
+        const sdv::injection::Event& end = all.events[(2U * k) + 1U];
+        inOrder = (start.kind == EventKind::Started) && (end.kind == EventKind::Finished) && (start.test->id == (k + 1U)) && (end.test->id == (k + 1U)) &&
+                  (end.verdict == Verdict::Pass);
+        apart = apart && ((k == 0U) || ((all.atMs[2U * k] - all.atMs[(2U * k) - 1U]) >= sdv::injection::Runner::kSettleMs));
+    }
+    check(inOrder && all.done(5U, 0U, 0U), "run -a: the five tests start and end one after the other, in order, and all pass against the real core");
+    check(apart, "run -a: each test starts at least 2 s after the one before has ended");
+    check((all.refused[at(Reject::DecodeBadCrc)] == 91U) && (all.refused[at(Reject::Repeated)] == 90U) && (all.missing == 331U),
+          "run -a: the core refused 91 damaged and 90 repeated frames, nothing else was refused for them, and 331 frames were missing");
+    const sdv::injection::Event* one = all.finished(1U);
+    const sdv::injection::Event* silent = all.finished(4U);
+    check((one != nullptr) && !one->safeStateSeen && (one->framesAffected == 1U) && (silent != nullptr) && silent->safeStateSeen && (silent->safeStateAfterMs >= 400U) &&
+              (silent->safeStateAfterMs <= 800U) && (silent->normalAfterMs >= 3000U) && (silent->normalAfterMs <= 3300U) && (silent->framesAffected == 90U),
+          "results: one damaged frame and no reaction; a silent vehicle, the safe state after about 0.5 s and normal again after about 3 s");
+    check(all.codes == std::vector<uint16_t>({1U, 2U, 3U, 4U, 5U}), "test code: whoever reads the region sees each test's number while it runs, in turn, and 0 between");
+
+    const Run loss = runTests(sdv::injection::selectGroup(sdv::injection::Group::Loss));
+    check(loss.done(2U, 0U, 0U) && (loss.finished(4U) != nullptr) && (loss.finished(5U) != nullptr) && (loss.finished(1U) == nullptr), "run -g loss: tests 4 and 5 only");
+    const Run mute = runTests(sdv::injection::selectTest(4U), Hearing::NeverSafe);
+    check(mute.done(0U, 1U, 0U) && !mute.finished(4U)->safeStateSeen, "a core that does not go to its safe state fails the test");
+    const Run stays = runTests(sdv::injection::selectTest(4U), Hearing::AlwaysSafeAfter);
+    check(stays.done(0U, 1U, 0U) && stays.finished(4U)->safeStateSeen, "a core that does not come back from its safe state fails the test");
+    const Run nobody = runTests(sdv::injection::selectGroup(sdv::injection::Group::Loss), Hearing::Nothing);
+    check(nobody.done(0U, 0U, 2U) && (nobody.finished(4U)->verdict == Verdict::NotRun) && (nobody.missing == 0U),
+          "without the core's commands the tests are not run and nothing is injected");
+    const Run stop = runTests(sdv::injection::selectTest(2U), Hearing::StopAfter3s);
+    check(stop.done(0U, 1U, 0U), "commands that stop during a test fail it");
+}
+
+/* The console's commands, the runner's and the injector's own rules, and the test code in the region. */
+void testInjectionRules()
+{
+    using sdv::injection::Action;
+    using sdv::injection::parseCommand;
+    const auto runs = [](const char* line, sdv::injection::Selection selection) {
+        const sdv::injection::Command c = parseCommand(line);
+        return (c.action == Action::Run) && (c.selection == selection);
+    };
+    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x1FU) && runs("run -t 3", 0x04U) && runs("  run   -g  integrity ", 0x03U) &&
+              runs("run -g counter", 0x04U) && runs("run -g loss", 0x18U) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
+          "console: list, all, one test, each group, and an empty line");
+    bool refused = true;
+    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 6", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
+                             "run -g integrityintegrity", "run -a now", "run -l 1", "stop", "RUN -a"}) {
+        refused = refused && (parseCommand(line).action == Action::Invalid);
+    }
+    check(refused, "console: anything else is refused, and nothing is run");
+
+    sdv::injection::Runner runner;
+    check(!runner.begin(0U, 0U) && runner.begin(1U, 0U) && runner.busy() && !runner.begin(2U, 10U), "runner: nothing selected, or a run going on: refused");
+    sdv::injection::Injector injector;
+    check(!injector.start(99U, 100U) && injector.start(4U, 1000U) && !injector.start(5U, 1500U) && (injector.activeTest(1500U) == 4U) && (injector.activeTest(4000U) == 0U) &&
+              injector.start(5U, 4100U),
+          "injector: an unknown test and a second one while one runs are refused; after it the next starts");
+
+    sdv::injection::Event event;
+    event.kind = sdv::injection::EventKind::Finished;
+    event.test = &sdv::injection::kCatalogue[3];
+    event.verdict = sdv::injection::Verdict::Pass;
+    event.safeStateSeen = true;
+    event.safeStateAfterMs = 550U;
+    event.normalAfterMs = 3050U;
+    event.framesAffected = 90U;
+    char line[sdv::injection::kLineSize];
+    sdv::injection::describe(event, line, sizeof(line));
+    check(std::string(line) == "test 4 PASS: safe state after 0.55 s, normal again after 3.05 s; frames affected 90", "console: the line of a result");
+
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    SafetyCore core(region);
+    const bool none = activeTestCode(region, 1000U, 500U) == 0U;
+    send(core, vehicleFrame(0U, 10U, 500U, 7U), 1000U);
+    send(core, gatewayFrame(0U, 20U), 1010U);
+    const bool seen = (activeTestCode(region, 1010U, 500U) == 7U) && (activeTestCode(region, 1501U, 500U) == 0U);
+    send(core, vehicleFrame(1U, 30U, 500U, 0U), 1600U);
+    check(none && seen && (activeTestCode(region, 1600U, 500U) == 0U),
+          "test code: the vehicle's is in force while its frames are recent, a gateway status frame does not clear it, and a frame without a code does");
 }
 
 /* The simulated signals (esp32/common/sim_signals.hpp) through the wire and the core: what the gateway in its simulation build sends must arrive in the
@@ -555,7 +783,10 @@ int main()
     testCommandFrame();
     testSimVehicle();
     testRelay();
+    testSimNode();
     testClosedLoop();
+    testInjectionRules();
+    testInjection();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;
 }

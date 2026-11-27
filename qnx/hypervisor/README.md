@@ -115,7 +115,7 @@ Switches: a file `/boot/no-vehicle` on the card turns the chain off; `cluster_MO
 vehicle; `/tmp/chain.stop` stops the supervisors once their processes exit. Everything the chain starts runs as root.
 
 Automatic restart is a convenience of this demonstrator: a restarted core begins with an empty region and so in its safe state until the inputs arrive. It is not the
-takeover of the safety concept, which sits in the gateway and is not built.
+reaction of the safety concept to a lost core, in which the gateway tells the vehicle to follow the remote; that is not built.
 
 Tried on the Pi:
 

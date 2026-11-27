@@ -6,7 +6,7 @@ Status: **decided 2026-11-21 with the author.** Applied to the link frame code (
 The aim is that a reader of the code, and of the review that follows, can see from a name what a value is and whether it can be trusted.
 
 1. **Units in names.** A time or a physical quantity carries its unit as a suffix: `timestampMs`, `kStatusPeriodMs`, `nowMs`, `speedMmPerS`,
-   `distanceMm`. A byte count is `...Size`, a count of things is `...Count`. A helper that works for several units (the dummy vehicle's `triangle`)
+   `distanceMm`. A byte count is `...Size`, a count of things is `...Count`. A helper that works for several units (the simulated signals' `noise`)
    says in its comment which unit its values have.
 2. **Unchecked values are marked.** Bytes and values that came from the cable or the radio and have not passed the frame checks (size, length
    field, CRC, version, channel; see [link_frame.md](link_frame.md)) start with `unchecked`: `uncheckedIn`, `uncheckedSize`, `uncheckedByte`,

@@ -207,7 +207,8 @@ brings:
   present.
 - **Vehicle-side safe state.** If nothing else is working, the vehicle board turns
   on the hazard lights, flashes the brake lights and keeps the minimum lights on. If only
-  the gateway or the safety core fails, the remote and the vehicle communicate directly
+  the gateway or the safety core fails after the vehicle has heard the safety core since
+  its power-up, the remote and the vehicle communicate directly
   as a fail-safe, with limits, and the safety core's functions are not available.
 - **Radio addressing.** Messages are sent to all, but only the unit holding the
   matching identifier or code acts on them. This keeps several vehicles on one track
@@ -222,7 +223,9 @@ brings:
   virtual machines. It is standalone: it is not wired to the Pi. It talks to the
   gateway board over the same radio link (ESP-NOW) as the vehicle and the remote, so
   the gateway board is its only way to the Pi. It sends the messages of the vehicle and of
-  the remote alternately, each with its own unit identifier, counter and timestamp.
+  the remote alternately, each with its own unit identifier, counter and timestamp. Its
+  tests are run from its serial console, which shows the results, one test, a group or all
+  ([fault_injection.md](docs/architecture/fault_injection.md)).
 - **Build flag.** A *production* and a *development* build. In production all
   test-related features are compiled out. The production build is checked
   automatically for the absence of injection code. The mode applies to the Pi
@@ -330,11 +333,14 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 | QNX owns the display and touch for both cluster and infotainment | One display owner is all the hardware allows, and the cluster must not depend on Linux. | decided |
 | A safety core is the only receiver of the gateway board and publishes vehicle state read-only to all other consumers | One writer and many readers keeps a faulty consumer from corrupting vehicle state, and gives the cluster, auditor, Linux and a later self-driving core one consistent source. | decided; read-only enforcement and Linux access to verify |
 | Steering trim is a potentiometer on the remote, read by the ADC and applied by the safety core | The trim belongs to the driver's hand, needs no buttons or stored state, and the safety core can limit its authority and show it on the display. The authority is limited to ±10% of the steering range. | decided; the limit is checked in the hazard analysis |
+| Messages carry an authentication tag, and front and rear steering are commanded separately, the rear only by the safety core | The radio is open, so a check value alone lets anyone nearby send a valid command; independent rear steering is the point of having two servos under the core. Proposed form of the tag in [vehicle_api.md](docs/architecture/vehicle_api.md) section 5.11 | decided 2026-11-27; not built; replay of recorded messages and key handling open |
+| The vehicle may not drive until it has heard the safety core since its power-up. After that, losing the Pi leaves it drivable from the remote until it is switched off | A drive cannot start without the safety core, and one under way is not stopped by losing it. Changes the 2026-11-21 direct mode, in which the remote and the vehicle alone could drive | decided 2026-11-27; not built; the analyses are not yet updated |
+| In the gateway's limp mode the vehicle obeys the remote directly: the gateway only tells it to, and the vehicle switches only if the core's commands have also stopped or carry a fault flag. It returns to the core at standstill | The radio already lets the vehicle hear the remote, the gateway stays simple, both limp modes share the same limited driving, and a faulty gateway cannot override a healthy core. Replaces the part of the two decisions below in which the gateway takes command itself. Messages and times are drafted in [vehicle_api.md](docs/architecture/vehicle_api.md) section 5 | decided 2026-11-27; not built; the analyses are not yet updated |
 | The gateway board carries the second limp mode (changed 2026-11-21; it was an adapter in the environment) | It takes command if the Pi's heartbeat stops or the safety core reports a problem, so it has behaviour and is part of the item, with its own analysis. The safety core still sees only a message set with end-to-end checks. Whether a CAN adapter for a test in a real vehicle would need the same logic is open. See [vehicle_architecture.md](docs/architecture/vehicle_architecture.md) section 5. | decided; the heartbeat, the timeouts and the handover are open |
 | Two limp modes: the gateway board takes command if the Pi's heartbeat stops or the safety core reports a problem; with the gateway absent, the remote and the vehicle communicate directly | The driver keeps control of a vehicle that has lost its safety functions, with the vehicle showing hazards and limiting what it does. The direct mode does not depend on the Pi, the hypervisor or the gateway. The software treats the limp modes as degraded modes. | decided on 2026-11-21; the limits, the timeouts and the entry time are open |
 | Every message carries the sender's timestamp, covered by the check value | It orders messages, shows how old a reading is, reveals a restarted sender, and lets the logs of the Pi and the ESP32s be lined up without a shared clock. The core still uses its own clock for timeouts. | decided; 32 bits, in milliseconds ([link_frame.md](docs/architecture/link_frame.md)); the limits are open |
-| The gateway board is plugged into the Pi by one standard USB cable, with the safety data and the test messages as separate channels split by a link driver | It needs no extra hardware. The driver is part of the untrusted channel, the core checks every message itself, and in production the driver forwards data only. | decided; the marker is a field of the frame ([link_frame.md](docs/architecture/link_frame.md)) |
-| Every message has a test tag, zero outside a test, that the core only logs | The auditor's log then names the active injection directly and survives a crash of the truck. A scenario run with the tag masked must give the same reaction, so the tag cannot become a hint to the core. | decided; 16 bits ([link_frame.md](docs/architecture/link_frame.md)) |
+| The gateway board is plugged into the Pi by one standard USB cable, with the safety data and the test messages as separate channels split by a link driver | It needs no extra hardware. The driver is part of the untrusted channel, the core checks every message itself, and in production the driver forwards data only. | decided; the marker is a field of the frame ([link_frame.md](docs/architecture/link_frame.md)). On 2026-11-27 faults inside the Pi were changed to start from the test tag, so no link driver is planned for them |
+| Every message has a test tag, zero outside a test, that the core only logs | The auditor's log then names the active injection directly and survives a crash of the truck. A scenario run with the tag masked must give the same reaction, so the tag cannot become a hint to the core. | decided; 16 bits ([link_frame.md](docs/architecture/link_frame.md)). Since 2026-11-27 the core also copies it into its shared region, where fault code of a development build is to read it; the core still never acts on it |
 | Fault injection also from inside the vehicle firmware (the remote only if a scenario needs it), in a development build, at the value level; each injection is logged in the ESP32's flash | The standalone board cannot reach faults inside the vehicle or the remote. A hook layer that compiles to nothing in production keeps test code out of the shipped firmware, and the log lets a failed injection be traced. The memory card was dropped because the vehicle board has no free pins. | decided; details open |
 | The redundant sensor channels of the driver demands (throttle, brake, steering) are assumed for a real vehicle, not built into the RC truck, and the check on them is not tested on the truck | The truck has one sensor per demand and a second channel would add parts and time. The failure is still recorded in the failure analysis (FM-003, FM-004) and as assumption A-025, and the limit is stated in the test report. | decided |
 | The analyses cover a few scenarios; no simulator for now | This is a proof of concept. A few well-chosen scenarios show the method working and testable on a simple model, and keep the scope finishable before the deadline. A simulator such as CARLA is a possible later addition: the vehicle is an interface, so it could replace the truck behind the gateway adapter, and the scenarios that fail on the truck are kept as regression tests. | decided |
@@ -344,6 +350,7 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 | The FMEA is written in words that do not force a hypervisor or an operating system (safety core, non-safety domain, isolation mechanism, supervisor, gateway, request gate), and a Realisation sheet says how each of three ways of building the safety concept meets each mechanism: a hypervisor with the core in a guest, the core as a process on the host (chosen, S14), a separate processor | The HARA is independent of the design by method, and a generic FMEA lets another team reuse the analysis with another realisation column. The weaknesses of the chosen realisation are in it, not left out: the shared platform software, priority starvation, an action on the wrong target. Ratings are qualitative and assumed, rated on what is built today, so unbuilt controls count as absent | decided 2026-11-23; draft 0.3, ratings and the three-level criticality rule to be reviewed in the safety plan |
 | The analyses stop at the vehicle interface: failures inside the sensors, actuators and mechanics are the vehicle supplier's | The item is generic software developed against an assumed interface. The hazards stay: software can cause them too, and missing, old or wrong data reaching the core is still the item's to handle (HARA assumption A-083) | decided 2026-11-26 |
 | When the remote is lost, version 1 removes the throttle, brakes at 30 %, lights the hazard lights and centres the steering | Neither centring nor holding the last angle is right on every road, and following the lane would add a camera and a function out of scope. Known limitation: in a curve the vehicle goes straight while it stops (HE-009, HE-064) | decided 2026-11-26; to revisit in the safety concept |
+| The injector board starts every fault from its serial console, one test, a group per feature or all, and shows the results there. A fault inside the Pi is carried out by whichever part has it when it reads the test code from the shared memory. The infotainment only shows logs, in a development build, mainly while tests run on the vehicle | One place to run and judge tests, no path from the Pi to the radio and no extra program in front of the safety core: the code arrives in frames that are already sent and is read from memory that is already shared. The cost: an unauthenticated field of a data message can start a fault in a development build | decided 2026-11-27 by the author; the message tests are built, faults inside the Pi and the log screen are not |
 | Licence: Apache-2.0 | See section 12. | decided |
 
 ## 10. Open questions
@@ -351,8 +358,8 @@ The entries are from the first working sessions, 2026-11-03 to 2026-11-05.
 - Is the QNX Hypervisor in the final design, and what runs natively versus in guests?
 - Who owns the vehicle I/O: a guest, or a thin host bridge? Can the needed devices
   be passed through to a guest on the Pi 4?
-- How do the triggers for the virtual machines travel from the fault injector, which
-  reaches the gateway board over the radio link, into the virtual machines?
+- How does the fault injector's test code, which reaches the safety core's shared region on
+  the host, get into the virtual machines?
 - How are interference faults between partitions (timing, memory) tested: software
   fault injection, or analysis only?
 - Is QEMU a second target, so that the project runs without any hardware?
@@ -399,6 +406,7 @@ and one submodule:
 - `docs/hardware/pcb/`: the design files of the two custom boards.
 - `qnx/`: the scripts that build the QNX side from the SDP, so it can be rebuilt on any machine with a QNX
   licence (today the hypervisor host for the Pi 4 and the SD card).
+- `injection/`: the fault injection's test list, injector, test runner and console commands (no operating system), used by the injector board and the laptop test.
 - `qnx/auditor/`: the auditor, version 1: a read-only observer of the safety core's region that records refusals, stale sources, the core's mode changes and findings against its own thresholds, and writes the 5 s before a flaw to the card.
 - `qnx/safety_core/`: the safety core, version 1 (receive path): the process on the QNX host that reads the gateway, applies the counter, timestamp and
   unit rules, and publishes the vehicle state into a shared region; with a laptop test and a reader tool.
@@ -407,6 +415,7 @@ and one submodule:
 - `docs/hardware/remote_diagram.md`: a drawing of the remote control.
 - `docs/hardware/remote_pinout.md`: the remote ESP32 pin plan, as a drawing and as
   tables by pin and by device.
+- `docs/architecture/fault_injection.md`: the fault injection: path, console commands, test catalogue, the shared test code and results.
 - `docs/architecture/vehicle_api.md`: the interface between the software and the
   vehicle, with the assumptions the software makes about it.
 - `docs/architecture/vehicle_architecture.md`: the hardware and firmware of the vehicle
