@@ -20,7 +20,7 @@ All numbers are little-endian and written byte by byte (no structure overlay, so
 | 4 | 1 | length | payload bytes, 0 to 48 |
 | 5 | 4 | counter | per sender, +1 per frame; 32 bits so it does not wrap in any test |
 | 9 | 4 | timestamp | the sender's milliseconds since it started (A-038) |
-| 13 | 2 | test tag | the active injection at the sender (the test code), zero outside a test; the core copies it into its region and never acts on it (A-039, [fault_injection.md](fault_injection.md)) |
+| 13 | 2 | test tag | the active injection at the sender (the test code), zero outside a test; the core copies it into the record of the last accepted frame and never acts on it. In the core's own commands it is zero, except in a development build while a fault inside the Pi is reported (A-039, [fault_injection.md](fault_injection.md)) |
 | 15 | length | payload | |
 | 15 + length | 2 | CRC-16 | CRC-16/CCITT-FALSE (polynomial 0x1021, start 0xFFFF, no reflection, no final xor) over everything before it |
 

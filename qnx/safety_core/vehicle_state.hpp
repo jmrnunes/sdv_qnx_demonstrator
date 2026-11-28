@@ -94,8 +94,8 @@ struct LastFrame {
 };
 
 /* The fault injection's test code as a sender's last accepted frame carried it (its test tag; docs/architecture/fault_injection.md): the number of the test
- * running at that sender, 0 outside a test. The core only copies it here, so that whatever has a fault to carry out in a development build can read it without a
- * copy of its own, with activeTestCode(); the core itself never reads it. */
+ * running at that sender, 0 outside a test. A development build of the core copies it here (a production build leaves the slots unwritten), so that whatever has
+ * a fault to carry out can read it without a copy of its own, with activeTestCode(); the core itself never reads it. */
 struct TestCode {
     uint16_t code = 0U;
     uint16_t unused = 0U;

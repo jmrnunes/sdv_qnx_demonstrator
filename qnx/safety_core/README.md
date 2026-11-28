@@ -38,7 +38,7 @@ acceptable is for the safety functions to decide. The rules were written for thi
 
 One writer (the core), any number of read-only readers. Sequence-locked slots for the last accepted frame of each kind (vehicle state, type 1; the vehicle's drive state,
 type 2; the remote's demands, type 3; the gateway's own status, type 16), each with `publishedAtMs`, the host's monotonic clock at the write, which a reader uses to tell a state that stopped updating from a current one.
-A slot with the last accepted frame of any kind (unit, type, counter, sender time and test tag; region version 4) is what [the auditor](../auditor/README.md) joins to an injection record. One slot each for the vehicle's and the remote's latest test tag (`testCode`, region version 5, 2026-11-27, laptop test only) lets whatever carries out a fault in a development build read the test code ([fault_injection.md](../../docs/architecture/fault_injection.md)); the core never reads it. Then the counters: accepted, frames missing, sender restarts, bytes read, and the refusals by reason (link decoding and the core's own checks). The header
+A slot with the last accepted frame of any kind (unit, type, counter, sender time and test tag; region version 4) is what [the auditor](../auditor/README.md) joins to an injection record. One slot each for the vehicle's and the remote's latest test tag (`testCode`, region version 5, 2026-11-27; written by a development build only) lets whatever carries out a fault read the test code ([fault_injection.md](../../docs/architecture/fault_injection.md)); the core never reads it. Then the counters: accepted, frames missing, sender restarts, bytes read, and the refusals by reason (link decoding and the core's own checks). The header
 carries a magic, a version and the size, written last. The slot read copies bytes the writer may be writing and retries; this is a data race in the strict
 C++ sense, accepted as in the S14 test and noted in the header.
 
@@ -93,6 +93,9 @@ frame, the gateway's frame assembler, the simulated vehicle's response, and the 
 never in its own safe state after the first second), and the fault injection ([fault_injection.md](../../docs/architecture/fault_injection.md)): its console commands, its injector and runner, every test of its
 catalogue against the receive checks and the control logic, and the test code in the region. Also run clean under AddressSanitizer and UBSan (2026-11-22, and again on 2026-11-26 and 2026-11-27).
 - `build.sh <out>`: builds `safety_core`, `state_dump` (a read-only reader that prints the region once a second) and `sim_source` (see below) for the Pi with `q++` and the same flags.
+  `SDV_BUILD` chooses `production` (the default) or `development`. Only a development build (`-DSDV_FAULT_INJECTION`) writes the test code into the region and puts
+  the fault agent's report into the test tag of the commands (`fault_echo.hpp`); it also builds [the fault agent](../fault_agent/README.md). The script fails if a
+  production binary contains the report's code. Nothing the core commands depends on either.
 
 ## Run on the Pi (2026-11-22, by hand, from /tmp)
 

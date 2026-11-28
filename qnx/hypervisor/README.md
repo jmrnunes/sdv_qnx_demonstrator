@@ -24,7 +24,11 @@ Not verified yet: `write_sd_card.sh` with the final layout, a long run, a second
 ```
 source <sdp>/qnxsdp-env.sh
 ./build.sh                  # output in build/ (ignored by git)
+SDV_BUILD=development ./build.sh   # the same with the fault injection's test code on the Pi
 ```
+
+The default is a **production** build, without any test code. A **development** build compiles the fault injection's hooks into the safety core and adds the fault
+agent ([qnx/fault_agent](../fault_agent/README.md)) to the image; the tests that need a fault inside the Pi run only against it.
 
 This unzips both BSPs under `build/`, runs `make` in each, and calls `make_host_ifs.sh`, which patches
 the BSP's own Pi 4 build file (hypervisor switched on in startup, `qvm`, the virtual devices, a startup
@@ -100,7 +104,7 @@ name every 0.5 s until a new guest's frames appear. Stop a guest with `slay -f q
 
 `build.sh` puts `safety_core`, `state_dump`, `auditor` and `devc-serusb` into the host image, and the startup script runs `host/vehicle_chain.sh` as soon as the SD card is
 mounted, before the screens and independently of them. It starts the serial driver for the radio gateway, the safety core whenever `/dev/serusb1` exists, and the
-auditor, and starts the core and the auditor again a second after they exit. The cluster starts in live mode: it shows what the core publishes, and NO LINK until there is
+auditor, and starts the core and the auditor again a second after they exit (in a development image also the fault agent). The cluster starts in live mode: it shows what the core publishes, and NO LINK until there is
 something to show.
 
 | What | Where |
@@ -108,11 +112,15 @@ something to show.
 | Starts and exits | `/tmp/chain.log` |
 | The core's counters, the serial driver | `/tmp/safety_core.log`, `/tmp/serusb.log` |
 | The auditor's record, its errors | `/tmp/auditor.log`, `/tmp/auditor.out` |
+| The fault agent's record (development image) | `/tmp/fault_agent.log` |
 | Flaw files, one directory per boot | `/boot/flaws/boot_<n>/` on the card |
 | Priorities | safety core 50, auditor 40, cluster 25 |
 
 Switches: a file `/boot/no-vehicle` on the card turns the chain off; `cluster_MODE=` (empty) in `/boot/demo.local` gives the cluster random data that needs no
 vehicle; `/tmp/chain.stop` stops the supervisors once their processes exit. Everything the chain starts runs as root.
+
+Programs put into `/tmp/dev` are used before the image's, but a shell remembers where it found a program: to use them in a running system, start the script
+again (a copy without its `devc-serusb` line, after `/tmp/chain.stop` has stopped the running one), as was done for the development programs on 2026-11-28.
 
 Automatic restart is a convenience of this demonstrator: a restarted core begins with an empty region and so in its safe state until the inputs arrive. It is not the
 reaction of the safety concept to a lost core, in which the gateway tells the vehicle to follow the remote; that is not built.

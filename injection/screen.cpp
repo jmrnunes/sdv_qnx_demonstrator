@@ -41,6 +41,9 @@ void detailOf(const Event& event, char* out, std::size_t capacity) noexcept
     const bool aboutSafeState = (check == Check::SafeAndBack) || (check == Check::StaysSafe);
     if (event.verdict == Verdict::NotRun) {
         std::snprintf(out, capacity, "%s", event.reason);
+    } else if (check == Check::KeepsCommanding) {
+        std::snprintf(out, capacity, "%s%slongest time without a command %.2f s", (event.verdict == Verdict::Fail) ? event.reason : "",
+                      (event.verdict == Verdict::Fail) ? ", " : "", seconds(event.longestGapMs));
     } else if (event.verdict == Verdict::Fail) {
         if (aboutSafeState && event.safeStateSeen) {
             std::snprintf(out, capacity, "%s (safe state after %.2f s)", event.reason, seconds(event.safeStateAfterMs));

@@ -40,6 +40,7 @@ sdv::injection::Observation SimNode::observation() const
     seen.safeState = (lastCommand_.flags & kFlagSafeState) != 0U;
     seen.hazard = (lastCommand_.flags & kFlagHazard) != 0U;
     seen.speedMmPerS = vehicle_.speedMmPerS();
+    seen.testTag = lastTag_;
     return seen;
 }
 
@@ -90,6 +91,7 @@ bool SimNode::accept(const uint8_t* uncheckedRaw, size_t uncheckedSize, uint32_t
         return false;
     }
     lastCommand_ = command;
+    lastTag_ = frame.testTag;
     vehicle_.command(command, nowMs);
     return true;
 }

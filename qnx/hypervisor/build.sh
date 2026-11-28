@@ -3,6 +3,7 @@
 # (build/host, build/guest, build/tests, build/hostbin, build/safety, build/ui).
 # Usage: source <sdp>/qnxsdp-env.sh; ./build.sh [build_dir]      (build_dir defaults to ./build, ignored by git)
 # Needs: a QNX SDP 8.0 with the Pi 4 BSP, the hypervisor guest BSP and the hypervisor package installed.
+# SDV_BUILD=development ./build.sh adds the fault injection's test code (../safety_core/build.sh); the default, production, has none of it.
 set -euo pipefail
 HERE=$(dirname "$(realpath "$0")")
 BUILD=$(realpath -m "${1:-$HERE/build}")
@@ -16,6 +17,8 @@ one() {  # exactly one file matching a pattern
 }
 PI_ZIP=$(one "$SDP/bsp/BSP_raspberrypi-bcm2711-rpi4_*.zip")
 GUEST_ZIP=$(one "$SDP/bsp/BSP_hyp-guest-arm_*.zip")
+export SDV_BUILD=${SDV_BUILD:-production}
+echo "build:       $SDV_BUILD"
 echo "Pi 4 BSP:    $PI_ZIP"; echo "guest BSP:   $GUEST_ZIP"
 for f in sbin/qvm bin/qvm-check; do [ -f "$QNX_TARGET/aarch64le/$f" ] || { echo "hypervisor package missing: $f"; exit 1; }; done
 

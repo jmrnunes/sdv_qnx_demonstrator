@@ -5,9 +5,12 @@
  * refused a damaged or repeated frame, and why, is not in them: it is in the auditor's record on the Pi. A test that expects no reaction therefore passes
  * also if nothing damaged ever arrived.
  *
+ * A test with a fault inside the Pi passes only if a command of the core carried the test's number, which is how the Pi reports that the fault was carried
+ * out; if its rule is met without that, it is reported as not run.
+ *
  * A test starts when its situation has been set for kPrepareMs, the core has been in normal mode for kSettleMs and, if the test needs it, the simulated
  * vehicle is moving; it is given up after kReadyTimeoutMs without that. It is watched for its duration and kObserveMs more. It passes if the injector changed
- * frames (for a test that does so), the commands never stopped and the judge finds its rule met. */
+ * frames (for a test that does so), the commands never stopped (unless that is what its rule measures) and the judge finds its rule met. */
 #ifndef SDV_INJECTION_RUNNER_HPP
 #define SDV_INJECTION_RUNNER_HPP
 #include <cstdint>
@@ -40,6 +43,8 @@ struct Event {
     std::uint32_t safeStateAfterMs = 0U;   // from the start of the test
     std::uint32_t normalAfterMs = 0U;      // from the start of the test, if the safe state was left again
     std::uint32_t framesAffected = 0U;
+    std::uint32_t longestGapMs = 0U;       // the longest time without a command during the test
+    bool piReported = false;               // the Pi reported that it carried out the test's fault
     std::uint8_t passed = 0U;
     std::uint8_t failed = 0U;
     std::uint8_t notRun = 0U;
@@ -86,6 +91,7 @@ private:
     std::uint32_t normalSinceMs_ = 0U;   // the commands have been normal, without a stop, since then
 
     bool commandsStopped_ = false;
+    bool piReported_ = false;
     Judge judge_;
 
     std::uint8_t passed_ = 0U;

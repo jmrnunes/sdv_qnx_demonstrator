@@ -1,7 +1,8 @@
 #!/bin/ksh
 # The vehicle chain on the QNX host (qnx/hypervisor/README.md): started at boot by /scripts/board_startup.sh once the SD card is mounted on /boot (the USB stack is
 # already up), independently of the screens and of the demonstration scene. It starts the serial driver for the radio gateway, the safety core (whenever the
-# gateway's port exists) and the auditor, and starts the core and the auditor again a second after they exit.
+# gateway's port exists) and the auditor, and starts the core and the auditor again a second after they exit. An image of a development build also holds the fault
+# agent, the test program that carries out the faults inside the Pi (qnx/fault_agent), which is then started and restarted in the same way.
 # Logs in /tmp: chain.log (starts and exits), serusb.log, safety_core.log, auditor.log (the auditor's record), auditor.out (its errors). The auditor's flaw files
 # go to /boot/flaws/boot_<n> on the card, one directory per boot.
 # Create /boot/no-vehicle on the card to switch this off (for example to start things by hand). Creating /tmp/chain.stop makes the supervisors stop after the
@@ -49,6 +50,16 @@ auditing() {
     done
 }
 
+faults() {
+    while [ ! -f /tmp/chain.stop ]; do
+        log "start fault_agent (development build)"
+        fault_agent >> /tmp/fault_agent.log 2>&1
+        log "fault_agent exited with status $?"
+        sleep 1
+    done
+}
+
 devc-serusb -b115200 -d vid=0x10c4,did=0xea60 >> /tmp/serusb.log 2>&1 &
 core &
 auditing &
+command -v fault_agent > /dev/null && faults &

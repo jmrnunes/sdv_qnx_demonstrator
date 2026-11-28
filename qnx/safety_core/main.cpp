@@ -24,6 +24,9 @@
 #include <new>
 
 #include "control_logic.hpp"
+#ifdef SDV_FAULT_INJECTION
+#include "fault_echo.hpp"
+#endif
 #include "safety_core.hpp"
 #include "vehicle_state.hpp"
 
@@ -120,6 +123,10 @@ int main(int argc, char** argv)
     uint64_t nextReportMs = startMs + kReportPeriodMs;
     uint64_t nextCommandMs = startMs + sdv::core::kCommandPeriodMs;
     uint32_t commandCounter = 0U;
+#ifdef SDV_FAULT_INJECTION
+    sdv::core::FaultEcho faultEcho;
+    std::printf("safety_core: development build, with the fault injection's test code and fault report\n");
+#endif
     for (;;) {
         pollfd waiting{inputFd, POLLIN, 0};
         const int ready = poll(&waiting, 1, kPollTimeoutMs);
@@ -152,7 +159,11 @@ int main(int argc, char** argv)
             }
             const sdv::core::Decision decision = sdv::core::decide(*region, nowMs);
             std::array<uint8_t, sdv::link::kMaxWireSize> wire{};
-            const size_t size = sdv::core::encodeCommand(decision.command, commandCounter++, static_cast<uint32_t>(nowMs - startMs), wire.data(), wire.size());
+            uint16_t testTag = 0U;
+#ifdef SDV_FAULT_INJECTION
+            testTag = faultEcho.code(nowMs);   // only into the tag of the frame: the command does not depend on it
+#endif
+            const size_t size = sdv::core::encodeCommand(decision.command, commandCounter++, static_cast<uint32_t>(nowMs - startMs), wire.data(), wire.size(), testTag);
             region->counters.commandMode.store(static_cast<uint32_t>(decision.mode), std::memory_order_relaxed);
             if ((size != 0U) && (write(inputFd, wire.data(), size) == static_cast<ssize_t>(size))) {
                 region->counters.commandsSent.store(region->counters.commandsSent.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);

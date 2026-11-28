@@ -55,8 +55,9 @@ struct Decision {
 Decision decide(const Region& region, uint64_t nowMs);
 
 /* The wire bytes of a drive command frame (COBS and the delimiter) with the core's counter and the time `timestampMs` since it started. Returns the size,
- * or 0 if it does not fit. */
-size_t encodeCommand(const DriveCommand& command, uint32_t counter, uint32_t timestampMs, uint8_t* out, size_t capacity);
+ * or 0 if it does not fit. `testTag` is the frame's test tag (A-039): zero, except in a development build while the fault agent reports a fault (fault_echo.hpp);
+ * it changes nothing of the command. */
+size_t encodeCommand(const DriveCommand& command, uint32_t counter, uint32_t timestampMs, uint8_t* out, size_t capacity, uint16_t testTag = 0U);
 
 }  // namespace sdv::core
 #endif

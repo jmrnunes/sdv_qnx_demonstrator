@@ -38,17 +38,26 @@ std::size_t split(const char* line, char (&words)[kWords][kWordSize]) noexcept
     return count;
 }
 
+/* The number a word of digits stands for; 0 for anything else and for numbers above 0xFFFF. */
+std::uint32_t numberOf(const char* word) noexcept
+{
+    std::uint32_t number = 0U;
+    for (const char* c = word; *c != '\0'; ++c) {
+        if ((*c < '0') || (*c > '9')) {
+            return 0U;
+        }
+        number = (number * 10U) + static_cast<std::uint32_t>(*c - '0');
+        if (number > 0xFFFFU) {
+            return 0U;
+        }
+    }
+    return number;
+}
+
 /* A test identifier: digits only, and one that is in the catalogue. */
 const Test* testNamed(const char* word) noexcept
 {
-    std::uint32_t id = 0U;
-    for (const char* c = word; *c != '\0'; ++c) {
-        if ((*c < '0') || (*c > '9') || (id > 0xFFFFU)) {
-            return nullptr;
-        }
-        id = (id * 10U) + static_cast<std::uint32_t>(*c - '0');
-    }
-    return (id <= 0xFFFFU) ? findTest(static_cast<std::uint16_t>(id)) : nullptr;
+    return findTest(static_cast<std::uint16_t>(numberOf(word)));
 }
 
 Command run(Selection selection) noexcept
@@ -219,9 +228,9 @@ void Console::chosen(const char* line, std::uint32_t nowMs) noexcept
             break;
         }
         case Place::PickGroup: {
+            const std::uint32_t number = numberOf(line);   // as listed, from 1
             for (std::size_t k = 0U; k < kGroups.size(); ++k) {
-                const char number[2] = {static_cast<char>('1' + static_cast<int>(k)), '\0'};
-                if ((std::strcmp(line, number) == 0) || (std::strcmp(line, kGroups[k].name) == 0)) {
+                if ((number == (k + 1U)) || (std::strcmp(line, kGroups[k].name) == 0)) {
                     run(selectGroup(kGroups[k].group), nowMs);
                     return;
                 }

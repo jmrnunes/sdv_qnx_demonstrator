@@ -111,9 +111,11 @@ void SafetyCore::feed(uint8_t uncheckedByte, uint64_t nowMs) noexcept
     last.unit = frame.unit;
     last.type = frame.type;
     publish(region_.lastFrame, last, nowMs);
+#ifdef SDV_FAULT_INJECTION   // development builds only: no test code goes into the production item
     if ((frame.unit == kUnitVehicle) || (frame.unit == kUnitRemote)) {
         publish(region_.testCode[frame.unit - kUnitVehicle], TestCode{frame.testTag, 0U}, nowMs);
     }
+#endif
     increment(region_.counters.accepted);
 }
 

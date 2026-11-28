@@ -73,6 +73,7 @@ void Runner::command(const Observation& command, std::uint32_t nowMs) noexcept
     }
     if (state_ == State::Running) {
         judge_.observe(command, nowMs - startedMs_);
+        piReported_ = piReported_ || (command.testTag == test_->id);
     }
     haveCommand_ = true;
     safeState_ = command.safeState;
@@ -89,21 +90,29 @@ Event Runner::finish(const Injector& injector, std::uint32_t nowMs) noexcept
     event.safeStateAfterMs = judge_.safeStateAfterMs();
     event.normalAfterMs = judge_.normalAfterMs();
     event.framesAffected = injector.framesAffected();
+    judge_.end(nowMs - startedMs_);
+    event.longestGapMs = judge_.longestGapMs();
+    event.piReported = piReported_;
     event.verdict = Verdict::Fail;
     const char* const broken = judge_.failure();
     if ((test_->fault != Fault::None) && (event.framesAffected == 0U)) {
         event.reason = "the injector changed no frame";
-    } else if (commandsStopped_) {
+    } else if (commandsStopped_ && (test_->check != Check::KeepsCommanding)) {
         event.reason = "the core's commands stopped";
     } else if (broken != nullptr) {
         event.reason = broken;
+    } else if ((test_->piFault != PiFault::None) && !piReported_) {
+        event.verdict = Verdict::NotRun;
+        event.reason = "the Pi did not report the fault: is the fault agent running?";
     } else {
         event.verdict = Verdict::Pass;
     }
     if (event.verdict == Verdict::Pass) {
         ++passed_;
-    } else {
+    } else if (event.verdict == Verdict::Fail) {
         ++failed_;
+    } else {
+        ++notRun_;
     }
     wait(nowMs);
     return event;
@@ -127,6 +136,7 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
                 state_ = State::Running;
                 startedMs_ = nowMs;
                 commandsStopped_ = false;
+                piReported_ = false;
                 judge_.begin(*test_);
                 event.kind = EventKind::Started;
                 event.test = test_;

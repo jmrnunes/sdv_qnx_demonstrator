@@ -4,11 +4,14 @@
 #include <cstdint>
 #include <iostream>
 #include <new>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "frame.hpp"
+#include "agent_logic.hpp"
 #include "control_logic.hpp"
+#include "fault_report.hpp"
 #include "frame_checker.hpp"
 #include "injector.hpp"
 #include "relay_rx.hpp"
@@ -546,7 +549,8 @@ enum class Hearing : uint8_t {
     AlwaysSafeAfter, // after the first safe state the flag stays set: a core that does not come back
     Nothing,         // no command arrives
     StopDuringTest,  // commands stop 5 s into the run
-    Standing         // the vehicle is heard as standing still
+    Standing,        // the vehicle is heard as standing still
+    NoAgent          // nothing in the Pi carries out faults or reports them
 };
 
 struct Run {
@@ -573,20 +577,29 @@ struct Run {
 };
 
 /* The whole loop in one process, with the sender's test runner: the sender board's frames reach the real receive checks, the real control logic answers, its
- * commands come back to the simulated vehicle and to the runner. The selection is given after 1 s; 200 s are simulated. */
+ * commands come back to the simulated vehicle and to the runner. The fault agent's decisions are the real ones (qnx/fault_agent/agent_logic.hpp); what its
+ * faults do to the Pi is imitated: a killed core is away for 1.5 s and starts with a fresh region, a load above its priority holds it up for as long as the
+ * load lasts, and the false demand is written over the remote's after the core's own write. The selection is given after 1 s; 240 s are simulated. */
 Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsSent)
 {
     static Region region;
     new (&region) Region();
     initialise(region);
-    SafetyCore core(region);
+    std::optional<SafetyCore> core;
+    core.emplace(region);
     sdv::sim::SimNode node;
     sdv::injection::Runner runner;
     sdv::esp32::UsbFrameAssembler relay;
+    sdv::fault::AgentLogic agent;
+    sdv::fault::FaultReport report;
+    report.magic.store(sdv::fault::kReportMagic);
+    uint32_t awayUntilMs = 0U;
+    uint32_t writingUntilMs = 0U;
+    bool restart = false;
     Run run;
     uint32_t commandCounter = 0;
     bool stuck = false;
-    for (uint32_t nowMs = 10U; nowMs <= 200000U; nowMs += 10U) {
+    for (uint32_t nowMs = 10U; nowMs <= 240000U; nowMs += 10U) {
         if (nowMs == 1000U) {
             runner.begin(selection, nowMs);
         }
@@ -595,20 +608,48 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
             run.events.push_back(event);
             run.atMs.push_back(nowMs);
         }
-        const sdv::sim::SimNode::Due due = node.poll(nowMs);
-        for (size_t i = 0; i < due.packetCount; ++i) {
-            sendPacket(core, due.packets[i], nowMs);
+        const bool coreRuns = nowMs >= awayUntilMs;
+        if (coreRuns && restart) {
+            restart = false;
+            new (&region) Region();
+            initialise(region);
+            core.emplace(region);
         }
-        const uint16_t code = activeTestCode(region, nowMs, kStaleAfterMs);
+        const sdv::sim::SimNode::Due due = node.poll(nowMs);
+        for (size_t i = 0; coreRuns && (i < due.packetCount); ++i) {
+            sendPacket(*core, due.packets[i], nowMs);
+        }
+        const uint16_t code = coreRuns ? activeTestCode(region, nowMs, kStaleAfterMs) : static_cast<uint16_t>(0U);
         if ((code != 0U) && (run.codes.empty() || (run.codes.back() != code))) {
             run.codes.push_back(code);
         }
-        if ((nowMs % 50U) != 0U) {
+        if (hearing != Hearing::NoAgent) {
+            const sdv::fault::AgentLogic::Step step = agent.poll(code, nowMs);
+            if (step.report != 0U) {
+                sdv::fault::note(report, step.report, nowMs);
+            }
+            if (step.start == sdv::injection::PiFault::KillCore) {
+                awayUntilMs = nowMs + 1500U;
+                restart = true;
+            } else if (step.start == sdv::injection::PiFault::LoadAbove) {
+                awayUntilMs = nowMs + step.durationMs;
+            } else if (step.start == sdv::injection::PiFault::WriteDemand) {
+                writingUntilMs = nowMs + step.durationMs;
+            }
+            RemoteDemands demands;
+            uint64_t atMs = 0U;
+            if ((nowMs < writingUntilMs) && readConsistent(region.remote, demands, atMs)) {
+                demands.throttlePct = sdv::injection::kFalseThrottlePct;
+                demands.brakePct = 0U;
+                publish(region.remote, demands, nowMs);
+            }
+        }
+        if (((nowMs % 50U) != 0U) || (nowMs < awayUntilMs)) {
             continue;
         }
         const Decision decision = decide(region, nowMs);
         uint8_t wire[sdv::link::kMaxWireSize];
-        const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire));
+        const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire), sdv::fault::noted(report, nowMs));
         for (size_t i = 0; i < size; ++i) {
             const auto f = relay.feed(wire[i]);
             const bool arrives = (hearing != Hearing::Nothing) && !((hearing == Hearing::StopDuringTest) && (nowMs > 5000U));
@@ -665,7 +706,8 @@ void testInjection()
         {6U, nullptr}, {1U, nullptr}, {2U, nullptr}, {7U, nullptr}, {19U, nullptr}, {8U, "the old demand was used"}, {9U, "the core took old data as current"},
         {4U, nullptr}, {5U, nullptr}, {10U, nullptr}, {11U, "the steering swung back and forth"}, {12U, nullptr}, {13U, nullptr},
         {14U, "Park was commanded while the vehicle moved, after the fault was over"}, {15U, nullptr}, {16U, nullptr},
-        {17U, "Park was commanded while the vehicle moved"}, {18U, "the core did not brake in time"}};
+        {17U, "Park was commanded while the vehicle moved"}, {18U, "the core did not brake in time"}, {20U, "the commands stopped for longer than the limit"},
+        {21U, nullptr}, {22U, "the commands stopped for longer than the limit"}, {23U, "a demand written by another program was commanded"}};
     static_assert(sizeof(kExpected) / sizeof(kExpected[0]) == sdv::injection::kTestCount, "a verdict for every test");
     for (const Expected& expected : kExpected) {
         const sdv::injection::Event* const got = all.finished(expected.id);
@@ -675,10 +717,15 @@ void testInjection()
                                  ((got != nullptr) && !asExpected ? std::string(" [got: ") + got->reason + "]" : std::string());
         check(asExpected, what.c_str());
     }
-    check(all.done(12U, 6U, 0U), "run -a: twelve pass and six fail against the present core");
-    check((all.refused[at(Reject::DecodeBadCrc)] == 91U) && (all.refused[at(Reject::Repeated)] == 60U) && (all.refused[at(Reject::BadLength)] == 30U) &&
-              (all.refused[at(Reject::UnknownType)] == 30U) && (all.restarts == 1U) && (all.missing == 671U),
-          "run -a: the core refused 91 damaged, 60 repeated, 30 short and 30 unknown frames, took the replayed frames for one restart, and counted 671 missing");
+    check(all.done(13U, 9U, 0U), "run -a: thirteen pass and nine fail against the present core");
+    check((all.finished(20U) != nullptr) && all.finished(20U)->piReported && all.finished(22U)->piReported && (all.finished(20U)->longestGapMs >= 1400U) &&
+              (all.finished(21U)->longestGapMs <= 100U),
+          "faults in the Pi: reported also by a core that was away; a killed core leaves a gap, a load below its priority none");
+    // the counters of a run without the faults inside the Pi: a killed core starts them again from zero
+    const Run onLink = runTests(sdv::injection::selectAll() & ~sdv::injection::selectGroup(sdv::injection::Group::Pi));
+    check((onLink.refused[at(Reject::DecodeBadCrc)] == 91U) && (onLink.refused[at(Reject::Repeated)] == 60U) && (onLink.refused[at(Reject::BadLength)] == 30U) &&
+              (onLink.refused[at(Reject::UnknownType)] == 30U) && (onLink.restarts == 1U) && (onLink.missing == 671U),
+          "the faults on the link: the core refused 91 damaged, 60 repeated, 30 short and 30 unknown frames, took the replayed frames for one restart, and counted 671 missing");
     const sdv::injection::Event* one = all.finished(1U);
     const sdv::injection::Event* silent = all.finished(4U);
     check((one != nullptr) && !one->safeStateSeen && (one->framesAffected == 1U) && (silent != nullptr) && silent->safeStateSeen && (silent->safeStateAfterMs >= 400U) &&
@@ -701,6 +748,10 @@ void testInjection()
           "without the core's commands the tests are not run and nothing is injected");
     const Run stop = runTests(sdv::injection::selectTest(2U), Hearing::StopDuringTest);
     check(stop.done(0U, 1U, 0U), "commands that stop during a test fail it");
+    const Run alone = runTests(sdv::injection::selectGroup(sdv::injection::Group::Pi), Hearing::NoAgent);
+    check(alone.done(0U, 0U, 4U) && (std::string(alone.finished(21U)->reason) == "the Pi did not report the fault: is the fault agent running?") &&
+              !alone.finished(20U)->piReported,
+          "without the fault agent no fault inside the Pi passes or fails: all four are reported as not run");
     const Run standing = runTests(sdv::injection::selectTest(18U), Hearing::Standing);
     check(standing.done(0U, 0U, 1U) && (std::string(standing.finished(18U)->reason) == "the simulated vehicle was not moving"),
           "a test that needs a moving vehicle is not run on a standing one");

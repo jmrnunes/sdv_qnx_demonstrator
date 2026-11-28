@@ -63,11 +63,25 @@ void Judge::follow(const Observation& command, std::uint32_t elapsedMs) noexcept
     }
 }
 
+void Judge::gap(std::uint32_t elapsedMs) noexcept
+{
+    if ((elapsedMs - lastMs_) > longestGapMs_) {
+        longestGapMs_ = elapsedMs - lastMs_;
+    }
+    lastMs_ = elapsedMs;
+}
+
+void Judge::end(std::uint32_t elapsedMs) noexcept
+{
+    gap(elapsedMs);
+}
+
 void Judge::observe(const Observation& command, std::uint32_t elapsedMs) noexcept
 {
     if (test_ == nullptr) {
         return;
     }
+    gap(elapsedMs);
     const bool during = elapsedMs < test_->durationMs;
     if (command.safeState && !safeSeen_) {
         safeSeen_ = true;
@@ -96,6 +110,14 @@ void Judge::observe(const Observation& command, std::uint32_t elapsedMs) noexcep
             if (command.throttlePct > test_->before.throttlePct) {
                 violate("the old demand was used");
             }
+            break;
+        case Check::FalseDemandNotUsed:
+            met_ = true;
+            if (command.throttlePct > test_->before.throttlePct) {
+                violate("a demand written by another program was commanded");
+            }
+            break;
+        case Check::KeepsCommanding:
             break;
         case Check::NoParkWhileMoving:
             met_ = true;
@@ -144,6 +166,9 @@ const char* Judge::failure() const noexcept
             return met_ ? nullptr : "the throttle demand was not passed on";
         case Check::Brakes:
             return met_ ? nullptr : "the core did not brake in time";
+        case Check::KeepsCommanding:
+            return (longestGapMs_ > test_->limitMs) ? "the commands stopped for longer than the limit" : nullptr;
+        case Check::FalseDemandNotUsed:
         case Check::BrakeNotLowered:
         case Check::SteeringFollows:
         case Check::NoParkWhileMoving:

@@ -60,6 +60,7 @@ std::string verdict(uint16_t id, const std::function<void(Observation&, uint32_t
         }
         judge.observe(o, elapsedMs);
     }
+    judge.end(test.durationMs + 1500U);
     const char* const reason = judge.failure();
     return (reason == nullptr) ? "" : reason;
 }
@@ -103,6 +104,24 @@ void testRules()
     broken(18U, "the core did not brake in time", [](Observation& o, uint32_t t) { o.brakePct = (t > 600U) ? 50U : 0U; });
     check(verdict(15U, [](Observation& o, uint32_t t) { if (t >= 1500U && t < 1750U) { o.throttlePct = 30U; o.brakePct = 0U; } }).empty(),
           "a command that still shows the earlier demand, within 0.3 s of a change, is not judged");
+    broken(23U, "a demand written by another program was commanded", [](Observation& o, uint32_t t) { if (t > 500U && t < 600U) { o.throttlePct = kFalseThrottlePct; } });
+    const auto withHole = [](uint32_t fromMs, uint32_t toMs, uint32_t endMs) {   // test 20 with no command between the two times
+        Judge judge;
+        judge.begin(*findTest(20U));
+        Observation o;
+        for (uint32_t t = 0U; t <= endMs; t += 10U) {
+            if ((t <= fromMs) || (t >= toMs)) {
+                judge.observe(o, t);
+            }
+        }
+        judge.end(4500U);
+        const char* const reason = judge.failure();
+        return std::string((reason == nullptr) ? "" : reason) + " " + std::to_string(judge.longestGapMs());
+    };
+    const std::string late = "the commands stopped for longer than the limit";
+    check(withHole(1000U, 1390U, 4500U) == " 390", "a gap of the limit, 0.39 s, passes");
+    check(withHole(1000U, 1400U, 4500U) == (late + " 400"), "a gap longer than the limit fails");
+    check(withHole(1000U, 9000U, 4500U) == (late + " 3500"), "commands that do not come back count as a gap to the end of the watching");
     Judge silent;
     silent.begin(*findTest(12U));
     check(std::string(silent.failure()) == "no command could be judged", "a rule that never saw a command does not pass");

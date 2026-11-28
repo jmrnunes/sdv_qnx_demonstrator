@@ -94,13 +94,14 @@ Decision decide(const Region& region, uint64_t nowMs)
     return decision;
 }
 
-size_t encodeCommand(const DriveCommand& command, uint32_t counter, uint32_t timestampMs, uint8_t* out, size_t capacity)
+size_t encodeCommand(const DriveCommand& command, uint32_t counter, uint32_t timestampMs, uint8_t* out, size_t capacity, uint16_t testTag)
 {
     sdv::link::Frame frame;
     frame.unit = kUnitCore;
     frame.type = kTypeDriveCommand;
     frame.counter = counter;
     frame.timestampMs = timestampMs;
+    frame.testTag = testTag;
     frame.length = static_cast<uint8_t>(kDriveCommandLength);
     frame.payload[0] = command.throttlePct;
     frame.payload[1] = command.brakePct;

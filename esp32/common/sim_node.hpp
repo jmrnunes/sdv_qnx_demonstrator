@@ -50,6 +50,7 @@ private:
 
     sdv::injection::Injector injector_;
     DriveCommand lastCommand_{};
+    uint16_t lastTag_ = 0;   // the test tag of that command
     SimVehicle vehicle_;   // closed loop: it obeys the drive commands that come back from the safety core
     uint32_t vehicleCounter_ = 0;   // one counter per unit, shared by every type the unit sends
     uint32_t remoteCounter_ = 0;

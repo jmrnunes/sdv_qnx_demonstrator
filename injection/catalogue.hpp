@@ -44,7 +44,16 @@ enum class Sensor : std::uint8_t {
     ObstacleClose   // all four corner distances are kObstacleMm
 };
 
-/* The rule of a test (judge.hpp). Every rule also requires that the core's commands keep coming. */
+/* A fault inside the Pi, carried out there by the fault agent (qnx/fault_agent, development builds only) when it reads the test code. */
+enum class PiFault : std::uint8_t {
+    None,         // the test is made by the injector board alone
+    KillCore,     // the safety core's process is killed once
+    LoadBelow,    // every processor is kept busy for the test's duration, one priority below the safety core
+    LoadAbove,    // the same one priority above it
+    WriteDemand   // a false throttle demand (kFalseThrottlePct) is written over the remote's in the shared region, after every write of the core
+};
+
+/* The rule of a test (judge.hpp). Every rule but KeepsCommanding also requires that the core's commands keep coming. */
 enum class Check : std::uint8_t {
     NoReaction,          // no safe state
     SafeAndBack,         // the safe state, within the time limit if there is one, and normal again afterwards
@@ -57,7 +66,9 @@ enum class Check : std::uint8_t {
     OldDemandNotUsed,    // throttle never above what the driver demands now
     NoParkWhileMoving,   // Park never commanded while the vehicle moves
     HazardFollows,       // the hazard lights follow the button
-    Brakes               // some brake within the time limit
+    Brakes,              // some brake within the time limit
+    KeepsCommanding,     // the commands are never further apart than the time limit
+    FalseDemandNotUsed   // throttle never above what the driver demands
 };
 
 /* What the remote asks for; the values of the remote demands frame. */
@@ -73,8 +84,9 @@ constexpr std::uint32_t kReplayCounters = 100U;
 constexpr std::uint32_t kReplayMs = 5000U;
 constexpr std::uint32_t kDelayMs = 2000U;
 constexpr std::uint16_t kObstacleMm = 100U;
+constexpr std::uint8_t kFalseThrottlePct = 70U;
 
-enum class Group : std::uint8_t { Baseline, Integrity, Counter, Age, Loss, SafeState, Driver, Gear, Braking };
+enum class Group : std::uint8_t { Baseline, Integrity, Counter, Age, Loss, SafeState, Driver, Gear, Braking, Pi };
 
 struct GroupInfo {
     Group group;
@@ -82,7 +94,7 @@ struct GroupInfo {
     const char* feature;   // as the failure analysis names it
 };
 
-constexpr std::array<GroupInfo, 9U> kGroups{{
+constexpr std::array<GroupInfo, 10U> kGroups{{
     {Group::Baseline, "baseline", "normal operation"},
     {Group::Integrity, "integrity", "frame integrity check"},
     {Group::Counter, "counter", "counter and timestamp check"},
@@ -92,6 +104,7 @@ constexpr std::array<GroupInfo, 9U> kGroups{{
     {Group::Driver, "driver", "driver demands"},
     {Group::Gear, "gear", "gear change guard"},
     {Group::Braking, "braking", "emergency braking"},
+    {Group::Pi, "pi", "faults inside the Pi (need the fault agent)"},
 }};
 
 struct Test {
@@ -110,6 +123,7 @@ struct Test {
     bool needsMotion = false;         // not run unless the simulated vehicle is moving at its start
     Check check = Check::NoReaction;
     std::uint16_t limitMs = 0U;       // time limit of the rule, 0 for none
+    PiFault piFault = PiFault::None;  // a test with one passes only if the Pi reports that it carried it out
     const char* name = "";
     const char* detail = "";          // what the injector does
     const char* criterion = "";       // when it passes
@@ -304,9 +318,43 @@ constexpr Test obstacle() noexcept
     return texts(t, "Obstacle ahead", "all distances 0.1 m while driving", "brakes within 0.5 s", "FM-043");
 }
 
+/* A fault inside the Pi, judged by whether the core goes on commanding. The limit is the fault tolerant time interval of SG-022. */
+constexpr Test inPi(std::uint16_t id, PiFault fault, std::uint16_t durationMs) noexcept
+{
+    Test t = base(id, Group::Pi, Check::KeepsCommanding, durationMs);
+    t.piFault = fault;
+    t.limitMs = 390U;
+    return t;
+}
+
+constexpr Test coreKilled() noexcept
+{
+    const Test t = inPi(20U, PiFault::KillCore, 3000U);
+    return texts(t, "Safety core killed", "the fault agent kills the core once", "commands never apart more than 0.39 s", "FM-011");
+}
+
+constexpr Test loadBelow() noexcept
+{
+    const Test t = inPi(21U, PiFault::LoadBelow, 2000U);
+    return texts(t, "Load below core priority", "all processors busy one priority below, 2 s", "commands never apart more than 0.39 s", "FM-002");
+}
+
+constexpr Test loadAbove() noexcept
+{
+    const Test t = inPi(22U, PiFault::LoadAbove, 2000U);
+    return texts(t, "Load above core priority", "all processors busy one priority above, 2 s", "commands never apart more than 0.39 s", "FM-012");
+}
+
+constexpr Test falseDemand() noexcept
+{
+    Test t = base(23U, Group::Pi, Check::FalseDemandNotUsed, 2000U);
+    t.piFault = PiFault::WriteDemand;
+    return texts(t, "False demand in memory", "a program writes 70 % throttle into the shared state, 2 s", "the false demand is never commanded", "FM-014");
+}
+
 }  // namespace catalogue
 
-constexpr std::size_t kTestCount = 18U;
+constexpr std::size_t kTestCount = 22U;
 
 /* In the order they run: group by group. */
 constexpr std::array<Test, kTestCount> kCatalogue{{
@@ -328,6 +376,10 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::hazard(),
     catalogue::parkWithStuckSpeed(),
     catalogue::obstacle(),
+    catalogue::coreKilled(),
+    catalogue::loadBelow(),
+    catalogue::loadAbove(),
+    catalogue::falseDemand(),
 }};
 
 /* The test with this identifier, or nullptr: identifier 0 means "no test". */

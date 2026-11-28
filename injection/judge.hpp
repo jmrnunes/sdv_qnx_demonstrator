@@ -17,6 +17,7 @@ struct Observation {
     std::uint8_t gear = 0U;   // 'P' 'R' 'N' 'D', or 0: none commanded
     bool safeState = false;
     bool hazard = false;
+    std::uint16_t testTag = 0U;   // of the command: the test whose fault the Pi reports it is carrying out, 0 for none
     std::uint16_t speedMmPerS = 0U;
 };
 
@@ -31,7 +32,13 @@ public:
     /* Every command from the start of the test until the end of the watching, with the milliseconds since the start. */
     void observe(const Observation& command, std::uint32_t elapsedMs) noexcept;
 
-    /* At the end: why the test failed, or nullptr if its rule was met. */
+    /* The watching ends, so many milliseconds after the start: the silence up to then counts as a gap. */
+    void end(std::uint32_t elapsedMs) noexcept;
+
+    /* The longest time without a command since the start of the test. */
+    std::uint32_t longestGapMs() const noexcept { return longestGapMs_; }
+
+    /* After end(): why the test failed, or nullptr if its rule was met. */
     const char* failure() const noexcept;
 
     bool safeStateSeen() const noexcept { return safeSeen_; }
@@ -41,6 +48,7 @@ public:
 private:
     void violate(const char* reason) noexcept;
     void follow(const Observation& command, std::uint32_t elapsedMs) noexcept;
+    void gap(std::uint32_t elapsedMs) noexcept;
 
     const Test* test_ = nullptr;
     const char* violation_ = nullptr;   // the first thing seen that breaks the rule
@@ -52,6 +60,8 @@ private:
     bool haveSteering_ = false;
     std::int8_t steering_ = 0;
     std::uint8_t steeringChanges_ = 0U;
+    std::uint32_t lastMs_ = 0U;
+    std::uint32_t longestGapMs_ = 0U;
 };
 
 }  // namespace sdv::injection
