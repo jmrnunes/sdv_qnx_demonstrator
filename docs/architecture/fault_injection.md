@@ -1,8 +1,8 @@
 # Fault injection
 
-Status: **22 tests, run twice on the real link from the injector board's menu with the same verdicts: 13 pass and 9 fail, and the failures are findings (section 5).
-Eighteen are made by the injector board over the link; four are faults inside the Pi, carried out there by a test program of the development build. On the Pi the
-development programs were run from its memory; the card image has not been written. No screen for the logs is built.**
+Status: **22 tests, run on the real link from the injector board's menu with the same verdicts each time: 13 pass and 9 fail, and the failures are findings
+(section 5). Eighteen are made by the injector board over the link; four are faults inside the Pi, carried out there by a test program of the development build. The
+development image is on the Pi's card since 2026-11-28 and was run from it. No screen for the logs is built.**
 
 Directed by the author on 2026-11-27:
 
@@ -164,8 +164,14 @@ pass.
 **Test 23** passed the first time it ran and failed in the three runs after a change of the agent. The core computes its command within microseconds of its own
 write, and the agent looked only once a millisecond; it now does not sleep while it writes.
 
-The auditor wrote flaw files for the killed core and the load above its priority (`core_stalled`), none for the load below it or the false demand. Test 5 passed
-both times (0.49 and 0.51 s) and test 14 as well.
+The auditor wrote a flaw file (`core_stalled`) for the killed core every time. For the load above the core's priority it wrote one in one of four runs: it runs
+at priority 40, is held up by the same load, and usually finds the core writing again when it next looks. It wrote none for the load below the core or for the
+false demand. Test 5 passed both times (0.49 and 0.51 s) and test 14 as well.
+
+**From the card** (same day, after a restart of the Pi, with the development image written to the card): the boot script started the core, the auditor and the
+fault agent by itself, and a run of all tests gave the same verdict for each of the 22, with test 5 passing at 0.53 s. The auditor wrote one flaw file, for the
+killed core. The cluster's log showed 60 frames a second in the last samples after the run, and the author, looking at the screen afterwards, found it looking right and
+working.
 
 ### All 18 tests (2026-11-27)
 
@@ -233,7 +239,6 @@ and one end for each.
 - No test yet for the failure analysis rows of functions that are not built or not reachable from the link: the request path and its supervisor, the limp mode
   handover, cruise control, rear steering assist, the warning sound, the vehicle's own lights and drive direction, and the second sensor channels.
 - The infotainment application that shows the logs, in a development build.
-- A development image on the Pi's card (the programs ran from memory).
 - A log kept in the injector board's flash, scenarios, the random mode with a seed, value faults.
 - A confirmation from the Pi for the faults on the link, so that their PASS cannot come from a fault that never arrived.
 - The same hooks in the vehicle firmware, which does not exist yet.
