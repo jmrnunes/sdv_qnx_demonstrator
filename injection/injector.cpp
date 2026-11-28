@@ -2,22 +2,94 @@
 
 namespace sdv::injection {
 
+namespace {
+
+constexpr std::uint8_t kVehicleUnit = 1U;
+constexpr std::uint8_t kRemoteUnit = 2U;
+constexpr std::uint8_t kDriveStateType = 2U;
+constexpr std::uint8_t kUnknownType = 99U;
+
+bool matches(Target target, const sdv::link::Frame& frame) noexcept
+{
+    switch (target) {
+        case Target::Vehicle:
+            return frame.unit == kVehicleUnit;
+        case Target::VehicleDrive:
+            return (frame.unit == kVehicleUnit) && (frame.type == kDriveStateType);
+        case Target::Remote:
+            break;
+    }
+    return frame.unit == kRemoteUnit;
+}
+
+std::uint32_t back(std::uint32_t value, std::uint32_t by) noexcept
+{
+    return (value > by) ? (value - by) : 0U;
+}
+
+}  // namespace
+
+bool Injector::prepare(std::uint16_t testId, std::uint32_t nowMs) noexcept
+{
+    const Test* const test = findTest(testId);
+    if ((test == nullptr) || (running(nowMs) != nullptr)) {
+        return false;
+    }
+    prepared_ = test;
+    preparedMs_ = nowMs;
+    test_ = nullptr;
+    return true;
+}
+
 bool Injector::start(std::uint16_t testId, std::uint32_t nowMs) noexcept
 {
     const Test* const test = findTest(testId);
     if ((test == nullptr) || (running(nowMs) != nullptr)) {
         return false;
     }
+    if (prepared_ != test) {
+        prepared_ = test;
+        preparedMs_ = back(nowMs, kRestMs);   // started without a preparation: the situation is taken as set
+    }
     test_ = test;
     startedMs_ = nowMs;
     corruptedOne_ = false;
     affected_ = 0U;
+    heldFirst_ = 0U;
+    heldCount_ = 0U;
     return true;
+}
+
+void Injector::release() noexcept
+{
+    prepared_ = nullptr;
+    test_ = nullptr;
 }
 
 const Test* Injector::running(std::uint32_t nowMs) const noexcept
 {
     return ((test_ != nullptr) && ((nowMs - startedMs_) < test_->durationMs)) ? test_ : nullptr;
+}
+
+bool Injector::inputs(std::uint32_t nowMs, Inputs& out) const noexcept
+{
+    if (prepared_ == nullptr) {
+        return false;
+    }
+    out = Inputs{};
+    const Test* const test = running(nowMs);
+    if (test != nullptr) {
+        const bool later = (test->switchMs != 0U) && ((nowMs - startedMs_) >= test->switchMs);
+        out.demands = later ? test->second : test->first;
+        out.sensor = test->sensor;
+        return true;
+    }
+    out.demands = prepared_->before;
+    if ((test_ == nullptr) && ((nowMs - preparedMs_) < kRestMs)) {
+        out.demands.throttlePct = 0U;
+        out.demands.brakePct = 100U;
+    }
+    return true;
 }
 
 std::uint16_t Injector::activeTest(std::uint32_t nowMs) const noexcept
@@ -26,33 +98,71 @@ std::uint16_t Injector::activeTest(std::uint32_t nowMs) const noexcept
     return (test != nullptr) ? test->id : static_cast<std::uint16_t>(0U);
 }
 
+/* Takes the frame into the ring and gives out the oldest one that has waited long enough. */
+bool Injector::delay(const Packet& packet, std::uint32_t nowMs, Packet& out) noexcept
+{
+    if (heldCount_ < kHeldCount) {
+        Held& slot = held_[(heldFirst_ + heldCount_) % kHeldCount];
+        slot.packet = packet;
+        slot.dueMs = nowMs + kDelayMs;
+        ++heldCount_;
+        ++affected_;
+    }
+    if ((heldCount_ == 0U) || (nowMs < held_[heldFirst_].dueMs)) {
+        return false;
+    }
+    out = held_[heldFirst_].packet;
+    heldFirst_ = (heldFirst_ + 1U) % kHeldCount;
+    --heldCount_;
+    return true;
+}
+
 bool Injector::apply(sdv::link::Frame frame, std::uint32_t nowMs, Packet& out) noexcept
 {
     const Test* const test = running(nowMs);
     frame.testTag = activeTest(nowMs);
-    const bool targeted = (test != nullptr) && (frame.unit == static_cast<std::uint8_t>(test->target));
-    Packet* const lastGood = ((frame.unit >= 1U) && (frame.unit <= kTargets)) ? &lastGood_[frame.unit - 1U] : nullptr;
+    const bool targeted = (test != nullptr) && matches(test->target, frame);
+    const Fault fault = targeted ? test->fault : Fault::None;
+    Packet* const lastGood = ((frame.unit >= 1U) && (frame.unit <= kUnits)) ? &lastGood_[frame.unit - 1U] : nullptr;
 
-    if (targeted && (test->fault == Fault::Silence)) {
+    const bool inGap = (fault == Fault::Gaps) && (test->periodMs != 0U) && (((nowMs - startedMs_) % test->periodMs) < test->gapMs);
+    if ((fault == Fault::Silence) || inGap) {
         ++affected_;
         return false;
     }
-    if (targeted && (test->fault == Fault::Repeat) && (lastGood != nullptr) && (lastGood->size != 0U)) {
+    if ((fault == Fault::Repeat) && (lastGood != nullptr) && (lastGood->size != 0U)) {
         ++affected_;
         out = *lastGood;
         return true;
+    }
+    if (fault == Fault::Replay) {
+        frame.counter = back(frame.counter, kReplayCounters);
+        frame.timestampMs = back(frame.timestampMs, kReplayMs);
+        ++affected_;
+    }
+    if (fault == Fault::Malform) {
+        if ((frame.counter % 2U) == 0U) {
+            frame.type = kUnknownType;
+        } else if (frame.length != 0U) {
+            --frame.length;
+        }
+        ++affected_;
     }
     out.size = sdv::link::encodeRaw(frame, out.bytes.data(), out.bytes.size());
     if (out.size == 0U) {
         return false;
     }
-    if (targeted && ((test->fault == Fault::Corrupt) || ((test->fault == Fault::CorruptOne) && !corruptedOne_))) {
+    if ((fault == Fault::Corrupt) || ((fault == Fault::CorruptOne) && !corruptedOne_)) {
         out.bytes[sdv::link::kHeaderSize] ^= 0x01U;   // the first byte after the header, after the check value was made: the receiver's check fails
         corruptedOne_ = true;
         ++affected_;
         return true;
     }
-    if (lastGood != nullptr) {
+    if (fault == Fault::Delay) {
+        const Packet now = out;
+        return delay(now, nowMs, out);
+    }
+    if ((lastGood != nullptr) && (fault == Fault::None)) {
         *lastGood = out;
     }
     return true;

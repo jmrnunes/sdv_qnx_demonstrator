@@ -18,7 +18,7 @@ constexpr const char* kReportEnd = "--- report end ---";
 
 class Report {
 public:
-    static constexpr std::size_t kCapacity = 40U;   // results kept; after that the oldest goes
+    static constexpr std::size_t kCapacity = 64U;   // results kept (three runs of all tests and more); after that the oldest goes
 
     /* Keeps the result of a finished test; any other event is ignored. */
     void add(const Event& event) noexcept;

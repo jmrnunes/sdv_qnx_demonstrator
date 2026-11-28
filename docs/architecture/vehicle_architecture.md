@@ -96,8 +96,8 @@ board, which plays the remote. This is the
 environment misbehaving, which the safety core has to tolerate. No tests go in the
 production item.
 
-- **First part built (2026-11-27).** Five tests of the vehicle and remote messages, run from the standalone board's serial console, and the test code in the
-  safety core's shared region: [fault_injection.md](fault_injection.md). The rest of this section is not built.
+- **First part built (2026-11-27).** Eighteen tests of the safety core made by the standalone board over the link, run from its serial console, and the test code
+  in the safety core's shared region: [fault_injection.md](fault_injection.md). The rest of this section is not built.
 - **Build.** A development build, chosen when the firmware is compiled. The production
   firmware has none of it. Every message has a test tag field (A-039 in
   [vehicle_api.md](vehicle_api.md)), zero outside a test, and set to the identifier of

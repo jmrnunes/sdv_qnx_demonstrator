@@ -245,11 +245,11 @@ void Console::run(Selection selection, std::uint32_t nowMs) noexcept
     showLine(out_, "Waiting for the safety core to be in normal mode...");
 }
 
-void Console::command(bool safeState, std::uint32_t nowMs) noexcept
+void Console::command(const Observation& command, std::uint32_t nowMs) noexcept
 {
     haveCommand_ = true;
     lastCommandMs_ = nowMs;
-    runner_.command(safeState, nowMs);
+    runner_.command(command, nowMs);
 }
 
 void Console::poll(Injector& injector, std::uint32_t nowMs) noexcept

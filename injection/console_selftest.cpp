@@ -1,9 +1,11 @@
 /* Native test of the injector's console: the typed commands, the menu, what is shown and the report. Prints PASS or FAIL for each check and exits 1 on any
- * failure. The safety core is imitated here (it answers every 50 ms and enters its safe state for the tests that expect it); the tests against the real
- * receive checks and control logic are in qnx/safety_core/core_selftest.cpp. */
+ * failure. The safety core is imitated here: every 50 ms it passes on what is asked for, and enters its safe state for the tests that expect it. It takes old
+ * data and a stuck speed as they come and does not brake for an obstacle, so tests 8, 17 and 18 fail against it. The rules themselves are tested in
+ * judge_selftest.cpp, the tests against the real receive checks and control logic in qnx/safety_core/core_selftest.cpp. */
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <utility>
 
 #include "console.hpp"
 #include "frame.hpp"
@@ -54,20 +56,41 @@ struct Bench {
         for (const uint32_t end = nowMs + ms; nowMs < end;) {
             nowMs += 10U;
             const Test* const test = findTest(injector.activeTest(nowMs));
-            const bool period = (nowMs % 50U) == 0U;   // a frame is due, and the core answers
-            if (period && (test != nullptr)) {
+            if ((nowMs % 50U) != 0U) {   // a frame of each kind is due, and the core answers, every 50 ms
+                console.poll(injector, nowMs);
+                continue;
+            }
+            for (const auto& [unit, type] : {std::pair<uint8_t, uint8_t>{1U, 1U}, {1U, 2U}, {2U, 3U}}) {
                 sdv::link::Frame frame;
-                frame.unit = static_cast<uint8_t>(test->target);
+                frame.unit = unit;
+                frame.type = type;
+                frame.length = 5U;
                 Packet packet;
                 static_cast<void>(injector.apply(frame, nowMs, packet));
             }
-            if (period && coreSends) {
-                const bool wants = coreReacts && (test != nullptr) && test->expectsSafeState;
-                reactionMs = wants ? ((reactionMs == 0U) ? nowMs : reactionMs) : 0U;
-                console.command(wants && ((nowMs - reactionMs) >= 500U), nowMs);
+            if (coreSends) {
+                console.command(answer(test), nowMs);
             }
             console.poll(injector, nowMs);
         }
+    }
+
+    Observation answer(const Test* test)
+    {
+        Observation o;
+        Inputs inputs;
+        if (injector.inputs(nowMs, inputs)) {
+            o.brakePct = inputs.demands.brakePct;
+            o.throttlePct = (o.brakePct > 0U) ? 0U : inputs.demands.throttlePct;
+            o.steeringPct = inputs.demands.steeringPct;
+            o.gear = inputs.demands.gear;
+            o.hazard = inputs.demands.hazard;
+        }
+        o.speedMmPerS = 450U;
+        const bool wants = coreReacts && (test != nullptr) && ((test->check == Check::SafeAndBack) || (test->check == Check::StaysSafe));
+        reactionMs = wants ? ((reactionMs == 0U) ? nowMs : reactionMs) : 0U;
+        o.safeState = wants && ((nowMs - reactionMs) >= 400U);
+        return o;
     }
 
     /* Types a line and returns what the console wrote in answer. */
@@ -100,11 +123,11 @@ void testCommands()
         const Command c = parseCommand(line);
         return (c.action == Action::Run) && (c.selection == selection);
     };
-    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x1FU) && runs("run -t 3", 0x04U) && runs("  run   -g  integrity ", 0x03U) &&
-              runs("run -g counter", 0x04U) && runs("run -g loss", 0x18U) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
+    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x3FFFFU) && runs("run -t 19", 0x10U) && runs("  run   -g  integrity ", 0x0EU) &&
+              runs("run -g counter", 0x30U) && runs("run -g loss", 0x780U) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
           "commands: list, all, one test, each group, and an empty line");
     bool refused = true;
-    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 6", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
+    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 3", "run -t 20", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
                              "run -g integrityintegrity", "run -a now", "run -l 1", "stop", "RUN -a", "1"}) {
         refused = refused && (parseCommand(line).action == Action::Invalid);
     }
@@ -129,13 +152,13 @@ void testMenu()
     check(has(heard.type("9"), "Type 1 to 5"), "menu: another choice is answered with what can be typed");
     check(has(heard.type("5"), "nothing to report"), "report: with no result there is none");
     const std::string tests = heard.type("1");
-    check(has(tests, "Corrupted vehicle data") && has(tests, "Remote silent") && has(tests, "Test number"), "choice 1: the tests, then a number is asked for");
-    check(has(heard.type("7"), "No such test") && has(heard.type(""), "Run one test"), "choice 1: an unknown number is refused; Enter goes back to the menu");
+    check(has(tests, "Corrupted vehicle data") && has(tests, "Obstacle ahead") && has(tests, "Test number"), "choice 1: the tests, then a number is asked for");
+    check(has(heard.type("99"), "No such test") && has(heard.type(""), "Run one test"), "choice 1: an unknown number is refused; Enter goes back to the menu");
     heard.type("2");
-    check(has(heard.type("4"), "No such group") && has(heard.type(""), "Run one test"), "choice 2: an unknown group is refused; Enter goes back to the menu");
+    check(has(heard.type("12"), "No such group") && has(heard.type(""), "Run one test"), "choice 2: an unknown group is refused; Enter goes back to the menu");
     check(!heard.console.live() && has(heard.type("4"), "Live data") && heard.console.live() && has(heard.type("anything"), "Run one test") && !heard.console.live(),
           "choice 4: the live view is on until a line is entered");
-    check(has(heard.type("run -l"), "Repeated vehicle data"), "command: run -l lists the tests from the menu");
+    check(has(heard.type("run -l"), "Repeated remote data"), "command: run -l lists the tests from the menu");
 }
 
 void testTyping()
@@ -158,13 +181,14 @@ void testRuns()
     check(has(bench.type("1"), "A test is running") && has(bench.type("run -t 2"), "A test is running") && has(bench.type("5"), "A test is running") &&
               bench.type("").find("FAULT INJECTOR") == std::string::npos,
           "while tests run, choices and commands are refused and Enter shows no menu");
-    const std::string run = bench.during(40000U);
-    check((count(run, "TESTING...") == 5U) && (count(run, std::string(colour::kPass) + "PASS") == 5U) && (count(run, "FAIL") == 0U),
-          "run: each of the five shows TESTING and then a green PASS");
-    check(has(run, std::string(colour::kBusy) + "TESTING") && has(run, "safe state after 0.5") && has(run, "no safe state, as expected, 1 frame affected"),
-          "run: TESTING is yellow; a result says what was seen");
-    check(has(run, std::string(colour::kPass) + "Done: 5 passed, 0 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
-          "run: the counts at the end, in green, then the menu again");
+    const std::string run = bench.during(150000U);
+    check((count(run, "TESTING...") == kTestCount) && (count(run, std::string(colour::kPass) + "PASS") == 15U) && (count(run, std::string(colour::kFail) + "FAIL") == 3U),
+          "run: each of the eighteen shows TESTING and then a green PASS or a red FAIL");
+    check(has(run, std::string(colour::kBusy) + "TESTING") && has(run, "safe state after 0.4") && has(run, "no safe state") &&
+              has(run, "the core did not brake in time"),
+          "run: TESTING is yellow; a result says what was seen, or why it failed");
+    check(has(run, std::string(colour::kFail) + "Done: 15 passed, 3 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
+          "run: the counts at the end, red when something failed, then the menu again");
 
     bench.type("1");
     bench.coreReacts = false;
@@ -175,7 +199,7 @@ void testRuns()
     bench.coreSends = false;
     bench.type("2");
     bench.type("counter");
-    const std::string silent = bench.during(13000U);
+    const std::string silent = bench.during(23000U);
     check(has(silent, std::string(colour::kNotRun) + "NOT RUN") && has(silent, "no command from the core arrives") && has(silent, "not heard"),
           "choice 2, by name, without the core: NOT RUN, and the menu says it is not heard");
 
@@ -185,13 +209,15 @@ void testRuns()
     check((begin != std::string::npos) && (end != std::string::npos) && (begin < end) && (report.find('\x1b') >= begin) &&
               (report.substr(begin, end - begin).find('\x1b') == std::string::npos),
           "report: between its two marker lines, without colour codes");
-    check(has(report, "Results since it started: 7 (passed 5, failed 1, not run 1).") &&
-              has(report, "| 1 | 1 | integrity | One corrupted frame | FM-005 | PASS | - | - | 1 | - |") &&
-              has(report, "| 6 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | FAIL | - | - | 59 | the core did not go to its safe state |") &&
-              has(report, "| 7 | 3 | counter | Repeated vehicle data | FM-006, FM-009 | NOT RUN | - | - | 0 | no command from the core arrives |"),
-          "report: every result with its test, group, analysis rows, verdict, times, frames and reason");
-    check(has(report, "| 4 | 4 | loss | Vehicle silent | FM-009 | PASS | 0.5") && has(report, "does not show that a damaged or repeated frame"),
-          "report: the times of a safe state, and the limit of what a result says");
+    check(has(report, "Results since it started: 21 (passed 15, failed 4, not run 2).") &&
+              has(report, "| 2 | 1 | integrity | One corrupted frame | FM-005 | no safe state | PASS | - | - | 1 | - |") &&
+              has(report, "| 19 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - |") &&
+              has(report, "| the core did not go to its safe state |") &&
+              has(report, "| 21 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | 0 | no command from the core arrives |"),
+          "report: every result with its test, group, analysis rows, rule, verdict, times, frames and reason");
+    check(has(report, "| FM-009 | safe state within 0.55 s, then normal | PASS | 0.4") && has(report, "does not show that a damaged or repeated frame") &&
+              has(report, "a test of something not built yet fails"),
+          "report: the times of a safe state, and what a result does and does not say");
 }
 
 void testReportCapacity()
@@ -208,9 +234,9 @@ void testReportCapacity()
     }
     Text text;
     report.print(text, 125000U);
-    check(has(text.all, "running for 125 s. Results since it started: 43 (passed 43") && has(text.all, "The first 3 results are no longer kept") &&
-              !has(text.all, "| 3 | 1 |") && has(text.all, "| 4 | 1 |") && has(text.all, "| 43 | 1 |") && (count(text.all, "| integrity |") == Report::kCapacity),
-          "report: the newest 40 results are kept, the count of all stays right");
+    check(has(text.all, "running for 125 s. Results since it started: 67 (passed 67") && has(text.all, "The first 3 results are no longer kept") &&
+              !has(text.all, "| 3 | 6 |") && has(text.all, "| 4 | 6 |") && has(text.all, "| 67 | 6 |") && (count(text.all, "| baseline |") == Report::kCapacity),
+          "report: the newest 64 results are kept, the count of all stays right");
 }
 
 }  // namespace

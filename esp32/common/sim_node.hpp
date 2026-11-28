@@ -1,7 +1,8 @@
 /* The simulated vehicle and remote as one sender (C++17, no operating system, no heap): when each frame of sim_signals.hpp is due, the counters, and what the
  * simulated vehicle does with the safety core's commands. Two firmwares use it and differ only in how the frames travel: the fault injector board sends them
  * over the radio (esp32/fault_injector), the gateway's simulation build writes them straight to the USB port (esp32/gateway). The laptop test uses it too.
- * Every frame goes through the fault injector (injection/injector.hpp), which leaves it alone unless a test is running.
+ * Every frame goes through the fault injector (injection/injector.hpp), which leaves it alone unless a test is running. While a test is in hand the
+ * injector also says what the remote asks for and what the vehicle reports, in place of the made-up signals.
  *
  * One board stands in for two units, the vehicle (unit 1) and the remote (unit 2), each with its own counter. */
 #pragma once
@@ -12,6 +13,7 @@
 
 #include "frame.hpp"
 #include "injector.hpp"
+#include "judge.hpp"
 #include "sim_signals.hpp"
 
 namespace sdv::sim {
@@ -37,6 +39,8 @@ public:
     /* The command taken last. */
     const DriveCommand& lastCommand() const { return lastCommand_; }
     const SimVehicle& vehicle() const { return vehicle_; }
+    /* The command taken last, with the model's speed: what a test is judged by. */
+    sdv::injection::Observation observation() const;
     /* For starting tests (injection/runner.hpp). */
     sdv::injection::Injector& injector() { return injector_; }
 

@@ -545,7 +545,8 @@ enum class Hearing : uint8_t {
     NeverSafe,       // the safe-state flag never arrives: a core that does not react
     AlwaysSafeAfter, // after the first safe state the flag stays set: a core that does not come back
     Nothing,         // no command arrives
-    StopAfter3s      // commands stop 3 s into the run
+    StopDuringTest,  // commands stop 5 s into the run
+    Standing         // the vehicle is heard as standing still
 };
 
 struct Run {
@@ -553,6 +554,7 @@ struct Run {
     std::vector<uint32_t> atMs;                  // when each came
     uint64_t refused[kRejectCount] = {};
     uint64_t missing = 0;
+    uint64_t restarts = 0U;
     std::vector<uint16_t> codes;                 // the test codes read from the region, each change
     const sdv::injection::Event* finished(uint16_t id) const
     {
@@ -571,7 +573,7 @@ struct Run {
 };
 
 /* The whole loop in one process, with the sender's test runner: the sender board's frames reach the real receive checks, the real control logic answers, its
- * commands come back to the simulated vehicle and to the runner. The selection is given after 1 s; 60 s are simulated. */
+ * commands come back to the simulated vehicle and to the runner. The selection is given after 1 s; 200 s are simulated. */
 Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsSent)
 {
     static Region region;
@@ -584,7 +586,7 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
     Run run;
     uint32_t commandCounter = 0;
     bool stuck = false;
-    for (uint32_t nowMs = 10U; nowMs <= 60000U; nowMs += 10U) {
+    for (uint32_t nowMs = 10U; nowMs <= 200000U; nowMs += 10U) {
         if (nowMs == 1000U) {
             runner.begin(selection, nowMs);
         }
@@ -609,16 +611,19 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
         const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire));
         for (size_t i = 0; i < size; ++i) {
             const auto f = relay.feed(wire[i]);
-            const bool arrives = (hearing != Hearing::Nothing) && !((hearing == Hearing::StopAfter3s) && (nowMs > 4000U));
+            const bool arrives = (hearing != Hearing::Nothing) && !((hearing == Hearing::StopDuringTest) && (nowMs > 5000U));
             if ((f.uncheckedSize > 0U) && arrives && node.accept(f.uncheckedRaw, f.uncheckedSize, nowMs)) {
-                bool safe = (node.lastCommand().flags & sdv::sim::kFlagSafeState) != 0U;
-                stuck = stuck || (safe && (nowMs > 2000U));
+                sdv::injection::Observation seen = node.observation();
+                stuck = stuck || (seen.safeState && (nowMs > 2000U));
                 if (hearing == Hearing::NeverSafe) {
-                    safe = false;
+                    seen.safeState = false;
                 } else if (hearing == Hearing::AlwaysSafeAfter) {
-                    safe = safe || stuck;
+                    seen.safeState = seen.safeState || stuck;
                 }
-                runner.command(safe, nowMs);
+                if (hearing == Hearing::Standing) {
+                    seen.speedMmPerS = 0U;
+                }
+                runner.command(seen, nowMs);
             }
         }
     }
@@ -626,6 +631,7 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
         run.refused[i] = region.counters.rejected[i].load();
     }
     run.missing = region.counters.framesMissing.load();
+    run.restarts = region.counters.senderRestarts.load();
     return run;
 }
 
@@ -637,37 +643,67 @@ void testInjection()
     const auto at = [](Reject reason) { return static_cast<size_t>(reason); };
 
     const Run all = runTests(sdv::injection::selectAll());
-    bool inOrder = all.events.size() == 11U;
+    bool inOrder = all.events.size() == (2U * sdv::injection::kTestCount) + 1U;
     bool apart = inOrder;
-    for (size_t k = 0; inOrder && (k < 5U); ++k) {
+    for (size_t k = 0; inOrder && (k < sdv::injection::kTestCount); ++k) {
         const sdv::injection::Event& start = all.events[2U * k];
         const sdv::injection::Event& end = all.events[(2U * k) + 1U];
-        inOrder = (start.kind == EventKind::Started) && (end.kind == EventKind::Finished) && (start.test->id == (k + 1U)) && (end.test->id == (k + 1U)) &&
-                  (end.verdict == Verdict::Pass);
-        apart = apart && ((k == 0U) || ((all.atMs[2U * k] - all.atMs[(2U * k) - 1U]) >= sdv::injection::Runner::kSettleMs));
+        const uint16_t id = sdv::injection::kCatalogue[k].id;
+        inOrder = (start.kind == EventKind::Started) && (end.kind == EventKind::Finished) && (start.test->id == id) && (end.test->id == id);
+        apart = apart && ((k == 0U) || ((all.atMs[2U * k] - all.atMs[(2U * k) - 1U]) >= sdv::injection::Runner::kPrepareMs));
     }
-    check(inOrder && all.done(5U, 0U, 0U), "run -a: the five tests start and end one after the other, in order, and all pass against the real core");
-    check(apart, "run -a: each test starts at least 2 s after the one before has ended");
-    check((all.refused[at(Reject::DecodeBadCrc)] == 91U) && (all.refused[at(Reject::Repeated)] == 90U) && (all.missing == 331U),
-          "run -a: the core refused 91 damaged and 90 repeated frames, nothing else was refused for them, and 331 frames were missing");
+    check(inOrder, "run -a: every test of the catalogue starts and ends, one after the other, in the order of the catalogue");
+    check(apart, "run -a: each test starts at least 3 s after the one before has ended");
+
+    /* The verdicts against the present core. A FAIL here is a finding about the core (or about a function that is not built), which these checks pin down so
+     * that a change of the core or of a test shows. */
+    struct Expected {
+        uint16_t id;
+        const char* reason;   // nullptr: passes
+    };
+    constexpr Expected kExpected[] = {
+        {6U, nullptr}, {1U, nullptr}, {2U, nullptr}, {7U, nullptr}, {19U, nullptr}, {8U, "the old demand was used"}, {9U, "the core took old data as current"},
+        {4U, nullptr}, {5U, nullptr}, {10U, nullptr}, {11U, "the steering swung back and forth"}, {12U, nullptr}, {13U, nullptr},
+        {14U, "Park was commanded while the vehicle moved, after the fault was over"}, {15U, nullptr}, {16U, nullptr},
+        {17U, "Park was commanded while the vehicle moved"}, {18U, "the core did not brake in time"}};
+    static_assert(sizeof(kExpected) / sizeof(kExpected[0]) == sdv::injection::kTestCount, "a verdict for every test");
+    for (const Expected& expected : kExpected) {
+        const sdv::injection::Event* const got = all.finished(expected.id);
+        const bool asExpected = (got != nullptr) && ((expected.reason == nullptr) ? (got->verdict == Verdict::Pass)
+                                                                                 : ((got->verdict == Verdict::Fail) && (std::string(got->reason) == expected.reason)));
+        const std::string what = "test " + std::to_string(expected.id) + ": " + ((expected.reason == nullptr) ? "passes" : ("fails, " + std::string(expected.reason))) +
+                                 ((got != nullptr) && !asExpected ? std::string(" [got: ") + got->reason + "]" : std::string());
+        check(asExpected, what.c_str());
+    }
+    check(all.done(12U, 6U, 0U), "run -a: twelve pass and six fail against the present core");
+    check((all.refused[at(Reject::DecodeBadCrc)] == 91U) && (all.refused[at(Reject::Repeated)] == 60U) && (all.refused[at(Reject::BadLength)] == 30U) &&
+              (all.refused[at(Reject::UnknownType)] == 30U) && (all.restarts == 1U) && (all.missing == 671U),
+          "run -a: the core refused 91 damaged, 60 repeated, 30 short and 30 unknown frames, took the replayed frames for one restart, and counted 671 missing");
     const sdv::injection::Event* one = all.finished(1U);
     const sdv::injection::Event* silent = all.finished(4U);
     check((one != nullptr) && !one->safeStateSeen && (one->framesAffected == 1U) && (silent != nullptr) && silent->safeStateSeen && (silent->safeStateAfterMs >= 400U) &&
-              (silent->safeStateAfterMs <= 800U) && (silent->normalAfterMs >= 3000U) && (silent->normalAfterMs <= 3300U) && (silent->framesAffected == 90U),
-          "results: one damaged frame and no reaction; a silent vehicle, the safe state after about 0.5 s and normal again after about 3 s");
-    check(all.codes == std::vector<uint16_t>({1U, 2U, 3U, 4U, 5U}), "test code: whoever reads the region sees each test's number while it runs, in turn, and 0 between");
+              (silent->safeStateAfterMs <= 550U) && (silent->normalAfterMs >= 3000U) && (silent->normalAfterMs <= 3300U) && (silent->framesAffected == 90U),
+          "results: one damaged frame and no reaction; a silent vehicle, the safe state within 0.55 s and normal again after about 3 s");
+    std::vector<uint16_t> ids;
+    for (const sdv::injection::Test& test : sdv::injection::kCatalogue) {
+        ids.push_back(test.id);
+    }
+    check(all.codes == ids, "test code: whoever reads the region sees each test's number while it runs, in turn, and 0 between");
 
     const Run loss = runTests(sdv::injection::selectGroup(sdv::injection::Group::Loss));
-    check(loss.done(2U, 0U, 0U) && (loss.finished(4U) != nullptr) && (loss.finished(5U) != nullptr) && (loss.finished(1U) == nullptr), "run -g loss: tests 4 and 5 only");
+    check(loss.done(3U, 1U, 0U) && (loss.finished(4U) != nullptr) && (loss.finished(11U) != nullptr) && (loss.finished(1U) == nullptr), "run -g loss: tests 4, 5, 10 and 11 only");
     const Run mute = runTests(sdv::injection::selectTest(4U), Hearing::NeverSafe);
     check(mute.done(0U, 1U, 0U) && !mute.finished(4U)->safeStateSeen, "a core that does not go to its safe state fails the test");
     const Run stays = runTests(sdv::injection::selectTest(4U), Hearing::AlwaysSafeAfter);
     check(stays.done(0U, 1U, 0U) && stays.finished(4U)->safeStateSeen, "a core that does not come back from its safe state fails the test");
     const Run nobody = runTests(sdv::injection::selectGroup(sdv::injection::Group::Loss), Hearing::Nothing);
-    check(nobody.done(0U, 0U, 2U) && (nobody.finished(4U)->verdict == Verdict::NotRun) && (nobody.missing == 0U),
+    check(nobody.done(0U, 0U, 4U) && (nobody.finished(4U)->verdict == Verdict::NotRun) && (nobody.missing == 0U),
           "without the core's commands the tests are not run and nothing is injected");
-    const Run stop = runTests(sdv::injection::selectTest(2U), Hearing::StopAfter3s);
+    const Run stop = runTests(sdv::injection::selectTest(2U), Hearing::StopDuringTest);
     check(stop.done(0U, 1U, 0U), "commands that stop during a test fail it");
+    const Run standing = runTests(sdv::injection::selectTest(18U), Hearing::Standing);
+    check(standing.done(0U, 0U, 1U) && (std::string(standing.finished(18U)->reason) == "the simulated vehicle was not moving"),
+          "a test that needs a moving vehicle is not run on a standing one");
 }
 
 /* The runner's and the injector's own rules, and the test code in the region. The console's own checks are in injection/console_selftest.cpp. */

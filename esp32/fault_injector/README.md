@@ -21,7 +21,9 @@ You do not need the RC truck. You need:
 3. **Injector.** With the second board on your computer: `pio run -d esp32/fault_injector -t upload --upload-port <port>`.
 4. **Console.** `python3 esp32/fault_injector/injector_console.py <port>` (`pip install pyserial` if it is missing; Ctrl+C leaves).
 
-The menu should say `safety core: answering`. Choose 3 to run all tests, then 5 to save the report. Keep the two boards within radio range of each other.
+The menu should say `safety core: answering`. Choose 3 to run all tests (a little over two minutes), then 5 to save the report. **Some tests are expected to fail:**
+they say what the analysis requires, so a weakness of the software or a function that is not built shows as FAIL
+([the results so far](../../docs/architecture/fault_injection.md)). Keep the two boards within radio range of each other.
 
 ```
  FAULT INJECTOR                    safety core: answering

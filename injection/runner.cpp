@@ -48,6 +48,7 @@ void Runner::wait(std::uint32_t nowMs) noexcept
 {
     test_ = next();
     waitingSinceMs_ = nowMs;
+    prepared_ = false;
     state_ = (test_ != nullptr) ? State::Waiting : State::Finishing;
 }
 
@@ -64,23 +65,18 @@ bool Runner::begin(Selection selection, std::uint32_t nowMs) noexcept
     return true;
 }
 
-void Runner::command(bool safeState, std::uint32_t nowMs) noexcept
+void Runner::command(const Observation& command, std::uint32_t nowMs) noexcept
 {
     const bool stoppedBefore = !haveCommand_ || ((nowMs - lastCommandMs_) > kCommandGapMs);
-    if (!safeState && (stoppedBefore || safeState_)) {
+    if (!command.safeState && (stoppedBefore || safeState_)) {
         normalSinceMs_ = nowMs;
     }
     if (state_ == State::Running) {
-        if (safeState && !safeStateSeen_) {
-            safeStateSeen_ = true;
-            safeStateAfterMs_ = nowMs - startedMs_;
-        }
-        if (!safeState && safeState_) {
-            normalAfterMs_ = nowMs - startedMs_;
-        }
+        judge_.observe(command, nowMs - startedMs_);
     }
     haveCommand_ = true;
-    safeState_ = safeState;
+    safeState_ = command.safeState;
+    speedMmPerS_ = command.speedMmPerS;
     lastCommandMs_ = nowMs;
 }
 
@@ -89,21 +85,18 @@ Event Runner::finish(const Injector& injector, std::uint32_t nowMs) noexcept
     Event event;
     event.kind = EventKind::Finished;
     event.test = test_;
-    event.safeStateSeen = safeStateSeen_;
-    event.safeStateAfterMs = safeStateAfterMs_;
-    event.normalAfterMs = normalAfterMs_;
+    event.safeStateSeen = judge_.safeStateSeen();
+    event.safeStateAfterMs = judge_.safeStateAfterMs();
+    event.normalAfterMs = judge_.normalAfterMs();
     event.framesAffected = injector.framesAffected();
     event.verdict = Verdict::Fail;
-    if (event.framesAffected == 0U) {
+    const char* const broken = judge_.failure();
+    if ((test_->fault != Fault::None) && (event.framesAffected == 0U)) {
         event.reason = "the injector changed no frame";
     } else if (commandsStopped_) {
         event.reason = "the core's commands stopped";
-    } else if (!test_->expectsSafeState && safeStateSeen_) {
-        event.reason = "the core went to its safe state, no reaction was expected";
-    } else if (test_->expectsSafeState && !safeStateSeen_) {
-        event.reason = "the core did not go to its safe state";
-    } else if (safeState_) {
-        event.reason = "the core was still in its safe state after the test";
+    } else if (broken != nullptr) {
+        event.reason = broken;
     } else {
         event.verdict = Verdict::Pass;
     }
@@ -123,26 +116,36 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
     switch (state_) {
         case State::Idle:
             break;
-        case State::Waiting:
-            // normal for long enough, counted from no earlier than the moment this test's turn came, so that tests are apart
-            if (commandsComing && !safeState_ && ((nowMs - normalSinceMs_) >= kSettleMs) && ((nowMs - waitingSinceMs_) >= kSettleMs) && injector.start(test_->id, nowMs)) {
+        case State::Waiting: {
+            if (!prepared_) {
+                prepared_ = injector.prepare(test_->id, nowMs);
+            }
+            // normal for long enough, with the situation set long enough: counted from when this test's turn came, so that tests are apart
+            const bool settled = commandsComing && !safeState_ && ((nowMs - normalSinceMs_) >= kSettleMs) && ((nowMs - waitingSinceMs_) >= kPrepareMs);
+            const bool moving = !test_->needsMotion || (speedMmPerS_ >= kMovingMmPerS);
+            if (prepared_ && settled && moving && injector.start(test_->id, nowMs)) {
                 state_ = State::Running;
                 startedMs_ = nowMs;
                 commandsStopped_ = false;
-                safeStateSeen_ = false;
-                safeStateAfterMs_ = 0U;
-                normalAfterMs_ = 0U;
+                judge_.begin(*test_);
                 event.kind = EventKind::Started;
                 event.test = test_;
             } else if ((nowMs - waitingSinceMs_) >= kReadyTimeoutMs) {
                 event.kind = EventKind::Finished;
                 event.test = test_;
                 event.verdict = Verdict::NotRun;
-                event.reason = commandsComing ? "the core was not in normal mode for long enough" : "no command from the core arrives";
+                if (!commandsComing) {
+                    event.reason = "no command from the core arrives";
+                } else if (!settled) {
+                    event.reason = "the core was not in normal mode for long enough";
+                } else {
+                    event.reason = "the simulated vehicle was not moving";
+                }
                 ++notRun_;
                 wait(nowMs);
             }
             break;
+        }
         case State::Running:
             commandsStopped_ = commandsStopped_ || !commandsComing;
             if ((nowMs - startedMs_) >= (static_cast<std::uint32_t>(test_->durationMs) + kObserveMs)) {
@@ -150,6 +153,7 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
             }
             break;
         case State::Finishing:
+            injector.release();
             event.kind = EventKind::Done;
             event.passed = passed_;
             event.failed = failed_;

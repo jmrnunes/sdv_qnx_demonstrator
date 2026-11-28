@@ -1,19 +1,20 @@
-/* Runs a selection of tests one after the other at the sending end and judges each by what the safety core answers (docs/architecture/fault_injection.md;
- * C++17, no operating system, no heap).
+/* Runs a selection of tests one after the other at the sending end (docs/architecture/fault_injection.md; C++17, no operating system, no heap). For each it
+ * has the injector set up the situation, waits for it, starts the test and hands the safety core's drive commands to the judge (judge.hpp).
  *
- * What it can see is the core's drive commands as they arrive: whether they keep coming, and whether they carry the safe-state flag. So a verdict is about the
- * core's reaction only. That the core refused a damaged or repeated frame, and why, is not in the commands: it is in the auditor's record on the Pi. A test
- * that expects no reaction therefore passes also if nothing damaged ever arrived.
+ * What it can see is those commands as they arrive and the true speed of the simulated vehicle. So a verdict is about the core's commands only. That the core
+ * refused a damaged or repeated frame, and why, is not in them: it is in the auditor's record on the Pi. A test that expects no reaction therefore passes
+ * also if nothing damaged ever arrived.
  *
- * A test starts when the core has been in normal mode for kSettleMs (so that the one before is over), and is given up after kReadyTimeoutMs without that. It is
- * observed for its duration and kObserveMs more. It passes if the commands never stopped and either the safe state came and was left again, for a test that
- * expects it, or the safe state never came, for a test that expects no reaction. */
+ * A test starts when its situation has been set for kPrepareMs, the core has been in normal mode for kSettleMs and, if the test needs it, the simulated
+ * vehicle is moving; it is given up after kReadyTimeoutMs without that. It is watched for its duration and kObserveMs more. It passes if the injector changed
+ * frames (for a test that does so), the commands never stopped and the judge finds its rule met. */
 #ifndef SDV_INJECTION_RUNNER_HPP
 #define SDV_INJECTION_RUNNER_HPP
 #include <cstdint>
 
 #include "catalogue.hpp"
 #include "injector.hpp"
+#include "judge.hpp"
 
 namespace sdv::injection {
 
@@ -46,10 +47,12 @@ struct Event {
 
 class Runner {
 public:
+    static constexpr std::uint32_t kPrepareMs = 3000U;         // the situation is set this long before a test starts
     static constexpr std::uint32_t kSettleMs = 2000U;          // normal mode for this long before a test starts
     static constexpr std::uint32_t kReadyTimeoutMs = 10000U;   // waiting longer than this for that: the test is not run
     static constexpr std::uint32_t kObserveMs = 1500U;         // watched this long after the test is over
     static constexpr std::uint32_t kCommandGapMs = 500U;       // no command for this long: the commands have stopped
+    static constexpr std::uint16_t kMovingMmPerS = 200U;       // at least this fast counts as moving
 
     /* Takes a selection of tests to run. False if it is empty or a run is going on. */
     bool begin(Selection selection, std::uint32_t nowMs) noexcept;
@@ -57,7 +60,7 @@ public:
     bool busy() const noexcept { return state_ != State::Idle; }
 
     /* A drive command of the safety core arrived. */
-    void command(bool safeState, std::uint32_t nowMs) noexcept;
+    void command(const Observation& command, std::uint32_t nowMs) noexcept;
 
     /* Call often; starts the tests in `injector` and returns what happened, one event at a time. */
     Event poll(Injector& injector, std::uint32_t nowMs) noexcept;
@@ -75,15 +78,15 @@ private:
     std::uint32_t waitingSinceMs_ = 0U;
     std::uint32_t startedMs_ = 0U;
 
+    bool prepared_ = false;
     bool haveCommand_ = false;
     bool safeState_ = false;
+    std::uint16_t speedMmPerS_ = 0U;
     std::uint32_t lastCommandMs_ = 0U;
     std::uint32_t normalSinceMs_ = 0U;   // the commands have been normal, without a stop, since then
 
     bool commandsStopped_ = false;
-    bool safeStateSeen_ = false;
-    std::uint32_t safeStateAfterMs_ = 0U;
-    std::uint32_t normalAfterMs_ = 0U;
+    Judge judge_;
 
     std::uint8_t passed_ = 0U;
     std::uint8_t failed_ = 0U;

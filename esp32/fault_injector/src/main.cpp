@@ -1,7 +1,7 @@
 /* Fault injector: the board that tests the system from outside it (docs/architecture/fault_injection.md). It stands in for the vehicle and the remote at the
  * far end of the radio, so that the radio link, the gateway in its production build and the safety core can be run and tested without them: it sends the
  * simulated vehicle and remote frames (common/sim_node.hpp, the signals made up by common/sim_signals.hpp) and obeys the safety core's drive commands that
- * the gateway sends back. A test makes it damage, repeat or hold back its own frames for a while and judge how the core answers.
+ * the gateway sends back. A test sets what the two report, may damage, repeat, delay or hold back their frames for a while, and judges how the core answers.
  *
  * Console (USB, 115200): a menu in colour, from injection/console.hpp: run tests, watch live data, print the report. injector_console.py on the laptop shows it
  * and saves the report; any terminal that shows ANSI colours can show it too. LED: on while drive commands arrive in time, off while the simulated vehicle is
@@ -26,7 +26,7 @@ namespace {
 constexpr uint32_t kBaud = 115200;
 constexpr uint8_t kLedPin = 2;
 constexpr uint32_t kLivePeriodMs = 2000;
-constexpr size_t kTransmitBufferSize = 8192;   // holds a full report, so that printing never holds up the frames
+constexpr size_t kTransmitBufferSize = 24576;   // holds a full report, so that printing never holds up the frames
 
 class SerialOutput final : public sdv::injection::Output {
 public:
@@ -57,7 +57,7 @@ void receive(uint32_t nowMs)
     while (radioQueue.pop(item)) {
         if (node.accept(item.uncheckedBytes.data(), item.uncheckedSize, nowMs)) {
             ++commandCount;
-            console.command((node.lastCommand().flags & sdv::sim::kFlagSafeState) != 0U, nowMs);
+            console.command(node.observation(), nowMs);
         } else {
             ++otherCount;
         }

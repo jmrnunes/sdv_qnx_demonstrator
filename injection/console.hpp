@@ -44,7 +44,7 @@ public:
     void key(char c, std::uint32_t nowMs) noexcept;
 
     /* A drive command of the safety core arrived. */
-    void command(bool safeState, std::uint32_t nowMs) noexcept;
+    void command(const Observation& command, std::uint32_t nowMs) noexcept;
 
     /* Call often: starts and judges the tests in `injector` and shows what happens. */
     void poll(Injector& injector, std::uint32_t nowMs) noexcept;

@@ -37,17 +37,20 @@ Word wordOf(Verdict verdict) noexcept
 /* What stands beside the result word. */
 void detailOf(const Event& event, char* out, std::size_t capacity) noexcept
 {
-    const unsigned long affected = static_cast<unsigned long>(event.framesAffected);
-    const char* const frames = (event.framesAffected == 1U) ? "frame" : "frames";
+    const Check check = event.test->check;
+    const bool aboutSafeState = (check == Check::SafeAndBack) || (check == Check::StaysSafe);
     if (event.verdict == Verdict::NotRun) {
         std::snprintf(out, capacity, "%s", event.reason);
     } else if (event.verdict == Verdict::Fail) {
-        std::snprintf(out, capacity, "%s (%lu %s affected)", event.reason, affected, frames);
-    } else if (event.safeStateSeen) {
-        std::snprintf(out, capacity, "safe state after %.2f s, normal again after %.2f s, %lu %s affected", seconds(event.safeStateAfterMs), seconds(event.normalAfterMs),
-                      affected, frames);
+        if (aboutSafeState && event.safeStateSeen) {
+            std::snprintf(out, capacity, "%s (safe state after %.2f s)", event.reason, seconds(event.safeStateAfterMs));
+        } else {
+            std::snprintf(out, capacity, "%s", event.reason);
+        }
+    } else if (aboutSafeState) {
+        std::snprintf(out, capacity, "safe state after %.2f s, normal again after %.2f s", seconds(event.safeStateAfterMs), seconds(event.normalAfterMs));
     } else {
-        std::snprintf(out, capacity, "no safe state, as expected, %lu %s affected", affected, frames);
+        std::snprintf(out, capacity, "%s", event.test->criterion);
     }
 }
 
@@ -91,7 +94,7 @@ void showTests(Output& out) noexcept
         showLine(out, line);
         for (const Test& test : kCatalogue) {
             if (test.group == group.group) {
-                std::snprintf(line, sizeof(line), "  %2u  %-24s %s", static_cast<unsigned>(test.id), test.name, test.detail);
+                std::snprintf(line, sizeof(line), "  %2u  %-28s %s", static_cast<unsigned>(test.id), test.name, test.detail);
                 showLine(out, line);
             }
         }
@@ -123,14 +126,14 @@ void showEvent(Output& out, const Event& event) noexcept
     }
     const unsigned id = static_cast<unsigned>(event.test->id);
     if (event.kind == EventKind::Started) {
-        std::snprintf(line, sizeof(line), "TEST %-2u %-24s %sTESTING...%s", id, event.test->name, colour::kBusy, colour::kReset);
+        std::snprintf(line, sizeof(line), "TEST %-2u %-28s %sTESTING...%s", id, event.test->name, colour::kBusy, colour::kReset);
         showLine(out, line);
         return;
     }
     char detail[kDetailSize];
     detailOf(event, detail, sizeof(detail));
     const Word word = wordOf(event.verdict);
-    std::snprintf(line, sizeof(line), "TEST %-2u %-24s %s%s%s  %s", id, event.test->name, word.colour, word.text, colour::kReset, detail);
+    std::snprintf(line, sizeof(line), "TEST %-2u %-28s %s%s%s  %s", id, event.test->name, word.colour, word.text, colour::kReset, detail);
     showLine(out, line);
 }
 

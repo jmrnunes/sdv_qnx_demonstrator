@@ -6,7 +6,7 @@ namespace sdv::injection {
 
 namespace {
 
-constexpr std::size_t kLineSize = 240U;
+constexpr std::size_t kLineSize = 360U;
 constexpr std::size_t kTimeSize = 16U;
 
 /* A time of a result in seconds, or "-" if the result has none. */
@@ -89,10 +89,11 @@ void Report::print(Output& out, std::uint32_t nowMs) const noexcept
     markdown(out, "");
     markdown(out, "A result is about the safety core's drive commands only, as the injector board received them. It does not show that a damaged or repeated frame");
     markdown(out, "was refused, or why: that is in the auditor's record on the Pi. Times are from the start of the test. The rows are those of the failure analysis");
-    markdown(out, "(docs/safety/fmea.csv).");
+    markdown(out, "(docs/safety/fmea.csv). A rule says what the analysis requires, so a test of something not built yet fails. The time limits are fault tolerant time");
+    markdown(out, "intervals of the hazard analysis, a draft estimate; they are compared with when the core's command arrived, not with the vehicle's reaction.");
     markdown(out, "");
-    markdown(out, "| Run | Test | Group | Name | Analysis rows | Result | Safe state after | Normal again after | Frames affected | Reason |");
-    markdown(out, "|---|---|---|---|---|---|---|---|---|---|");
+    markdown(out, "| Run | Test | Group | Name | Analysis rows | Passes if | Result | Safe state after | Normal again after | Frames affected | Reason |");
+    markdown(out, "|---|---|---|---|---|---|---|---|---|---|---|");
     for (std::uint32_t n = first; n < total_; ++n) {
         const Event& result = results_[n % kCapacity];
         const bool judged = result.verdict != Verdict::NotRun;
@@ -100,9 +101,10 @@ void Report::print(Output& out, std::uint32_t nowMs) const noexcept
         char normalAfter[kTimeSize];
         timeText(judged && result.safeStateSeen, result.safeStateAfterMs, safeAfter);
         timeText(judged && result.safeStateSeen && (result.normalAfterMs != 0U), result.normalAfterMs, normalAfter);
-        std::snprintf(line, sizeof(line), "| %lu | %u | %s | %s | %s | %s | %s | %s | %lu | %s |", static_cast<unsigned long>(n + 1U),
-                      static_cast<unsigned>(result.test->id), groupName(result.test->group), result.test->name, result.test->rows, verdictName(result.verdict),
-                      safeAfter, normalAfter, static_cast<unsigned long>(result.framesAffected), (result.verdict == Verdict::Pass) ? "-" : result.reason);
+        std::snprintf(line, sizeof(line), "| %lu | %u | %s | %s | %s | %s | %s | %s | %s | %lu | %s |", static_cast<unsigned long>(n + 1U),
+                      static_cast<unsigned>(result.test->id), groupName(result.test->group), result.test->name, result.test->rows, result.test->criterion,
+                      verdictName(result.verdict), safeAfter, normalAfter, static_cast<unsigned long>(result.framesAffected),
+                      (result.verdict == Verdict::Pass) ? "-" : result.reason);
         markdown(out, line);
     }
     markdown(out, kReportEnd);
