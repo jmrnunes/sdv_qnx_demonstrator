@@ -216,7 +216,7 @@ void testRuns()
     Bench withAgent;
     withAgent.pass(100U);
     withAgent.type("run -t 20");
-    check(has(withAgent.during(9000U), "longest time without a command 0.05 s") && has(withAgent.type("5"), "| 0.05 s | 0 | yes | - |"),
+    check(has(withAgent.during(9000U), "longest time without a command 0.050 s") && has(withAgent.type("5"), "| 0.050 s | 0 | yes | - |"),
           "a test inside the Pi with the report: its result gives the longest gap, the report says the Pi reported");
 
     const std::string report = bench.type("5");
@@ -226,7 +226,7 @@ void testRuns()
               (report.substr(begin, end - begin).find('\x1b') == std::string::npos),
           "report: between its two marker lines, without colour codes");
     check(has(report, "Results since it started: 25 (passed 19, failed 4, not run 2).") &&
-              has(report, "| 2 | 1 | integrity | One corrupted frame | FM-005 | no safe state | PASS | - | - | 0.05 s | 1 | - | - |") &&
+              has(report, "| 2 | 1 | integrity | One corrupted frame | FM-005 | no safe state | PASS | - | - | 0.050 s | 1 | - | - |") &&
               has(report, "| 23 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - |") &&
               has(report, "| the core did not go to its safe state |") &&
               has(report, "| 25 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | - | 0 | - | no command from the core arrives |"),

@@ -1,8 +1,8 @@
 # Fault injection
 
-Status: **22 tests, run on the real link from the injector board's menu with the same verdicts each time: 13 pass and 9 fail, and the failures are findings
-(section 5). Eighteen are made by the injector board over the link; four are faults inside the Pi, carried out there by a test program of the development build. The
-development image is on the Pi's card since 2026-11-28 and was run from it. No screen for the logs is built.**
+Status: **22 tests, run on the real link from the injector board's menu: 9 or 10 fail, the same nine every time and test 5 depending on timing; the failures are
+findings (section 5). Eighteen tests are made by the injector board over the link; four are faults inside the Pi, carried out there by a test program of the
+development build. The development image is on the Pi's card since 2026-11-28 and was run from it. No screen for the logs is built.**
 
 Directed by the author on 2026-11-27:
 
@@ -140,6 +140,13 @@ reader that carries out a fault does so when the value changes to its number.
 ## 5. Results
 
 ### All 22 tests (2026-11-28)
+
+**Test 5 (remote silent) depends on timing.** It failed in two of the six runs of all tests on the real link (one of two runs of the first eighteen tests, and a
+run started by the author on 2026-11-28, in which the other nine failed as well: 12 pass, 10 fail) and passed in the other four, with safe state times from about
+0.49 to 0.56 s against a limit of 0.550 s. The core calls an input old after 500 ms and writes a command every 50 ms: together they can take the whole 550 ms
+before the radio is counted, so the limit has no margin. From 2026-11-28 the console and the report give times to the millisecond; at two decimals a failure could
+read as 0.55 s against 0.55 s. With the new format, test 5 run four times on its own the same day passed three times (0.516 to 0.531 s) and failed once
+(0.599 s).
 
 **Laptop:** as below, with the fault agent's decisions tested on their own (`qnx/fault_agent/build_selftest.sh`) and inside the closed loop, where what its faults
 do to the Pi is imitated. Without the agent all four tests inside the Pi come out as not run.

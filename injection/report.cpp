@@ -13,7 +13,7 @@ constexpr std::size_t kTimeSize = 16U;
 void timeText(bool present, std::uint32_t ms, char (&out)[kTimeSize]) noexcept
 {
     if (present) {
-        std::snprintf(out, kTimeSize, "%.2f s", static_cast<double>(ms) / 1000.0);
+        std::snprintf(out, kTimeSize, "%.3f s", static_cast<double>(ms) / 1000.0);
     } else {
         std::snprintf(out, kTimeSize, "-");
     }

@@ -42,16 +42,16 @@ void detailOf(const Event& event, char* out, std::size_t capacity) noexcept
     if (event.verdict == Verdict::NotRun) {
         std::snprintf(out, capacity, "%s", event.reason);
     } else if (check == Check::KeepsCommanding) {
-        std::snprintf(out, capacity, "%s%slongest time without a command %.2f s", (event.verdict == Verdict::Fail) ? event.reason : "",
+        std::snprintf(out, capacity, "%s%slongest time without a command %.3f s", (event.verdict == Verdict::Fail) ? event.reason : "",
                       (event.verdict == Verdict::Fail) ? ", " : "", seconds(event.longestGapMs));
     } else if (event.verdict == Verdict::Fail) {
         if (aboutSafeState && event.safeStateSeen) {
-            std::snprintf(out, capacity, "%s (safe state after %.2f s)", event.reason, seconds(event.safeStateAfterMs));
+            std::snprintf(out, capacity, "%s (safe state after %.3f s)", event.reason, seconds(event.safeStateAfterMs));
         } else {
             std::snprintf(out, capacity, "%s", event.reason);
         }
     } else if (aboutSafeState) {
-        std::snprintf(out, capacity, "safe state after %.2f s, normal again after %.2f s", seconds(event.safeStateAfterMs), seconds(event.normalAfterMs));
+        std::snprintf(out, capacity, "safe state after %.3f s, normal again after %.3f s", seconds(event.safeStateAfterMs), seconds(event.normalAfterMs));
     } else {
         std::snprintf(out, capacity, "%s", event.test->criterion);
     }
