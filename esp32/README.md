@@ -1,7 +1,8 @@
 # ESP32 firmware
 
-Status: **the radio path works in both directions (2026-11-27): the injector board's frames reach the safety core on the Pi through the gateway's production build, and
-the core's commands reach the injector board. The real vehicle and remote firmware do not exist.**
+Status on 2026-12-02: **the gateway and the fault injector work over the radio with the Pi (46 tests, [fault_injection.md](../docs/architecture/fault_injection.md)).
+The firmware of the vehicle and of the remote does not exist.** The dated sections below are the record of how the gateway's path was brought up; the simulated
+vehicle and remote have since changed to full-size values, a motion frame and a 30 ms period ([link_frame.md](../docs/architecture/link_frame.md)).
 
 Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0.1`), forced to C++17. The frame code is shared with the QNX side
 (`sdv_common_components/link/`, [link_frame.md](../docs/architecture/link_frame.md)); nothing else is shared yet.
@@ -59,7 +60,7 @@ Pi started from its card.
 
 ## Not done
 
-The real signal payloads, the vehicle and remote firmware, their fault hooks, and an injection log on the injector board. On the radio: range, loss under load, several senders, and a long run.
+The final message set ([vehicle_api.md](../docs/architecture/vehicle_api.md) section 5), the vehicle and remote firmware, their fault hooks, and an injection log on the injector board. On the radio: range, loss under load, several senders, and a long run.
 
 ## On the Pi (2026-11-20)
 

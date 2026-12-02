@@ -4,8 +4,12 @@ Everything that builds the QNX side of the demonstrator from the SDP, so it can 
 machine that has a QNX SDP 8.0 and a licence. Nothing from the SDP or its BSPs is copied into this
 repository: the scripts patch or use the builder's own installation.
 
-| Folder | What it builds | Status |
+| Folder | What it builds | State on 2026-12-02 |
 |---|---|---|
-| [auditor/](auditor/README.md) | The auditor, version 1: a read-only observer of the core's region that records the core's refusals, answers and stale sources and checks the core's behaviour against its own thresholds | first version 2026-11-22 |
-| [safety_core/](safety_core/README.md) | The safety core, version 1 (receive path): link input, frame rules, shared vehicle-state region, a reader, a laptop test | first version 2026-11-22, run by hand on the Pi |
-| [hypervisor/](hypervisor/README.md) | The Pi 4 hypervisor host image, the first QNX guest, and the SD card | first guest boots (2026-11-12), see [S01](../docs/studies/S01_hypervisor_boot_and_first_guest.md) |
+| [safety_core/](safety_core/README.md) | the safety core: link input, frame rules, shared vehicle-state region, drive command, emergency braking, rear-steering stability control; a reader and a laptop test | starts at boot on the Pi; safety functions tried on injected data only |
+| [auditor/](auditor/README.md) | the auditor: a read-only observer of the core's region that records refusals, stale sources, mode changes and flaws | starts at boot, locked to one processor and not as root |
+| [fault_agent/](fault_agent/README.md) | the test program that carries out the faults inside the Pi | development builds only |
+| [hypervisor/](hypervisor/README.md) | the Pi 4 hypervisor host image, the guests, the cluster and the infotainment, the SD card | boots into cluster and infotainment; the host image of the other three is built here |
+
+`hypervisor/build.sh` builds all of it into the Pi's host image; `SDV_BUILD=development` adds the fault injection's test code. Each folder with a `build_selftest.sh`
+or `build_live_selftest.sh` has checks that run on the build computer.

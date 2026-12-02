@@ -1,6 +1,6 @@
 # Auditor, version 1
 
-Status: **first version, 2026-11-22.** An observer process on the QNX host (decision and reasoning in [auditor.md](../../docs/architecture/auditor.md)): it maps the vehicle
+Status: **first version, 2026-11-22; starts at boot in its limits since 2026-12-02 (below).** An observer process on the QNX host (decision and reasoning in [auditor.md](../../docs/architecture/auditor.md)): it maps the vehicle
 state region of the safety core read-only, looks at it every 20 ms and writes one line per event to a log. It never writes into the region and never acts.
 
 `auditor <log|-> [priority [seconds [flaw_dir]]]`: the log file (appended, flushed per line) or `-` for standard output; a priority below the core's; a time limit; a directory on the card (it must exist) for the flaw record. A line is the host time in ms, a tab, the kind, a tab, the detail. A
@@ -32,7 +32,7 @@ Run on the Pi with `/boot/flaws` (the SD card's FAT partition; it survives a reb
 
 ## Not done
 
-The independent decode of the byte stream, the guardian's record, the join to the fault agent's log (neither exists yet), the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals. The host image starts the auditor at boot (`qnx/hypervisor/README.md`; booted from the card on 2026-11-27, no flaw in the first run of 5 h 42 min).
+The independent decode of the byte stream, the guardian's record (no guardian exists yet), the join to the fault agent's log, the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals. The host image starts the auditor at boot (`qnx/hypervisor/README.md`; booted from the card on 2026-11-27, no flaw in the first run of 5 h 42 min).
 
 ## The test tag in the log (changed 2026-11-27)
 

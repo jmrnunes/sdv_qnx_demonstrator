@@ -2,8 +2,8 @@
 
 Status: draft, 2026-11-04. It records the pin plan for the vehicle ESP32, so the
 wiring can be done by hand or drawn into a custom board without redoing the
-reasoning. It follows the decisions in section 6 and the decision log of the
-[README](../../README.md) and the parts in the [shopping list](shopping_list.md).
+reasoning. It follows the decisions in section 6 of the
+[README](../../README.md), the [decision log](../decisions.md) and the parts in the [shopping list](shopping_list.md).
 
 The GPIO numbers are what matters. They do not depend on the board. The board is the
 ESP32-DevKitC V4 (38 pins); the drawing in section 1 follows its pin order, with the

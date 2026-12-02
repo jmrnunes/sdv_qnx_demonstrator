@@ -38,7 +38,7 @@ they say what the analysis requires, so a weakness of the software or a function
 ```
 
 **What has been tried:** the console, the menu, the tests and the report with the author's two boards and Pi, from a Linux computer (2026-11-27). Nobody has yet
-followed these steps from an empty setup. The console program has not been tried on Windows or macOS, and which displays show the instrument cluster has not
+followed these steps from an empty setup. On 2026-12-02 all 46 tests were run this way with the development image on the author's card. The console program has not been tried on Windows or macOS, and which displays show the instrument cluster has not
 been checked beyond the author's own.
 
 ## If something does not show

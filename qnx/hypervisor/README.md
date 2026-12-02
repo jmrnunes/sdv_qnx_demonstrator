@@ -1,11 +1,10 @@
 # Hypervisor host for the Pi 4
 
-Builds the QNX hypervisor host image for the Raspberry Pi 4, one QNX guest, and writes the SD card.
-What was tried and what went wrong on the way is in
-[S01](../../docs/studies/S01_hypervisor_boot_and_first_guest.md). Status: the guest boots (2026-11-12).
-Graphics on both panels and a guest-to-host shared-memory frame test also run (2026-11-12,
-[S04](../../docs/studies/S04_display_ownership_under_the_hypervisor.md)).
-Not verified yet: `write_sd_card.sh` with the final layout, a long run, a second guest, the Linux guest.
+Builds the QNX hypervisor host image for the Raspberry Pi 4 with everything that runs in it, the guests, and writes the SD card.
+What was tried and what went wrong on the way is in the [studies](../../docs/studies/README.md), starting with
+[S01](../../docs/studies/S01_hypervisor_boot_and_first_guest.md). State on 2026-12-02: the Pi starts by itself into the instrument cluster (host) and the
+infotainment with touch and sound (Linux guest), with the safety core and the auditor ([the vehicle chain](#the-vehicle-chain-at-boot-hostvehicle_chainsh)).
+Not verified: `write_sd_card.sh` with the final layout (the author's card is updated by copying a new host image onto it), and a run longer than 5 h 42 min.
 
 ## What you need
 

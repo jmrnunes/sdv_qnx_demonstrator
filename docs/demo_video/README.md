@@ -4,7 +4,7 @@ The demonstration video for the hackathon is made from material that is in this
 repository, so that what it shows can be traced to files here and, where it shows
 the system running, reproduced from the repository.
 
-Nothing is here yet except this file. The material is added as the video is made.
+So far only the soundtrack and its ownership record are here (`soundtrack/`). The rest is added as the video is made.
 
 ## What goes in this folder
 

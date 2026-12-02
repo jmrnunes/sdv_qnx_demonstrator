@@ -1,8 +1,8 @@
 # S14: where the safety core runs, host or guest: timing
 
 Status: **plan; first rough measurement and the placement A campaign done (2026-11-21); both placements have a 30-minute campaign (A: 3 conditions; B: 4); the plan's one-hour and overnight runs and the 8 GB board are not done.**
-Risk register: R10 (the safety core's time budget on the Pi); decision log, placement of the safety core, the guardian and the cluster (README
-section 9 and [partition_guardian.md](../architecture/partition_guardian.md) section 2).
+Risk register: R10 (the safety core's time budget on the Pi); [decision log](../decisions.md), placement of the safety core, the guardian and the cluster, and
+[partition_guardian.md](../architecture/partition_guardian.md) section 2.
 
 **Decision (2026-11-21, by the owner): the safety core runs as a process on the QNX host.** The results below are the evidence; their limits are stated in each section and in Open. The study stays open for the longer runs, the 8 GB board and the vehicle's hardware.
 

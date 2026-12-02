@@ -43,7 +43,7 @@ recorded here yet.
 
 Two screens behind one printed surround: a 7 inch 1024 x 600 panel (already owned) as the
 cluster and a 10.1 inch 1280 x 800 touchscreen as the infotainment. See the display bullet and the
-decision log in the [README](../../README.md).
+[decision log](../decisions.md).
 
 ## Later test
 

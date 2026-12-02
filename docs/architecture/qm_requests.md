@@ -76,7 +76,7 @@ the request.
 **Open:**
 - Whether the rear steering is part of the steering function in the safety item (README section 10).
 - How understeer and oversteer are detected. The vehicle has an IMU and a speed sensor; the steering
-  has no position feedback and is open loop (README section 9). Whether those signals are enough is
+  has no position feedback and is open loop ([decision log](../decisions.md)). Whether those signals are enough is
   not known yet.
 - The switch from agility to comfort in auto mode: the speed threshold, and how the angle changes
   across it.

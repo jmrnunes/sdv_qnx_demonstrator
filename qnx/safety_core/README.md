@@ -1,11 +1,12 @@
-# Safety core, version 1 (receive path and a simple answer)
+# Safety core, version 1
 
-Status: **first version, 2026-11-22; simulated vehicle and remote signals and the cluster's live mode added the same day.** The core runs as a process on the QNX host (decision of 2026-11-21, [S14](../../docs/studies/S14_placement_of_the_safety_core_timing.md)).
-This version reads the gateway's byte stream, checks every frame, publishes the accepted state into a shared region, counts every refusal, and **answers back**:
-it writes a drive command to the gateway, at once on new motion data and otherwise every 30 ms (every 50 ms until 2026-12-02;
-`CommandTiming`) (see "Answering back"). The answer is the smallest rule set that closes the loop and is **not** a
-validated safety function; the real functions (emergency braking, arbitration, steering, the request to the limp mode) replace it. It does not check the values against ranges, because the signal tables of [vehicle_api.md](../../docs/architecture/vehicle_api.md) are not written.
-Nothing here has been analysed against a safety goal yet.
+Status on 2026-12-02: **first version, starts at boot on the Pi; none of it is analysed against its safety goals, and no vehicle has been connected.** The core runs as a
+process on the QNX host (decision of 2026-11-21, [S14](../../docs/studies/S14_placement_of_the_safety_core_timing.md)). It reads the gateway's byte stream, checks
+every frame, publishes the accepted state into a shared region, counts every refusal and **answers back** with a drive command, at once on new motion data and
+otherwise every 30 ms (every 50 ms until 2026-12-02; `CommandTiming`). The base answer ("Answering back") is the smallest rule set that closes the loop;
+[emergency braking and the stability control](#safety-functions-assisthpp-2026-12-02) work on top of it. The receive path does not check values against ranges (the
+stability control does for the motion data). Of the fault injection's 46 tests, 38 pass and 8 fail ([fault_injection.md](../../docs/architecture/fault_injection.md)).
+Not built: cruise control, steering trim, blinkers and horn, the request gate, message authentication.
 
 ## What it does
 
@@ -53,7 +54,7 @@ C++ sense, accepted as in the S14 test and noted in the header.
 
 ## Answering back (`control_logic.hpp`)
 
-When the input is a device, the core writes a drive command (type 4, unit 3, [link_frame.md](../../docs/architecture/link_frame.md)) to the same port every 30 ms. The gateway
+When the input is a device, the core writes a drive command (type 4, unit 3, [link_frame.md](../../docs/architecture/link_frame.md)) to the same port, on new motion data or every 30 ms. The gateway
 sends it on over the radio to the vehicle, unchanged; the vehicle checks it as the core checks what it receives. The command stream is also the gateway's heartbeat:
 the gateway reports the time since its last frame from the Pi in its status, which the core publishes. The command is computed from the last accepted state and how old it is
 (older than 500 ms is stale):
@@ -140,4 +141,4 @@ The host image carries the core, the auditor and the serial driver and starts th
 reading with none of the gateway's frames missing and no command failing (figures in `qnx/hypervisor/README.md`, which also has the gateway being unplugged and plugged
 in again).
 
-Not done: a longer run, the real safety functions, a test with fault injection.
+Not done at that date: a longer run, safety functions, fault injection (the last two came later, above).

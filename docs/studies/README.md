@@ -12,7 +12,7 @@ How it connects to the other documents:
 
 - [`docs/plan/risks.md`](../plan/risks.md) says what could go wrong and how it will be checked.
   A study says what the check found.
-- The decision log in the README gives a short reason for each decision and points here for
+- The [decision log](../decisions.md) gives a short reason for each decision and points here for
   the evidence.
 
 ## Entry format
@@ -48,3 +48,4 @@ spike and link them.
 | [S11](S11_audio_from_the_linux_guest.md) | Sound from the infotainment (Linux guest) to the host's USB dongle through a shared-memory ring | works, starts at boot, plays MP3 (2026-11-20) |
 | [S12](S12_conversion_to_cpp.md) | The conversion of the code under `qnx/` from C to C++17 for MISRA C++:2023: the Linux guest part and the QNX host programs | runs on the Pi, written and checked (2026-11-19) |
 | [S13](S13_music_visualiser_from_the_sound.md) | The music application shows the real track and bars that follow the sound | checked on the laptop, on the card; not yet judged on the Pi (2026-11-20) |
+| [S14](S14_placement_of_the_safety_core_timing.md) | Where the safety core runs: a process on the QNX host or a QNX guest, by timing | measured 2026-11-21; host process chosen; longer runs and the 8 GB board not done |
