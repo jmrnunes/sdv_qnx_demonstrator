@@ -279,8 +279,8 @@ Open:
 - not carried: a motor temperature (the simulation sends one, the truck has no sensor; the temperature on the cluster is that of the Pi's own processor, read on the
   Pi), the anti-lock, obstacle and general warnings of the simulation (the core can derive an obstacle warning), the cabin RGB light, the lidar;
 - the new rows need identifiers in the assumptions register (error flags, command source), and A-044 says the gateway only relays, which no longer covers it;
-- the analyses still describe the 2026-11-21 limp mode: FM-022 to FM-026, the takeover row of the FMEA's Realisation sheet and the wording of HE-066 to HE-069; the text of
-  A-045 in the register lacks rule 5.
+- the analyses were brought up to this limp mode on 2026-12-02 (FM-022 to FM-026, the takeover row of the FMEA's Realisation sheet, HE-066, HE-069, A-045, A-080); the
+  safety goals' wording has not been reviewed against it.
 
 ### 5.11 Authentication tag
 
