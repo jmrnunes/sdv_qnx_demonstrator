@@ -5,6 +5,7 @@
 #include <iostream>
 #include <string>
 
+#include "ideal_commands.hpp"
 #include "injector.hpp"
 #include "judge.hpp"
 
@@ -44,6 +45,7 @@ Observation good(const Test& test, uint32_t elapsedMs)
     if (during && (test.check == Check::Brakes) && (elapsedMs >= 200U)) {
         o.brakePct = 50U;
     }
+    ideal::assist(test, elapsedMs, o);
     return o;
 }
 
@@ -122,6 +124,36 @@ void testRules()
     check(withHole(1000U, 1390U, 4500U) == " 390", "a gap of the limit, 0.39 s, passes");
     check(withHole(1000U, 1400U, 4500U) == (late + " 400"), "a gap longer than the limit fails");
     check(withHole(1000U, 9000U, 4500U) == (late + " 3500"), "commands that do not come back count as a gap to the end of the watching");
+    // the safety functions: that they act, in time, the right way, once, and let go
+    const auto rear = [](Observation& o, uint32_t t, uint32_t from, uint32_t to, int16_t angle) {
+        if ((t >= from) && (t < to)) {
+            o.rearDeciDeg = angle;
+        }
+    };
+    broken(24U, "the rear wheels did not correct the slide in time", [](Observation& o, uint32_t) { o.rearDeciDeg = 0; });
+    broken(24U, "the rear wheels were steered with nothing wrong", [&](Observation& o, uint32_t t) { rear(o, t, 500U, 700U, 100); });
+    broken(24U, "the rear wheels were steered the wrong way", [&](Observation& o, uint32_t t) { rear(o, t, 2500U, 2700U, -100); });
+    broken(24U, "the correction came and went", [&](Observation& o, uint32_t t) { rear(o, t, 2800U, 2900U, 0); });
+    broken(24U, "the rear wheels stayed steered after the slide", [&](Observation& o, uint32_t t) { rear(o, t, 3000U, 9000U, 100); });
+    broken(24U, "emergency braking without an obstacle", [](Observation& o, uint32_t t) { o.emergencyBraking = (t > 400U) && (t < 600U); });
+    broken(26U, "the rear wheels did not correct in time", [&](Observation& o, uint32_t t) { rear(o, t, 0U, 500U, 0); });
+    broken(26U, "the rear wheels were steered the wrong way", [&](Observation& o, uint32_t t) { rear(o, t, 800U, 900U, -100); });
+    broken(26U, "the correction came and went", [&](Observation& o, uint32_t t) { rear(o, t, 800U, 900U, 0); });
+    broken(26U, "the rear wheels stayed steered after the fault", [&](Observation& o, uint32_t t) { rear(o, t, 1000U, 9000U, 100); });
+    broken(25U, "the core did not brake in time", [](Observation& o, uint32_t) { o.brakePct = 0U; });
+    broken(31U, "brake was added to the demand", [](Observation& o, uint32_t t) { if (t < 100U) { return; } if (t > 600U && t < 900U) { o.brakePct = 101U; } });
+    broken(32U, "the stability control was not reported unavailable in time", [](Observation& o, uint32_t) { o.stabilityUnavailable = false; });
+    broken(43U, "the rear wheels swung from side to side", [&](Observation& o, uint32_t t) { rear(o, t, 500U, 700U, 100); rear(o, t, 900U, 1100U, -100); });
+    broken(43U, "the correction came and went", [&](Observation& o, uint32_t t) { rear(o, t, 500U, 700U, 100); rear(o, t, 900U, 1100U, 100); });
+    broken(44U, "the stability control did not give up in time", [](Observation& o, uint32_t) { o.stabilityUnavailable = false; });
+    broken(44U, "the rear wheels stayed steered", [&](Observation& o, uint32_t t) { rear(o, t, 1000U, 9000U, 100); });
+    broken(45U, "the braking came and went", [](Observation& o, uint32_t t) { if (t > 600U && t < 700U) { o.emergencyBraking = false; } });
+    broken(40U, "the driver could not override the braking", [](Observation& o, uint32_t t) { o.emergencyBraking = t >= 200U; });
+    broken(40U, "emergency braking came back before the override had ended", [](Observation& o, uint32_t t) { if (t > 5000U && t < 5200U) { o.emergencyBraking = true; } });
+    broken(40U, "emergency braking did not come back after the override", [](Observation& o, uint32_t t) { if (t > 1000U) { o.emergencyBraking = false; } });
+    broken(47U, "emergency braking was let go", [](Observation& o, uint32_t t) { if (t > 1500U && t < 1700U) { o.emergencyBraking = false; } });
+    broken(47U, "the core did not brake in time", [](Observation& o, uint32_t) { o.emergencyBraking = false; });
+    broken(41U, "emergency braking was not reported unavailable in time", [](Observation& o, uint32_t) { o.brakingUnavailable = false; });
     Judge silent;
     silent.begin(*findTest(12U));
     check(std::string(silent.failure()) == "no command could be judged", "a rule that never saw a command does not pass");

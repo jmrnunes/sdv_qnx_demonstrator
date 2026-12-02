@@ -1,6 +1,7 @@
 /* Native test of the safety core's receive logic (qnx/safety_core/README.md). Prints PASS or FAIL for each check and exits 1 on any failure.
  * The frames are built with the link code, which the link tests check against an independent implementation, so what is tested here is the core's
  * own part: the pairing and type rules, the counter and timestamp rules, the publishing and the counters. */
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <new>
@@ -10,6 +11,8 @@
 
 #include "frame.hpp"
 #include "agent_logic.hpp"
+#include "assist.hpp"
+#include "calibration_values.hpp"
 #include "control_logic.hpp"
 #include "fault_report.hpp"
 #include "frame_checker.hpp"
@@ -236,22 +239,44 @@ Region& fixture(uint64_t atMs, uint8_t throttle, uint8_t brake, int8_t steering,
     return region;
 }
 
+/* One decision by a core that remembers nothing yet. */
+Decision decideFresh(const Region& region, uint64_t nowMs)
+{
+    GearGuard gear;
+    return decide(region, nowMs, gear);
+}
+
+/* The gear while all is well: the lever's, taken over at a standstill and held while the vehicle moves, whatever the vehicle's report says. */
+void testGearGuard()
+{
+    GearGuard gear;
+    check((gear.select('D', 'P', true) == 'D') && (gear.select('D', 'P', false) == 'D'),
+          "gear guard: the lever's gear taken over at a standstill is held when the vehicle pulls away, though its report still says Park");
+    check((gear.select('R', 'D', false) == 'D') && (gear.select('R', 'D', true) == 'R'), "gear guard: a lever moved while driving applies once the vehicle stands");
+    check((gear.select('X', 'N', true) == 'R') && (gear.select('X', 'N', false) == 'R'), "gear guard: a lever that gives no gear changes nothing");
+    GearGuard restarted;
+    check((restarted.select('R', 'D', false) == 'D') && (restarted.select('R', 'P', false) == 'D'),
+          "gear guard: restarted while moving it takes the vehicle's report once, not the lever, and holds it");
+    GearGuard nothing;
+    check((nothing.select('X', 'X', false) == kGearKeep) && (nothing.select('X', 'X', true) == kGearKeep), "gear guard: with no gear from either, none is commanded");
+}
+
 void testControl()
 {
-    Decision d = decide(fixture(10000, 90, 0, 10, 'D', 0, 0, 'P'), 10100);
+    Decision d = decideFresh(fixture(10000, 90, 0, 10, 'D', 0, 0, 'P'), 10100);
     check((d.mode == CommandMode::Normal) && (d.command.throttlePct == kMaxThrottlePct) && (d.command.brakePct == 0U) && (d.command.steeringPct == 10) && (d.command.gear == 'D') &&
               (d.command.flags == 0U),
           "control: current demands pass; the throttle is limited to its maximum; a gear change is allowed at a standstill");
-    d = decide(fixture(10000, 50, 20, 0, 'D', 0, 0, 'D'), 10100);
+    d = decideFresh(fixture(10000, 50, 20, 0, 'D', 0, 0, 'D'), 10100);
     check((d.command.throttlePct == 0U) && (d.command.brakePct == 20U), "control: a brake demand takes the throttle away");
-    d = decide(fixture(10000, 40, 0, 0, 'R', 0, 500, 'D'), 10100);
+    d = decideFresh(fixture(10000, 40, 0, 0, 'R', 0, 500, 'D'), 10100);
     check(d.command.gear == 'D', "control: a gear change is not passed on while the vehicle moves");
-    d = decide(fixture(10000, 0, 0, 127, 'D', 0, 0, 'D'), 10100);
-    const Decision left = decide(fixture(10000, 0, 0, -128, 'D', 0, 0, 'D'), 10100);
+    d = decideFresh(fixture(10000, 0, 0, 127, 'D', 0, 0, 'D'), 10100);
+    const Decision left = decideFresh(fixture(10000, 0, 0, -128, 'D', 0, 0, 'D'), 10100);
     check((d.command.steeringPct == 100) && (left.command.steeringPct == -100), "control: steering is limited to -100 .. +100");
-    d = decide(fixture(10000, 0, 0, 0, 'X', 0, 0, 'N'), 10100);
+    d = decideFresh(fixture(10000, 0, 0, 0, 'X', 0, 0, 'N'), 10100);
     check(d.command.gear == 'N', "control: a gear request that is not a gear is ignored");
-    d = decide(fixture(10000, 0, 0, 0, 'D', 0x01, 0, 'D'), 10100);
+    d = decideFresh(fixture(10000, 0, 0, 0, 'D', 0x01, 0, 'D'), 10100);
     check((d.command.flags & kFlagHazard) != 0U && (d.command.flags & kFlagSafeState) == 0U, "control: the hazard button is passed on, and is not the safe state");
 
     Region& stale = fixture(10000, 60, 0, 0, 'D', 0, 0, 'D');
@@ -261,19 +286,19 @@ void testControl()
     DriveState dr;
     dr.gear = 'D';
     publish(stale.drive, dr, 10550);
-    d = decide(stale, 10600);   // the remote is 600 ms old
+    d = decideFresh(stale, 10600);   // the remote is 600 ms old
     check((d.mode == CommandMode::RemoteStale) && (d.command.throttlePct == 0U) && (d.command.brakePct == kSafeStateBrakePct) &&
               ((d.command.flags & (kFlagHazard | kFlagSafeState)) == (kFlagHazard | kFlagSafeState)) && (d.command.gear == 'D'),
           "control: a remote older than 500 ms puts the command in the safe state (no throttle, brake, hazard lights), gear unchanged");
-    d = decide(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 10600);
+    d = decideFresh(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 10600);
     check(d.mode == CommandMode::VehicleStale && d.command.throttlePct == 0U && d.command.brakePct == kSafeStateBrakePct && d.command.gear == kGearKeep,
           "control: a vehicle state older than 500 ms gives the same safe state; its old speed does not count as a standstill");
     Region empty;
     initialise(empty);
-    d = decide(empty, 10000);
+    d = decideFresh(empty, 10000);
     check(d.mode == CommandMode::VehicleStale && d.command.brakePct == kSafeStateBrakePct && d.command.gear == kGearKeep,
           "control: nothing received yet is the safe state, and no gear is commanded");
-    d = decide(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 9000);
+    d = decideFresh(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 9000);
     check(d.mode == CommandMode::VehicleStale, "control: a state stamped in the future of the clock is not trusted as current");
 }
 
@@ -292,7 +317,7 @@ uint8_t gearWithoutDriveState(uint16_t speedMmPerS, bool everReceived)
     VehicleState vehicle;
     vehicle.speedMmPerS = speedMmPerS;
     publish(region.vehicle, vehicle, 10550);
-    return decide(region, 10600).command.gear;
+    return decideFresh(region, 10600).command.gear;
 }
 
 void testSafeStateGear()
@@ -307,7 +332,7 @@ void testSafeStateGear()
     DriveState drive;
     drive.gear = 'D';
     publish(region.drive, drive, 10550);
-    const Decision d = decide(region, 10600);   // the speed and the remote are 600 ms old, the drive state is current
+    const Decision d = decideFresh(region, 10600);   // the speed and the remote are 600 ms old, the drive state is current
     check((d.mode == CommandMode::VehicleStale) && (d.command.gear == 'D'), "gear: a current drive state keeps its gear, whatever is known of the speed");
 }
 
@@ -333,7 +358,7 @@ Decision decideRenewing(bool remoteCurrent, bool driveCurrent, bool vehicleCurre
         vehicle.speedMmPerS = 800;
         publish(region.vehicle, vehicle, 10550);
     }
-    return decide(region, 10600);
+    return decideFresh(region, 10600);
 }
 
 void testSafeStateDriver()
@@ -380,6 +405,19 @@ void testCommandFrame()
           "command: the core and the simulator agree on the unit, type, length and flags");
 }
 
+/* When commands go out: at once on a new motion reading, never closer than the minimum gap, and on the timer without one. */
+void testCommandTiming()
+{
+    CommandTiming timer(1000U);
+    check(!timer.due(1029U, 0U) && timer.due(1030U, 0U) && !timer.due(1059U, 0U) && timer.due(1060U, 0U), "timing: with no motion data a command every 30 ms");
+    check(timer.due(1073U, 2U) && !timer.due(1074U, 2U), "timing: a new motion reading is answered at once, and once");
+    check(!timer.due(1078U, 4U) && !timer.due(1082U, 4U) && timer.due(1083U, 4U), "timing: a reading that follows closely waits for the 10 ms gap");
+    check(!timer.due(1090U, 5U), "timing: a slot being written is no reading");
+    check(!timer.due(1113U, 4U) && !timer.due(1127U, 4U) && timer.due(1128U, 4U), "timing: while readings flow, the timer waits 45 ms for the next one");
+    check(timer.due(1173U, 4U) && !timer.due(1202U, 4U) && timer.due(1203U, 4U), "timing: when they stop, it returns to every 30 ms");
+    check((timer.waitMs(1203U) == 30U) && (timer.waitMs(1240U) == 0U), "timing: it says how long until the timer sends");
+}
+
 void testSimVehicle()
 {
     sdv::sim::SimVehicle vehicle;
@@ -393,7 +431,7 @@ void testSimVehicle()
     for (; t < 3000; t += 50) {
         vehicle.command(go, t);
     }
-    check((vehicle.gear() == 'D') && (vehicle.speedMmPerS() == 750U) && !vehicle.inOwnSafeState(), "vehicle model: 50 % throttle gives 750 mm/s after a second or two; the gear changed at standstill");
+    check((vehicle.gear() == 'D') && (vehicle.speedMmPerS() == 9000U) && !vehicle.inOwnSafeState(), "vehicle model: 50 % throttle gives 9 m/s (full-size) after a second or two; the gear changed at standstill");
     sdv::sim::DriveCommand reverse = go;
     reverse.gear = 'R';
     vehicle.command(reverse, t);
@@ -404,7 +442,7 @@ void testSimVehicle()
     for (uint32_t end = t + 1500; t < end; t += 50) {
         vehicle.command(stop, t);
     }
-    check(vehicle.speedMmPerS() == 0U, "vehicle model: 50 % brake stops it within 1.5 s (1000 mm/s squared)");
+    check(vehicle.speedMmPerS() == 0U, "vehicle model: 50 % brake stops it within 1.5 s (12 m/s squared)");
     sdv::sim::DriveCommand keep = stop;
     keep.gear = kGearKeep;
     vehicle.command(keep, t);
@@ -415,7 +453,7 @@ void testSimVehicle()
     }
     const uint16_t before = vehicle.speedMmPerS();
     const Frame silent = vehicle.drive(t + 700);   // no command for 700 ms
-    check((before == 750U) && vehicle.inOwnSafeState() && (vehicle.speedMmPerS() < before) && ((silent.payload[5] & sdv::sim::kLightHazard) != 0U),
+    check((before == 9000U) && vehicle.inOwnSafeState() && (vehicle.speedMmPerS() < before) && ((silent.payload[5] & sdv::sim::kLightHazard) != 0U),
           "vehicle model: commands that stop arriving put it in its own safe state: it brakes by itself and shows its hazard lights");
 }
 
@@ -462,7 +500,7 @@ void testRelay()
 void testSimNode()
 {
     sdv::sim::SimNode node;
-    size_t perType[4] = {};
+    size_t perType[6] = {};
     bool countersInOrder = true;
     bool onlyOnPeriod = true;
     uint32_t nextVehicle = 0;
@@ -481,8 +519,9 @@ void testSimNode()
             countersInOrder = countersInOrder && (f.counter == next++) && (f.timestampMs == nowMs);
         }
     }
-    check(onlyOnPeriod && (perType[kTypeVehicleState] == 20U) && (perType[kTypeRemoteDemands] == 20U) && (perType[kTypeVehicleDrive] == 10U),
-          "sim node: polled every millisecond for 1 s it sends 20 vehicle states, 20 remote demands and 10 drive states, only when a period ends");
+    check(onlyOnPeriod && (perType[kTypeVehicleState] == 33U) && (perType[kTypeRemoteDemands] == 33U) && (perType[kTypeVehicleDrive] == 17U) &&
+              (perType[kTypeVehicleMotion] == 33U),
+          "sim node: polled every millisecond for 1 s it sends 33 vehicle states, 33 motion readings, 33 remote demands and 17 drive states, only when a period ends");
     check(countersInOrder, "sim node: one counter for the vehicle's two types and one for the remote, in order, each frame stamped with the time it was made");
 
     uint8_t raw[sdv::link::kMaxRawSize];
@@ -508,17 +547,20 @@ void testClosedLoop()
     initialise(region);
     SafetyCore core(region);
     sdv::sim::SimNode node;
+    Assist assist;
+    GearGuard gear;
     sdv::esp32::UsbFrameAssembler relay;
     uint32_t commandCounter = 0;
     uint16_t topSpeed = 0;
     bool safeStateAfterStart = false;
     uint64_t commandsSent = 0;
-    for (uint32_t nowMs = 50U; nowMs <= 30000U; nowMs += 50U) {
+    for (uint32_t nowMs = 30U; nowMs <= 30000U; nowMs += 30U) {
         const sdv::sim::SimNode::Due due = node.poll(nowMs);
         for (size_t i = 0; i < due.packetCount; ++i) {
             sendPacket(core, due.packets[i], nowMs);
         }
-        const Decision decision = decide(region, nowMs);   // the core's side: every 50 ms
+        Decision decision = decide(region, nowMs, gear);   // the core's side: once a command period
+        assist.apply(region, nowMs, decision.command);
         uint8_t wire[sdv::link::kMaxWireSize];
         const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire));
         ++commandsSent;
@@ -538,8 +580,141 @@ void testClosedLoop()
         refusals += region.counters.rejected[i].load();
     }
     check((refusals == 0U) && (region.counters.framesMissing.load() == 0U), "closed loop: 30 s, nothing refused and nothing missing on the way in");
-    check(!safeStateAfterStart && (commandsSent == 600U), "closed loop: after the first second the vehicle is never in its own safe state: the commands arrive in time");
+    check(!safeStateAfterStart && (commandsSent == 1000U), "closed loop: after the first second the vehicle is never in its own safe state: the commands arrive in time");
     check(topSpeed > 300U, "closed loop: once the remote asks for Drive and throttle, the vehicle's speed follows the commands the core sent back");
+}
+
+/* One sample for the stability control: driving at `speed`, the front wheels at `front`, the vehicle following them except for `extraYaw`. */
+StabilityInput driving(uint32_t sample, float speedMps, float frontRad, float extraYaw, bool reversing = false)
+{
+    const float yaw = speedMps * std::tan(frontRad) / sdv::calibration::kVehicleWheelbaseM;
+    StabilityInput in;
+    in.nowMs = 1000U + (50U * sample);
+    in.speedValid = true;
+    in.speedMps = speedMps;
+    in.speedAtMs = in.nowMs;
+    in.speedCounter = sample;
+    in.speedTimeMs = static_cast<uint32_t>(in.nowMs);
+    in.reversing = reversing;
+    in.motionValid = true;
+    in.ayMps2 = (speedMps * yaw) + (((sample % 2U) == 0U) ? 0.01F : -0.01F);   // never quite the same twice
+    in.yawRateRadps = yaw + extraYaw;
+    in.motionAtMs = in.nowMs;
+    in.motionCounter = sample;
+    in.motionTimeMs = static_cast<uint32_t>(in.nowMs);
+    in.frontAngleRad = frontRad;
+    return in;
+}
+
+/* What the whole-loop tests do not reach: the calibration's use, reversing, the grip limit and the limits of emergency braking. */
+void testSafetyFunctions()
+{
+    namespace cal = sdv::calibration;
+    check((std::fabs(cal::kVehicleWheelbaseM - 4.2F) < 0.001F) && (std::fabs(cal::kVehicleTrackWidthM - 2.76F) < 0.001F), "calibration: the model's 35 cm and 23 cm at a scale of 12");
+    Stability reversing;
+    StabilityOutput out;
+    for (uint32_t k = 0U; k < 40U; ++k) {
+        out = reversing.step(driving(k, 14.0F, 0.2F, 0.8F, true));
+    }
+    check((out.state == StabilityState::LowSpeed) && (out.rearAngleDeciDeg == 0) && (out.brakePct == 0U), "stability: reversing, it does not act");
+    Stability limited;
+    bool within = true;
+    for (uint32_t k = 0U; k < 60U; ++k) {
+        out = limited.step(driving(k, 14.0F, 0.0F, 3.0F));
+        within = within && (std::fabs(static_cast<float>(out.rearAngleDeciDeg)) <= ((10.0F * cal::kSteeringRearMaxDeg) + 0.5F));
+    }
+    check(within && (out.state == StabilityState::Oversteer) && (out.rearAngleDeciDeg > 0), "stability: against a large yaw to the left the rear goes left, never beyond its limit");
+    Stability grip;
+    for (uint32_t k = 0U; k < 40U; ++k) {   // the wheels ask for far more than the tyres give: the vehicle yaws at the grip limit, runs wide, and must not be steered into more
+        StabilityInput in = driving(k, 30.0F, 0.4F, 0.0F);
+        in.yawRateRadps = cal::kStabilityGripLatMaxMps2 / 30.0F;
+        in.ayMps2 = cal::kStabilityGripLatMaxMps2 + (((k % 2U) == 0U) ? 0.01F : -0.01F);
+        out = grip.step(in);
+    }
+    check((out.state == StabilityState::Understeer) && (out.brakePct > 0U) && (out.rearAngleDeciDeg == 0), "stability: beyond the grip limit it brakes and keeps the rear straight");
+
+    check(stoppingDistanceM(0.0F) == cal::kAebMarginM && (stoppingDistanceM(20.0F) > (2.0F * stoppingDistanceM(10.0F) - cal::kAebMarginM)),
+          "emergency braking: the distance needed grows faster than the speed");
+    const auto sample = [](uint32_t k, uint8_t gear, float speedMps, float distanceM, uint8_t throttle) {
+        BrakeInput in;
+        in.nowMs = 1000U + (50U * k);
+        in.dataValid = true;
+        in.counter = k;
+        in.speedMps = speedMps;
+        in.cornerM = {distanceM, distanceM, 60.0F, 60.0F};
+        in.gear = gear;
+        in.throttleKnown = true;
+        in.throttlePct = throttle;
+        return in;
+    };
+    EmergencyBrake neutral;
+    EmergencyBrake standing;
+    EmergencyBrake once;
+    bool quiet = true;
+    for (uint32_t k = 0U; k < 10U; ++k) {
+        quiet = quiet && !neutral.step(sample(k, 'N', 10.0F, 1.0F, 50U)).braking && !standing.step(sample(k, 'D', 0.0F, 1.0F, 50U)).braking &&
+                !once.step(sample(k, 'D', 10.0F, (k == 4U) ? 1.0F : 60.0F, 50U)).braking;
+    }
+    check(quiet, "emergency braking: not in Neutral, not at a standstill, and not for a single close reading");
+    EmergencyBrake held;
+    bool stays = false;
+    for (uint32_t k = 0U; k < 40U; ++k) {
+        stays = held.step(sample(k, 'D', 10.0F, 1.0F, 100U)).braking;
+    }
+    check(stays, "emergency braking: a throttle that is simply held down does not override it");
+    // held at 50 % when the braking begins; each reading is 50 ms after the one before
+    struct Pedal {
+        EmergencyBrake brake{};
+        uint32_t k = 0U;
+        bool at(uint8_t throttle, uint32_t readings = 4U)
+        {
+            bool braking = true;
+            for (uint32_t n = 0U; n < readings; ++n) {
+                BrakeInput in;
+                in.nowMs = 1000U + (50U * k);
+                in.dataValid = true;
+                in.counter = k++;
+                in.speedMps = 10.0F;
+                in.cornerM = {1.0F, 1.0F, 60.0F, 60.0F};
+                in.gear = 'D';
+                in.throttleKnown = true;
+                in.throttlePct = throttle;
+                braking = brake.step(in).braking;
+            }
+            return braking;
+        }
+    };
+    check((pumpTopPct(50U) == 60U) && (pumpTopPct(60U) == 73U) && (pumpTopPct(80U) == 95U) && (pumpTopPct(20U) == 26U) && (pumpTopPct(9U) == 0U) && (pumpTopPct(91U) == 0U),
+          "override: the top of a pump is 1.3 times the held throttle less 5 points, full throttle at most, always clear of the margin; none below 10 % or above 90 %");
+    Pedal twice;
+    const bool before = twice.at(50U) && twice.at(65U) && twice.at(50U) && twice.at(65U);
+    check(before && !twice.at(50U, 1U), "override: 50, 65, 50, 65, 50 % deactivates the braking, at the second return");
+    bool off = true;
+    off = !twice.at(50U, static_cast<uint32_t>((cal::kAebOverrideS * 20.0F) - 3.0F)) && off;
+    check(off && twice.at(50U, 8U), "override: it stays off for the override time and comes back by itself");
+    Pedal rough;
+    check(rough.at(50U) && rough.at(61U) && rough.at(45U) && rough.at(72U) && !rough.at(55U), "override: an imprecise trigger counts within 5 points, and a pump may go higher");
+    Pedal small;
+    check(small.at(50U) && small.at(59U) && small.at(50U) && small.at(59U) && small.at(50U), "override: pumps that stay short of the top do nothing");
+    Pedal single;
+    check(single.at(50U) && single.at(65U) && single.at(50U, 100U), "override: one pump does nothing");
+    Pedal slow;
+    check(slow.at(50U) && slow.at(65U) && slow.at(50U, 70U) && slow.at(65U) && slow.at(50U), "override: a second pump after more than 3 s does not complete the first");
+    check(!(slow.at(65U) && slow.at(50U)), "override: two pumps in time after that do");
+    Pedal letGo;
+    check(letGo.at(50U) && letGo.at(65U) && letGo.at(50U) && letGo.at(0U) && letGo.at(65U) && letGo.at(50U), "override: letting go cancels the sequence");
+    Pedal elsewhere;
+    check(elsewhere.at(50U) && elsewhere.at(65U) && elsewhere.at(30U) && elsewhere.at(65U) && elsewhere.at(30U), "override: coming back elsewhere than the held throttle does not count");
+    Pedal steady;
+    bool kept = steady.at(20U);
+    for (uint32_t n = 0U; n < 10U; ++n) {
+        kept = steady.at(25U, 1U) && steady.at(15U, 1U) && kept;
+    }
+    check(kept, "override: a trigger that wavers by the margin never counts");
+    BrakeInput lost = sample(40U, 'D', 10.0F, 1.0F, 100U);
+    lost.dataValid = false;
+    const BrakeOutput blind = held.step(lost);
+    check(blind.braking && blind.unavailable, "emergency braking: distances lost during a braking: it goes on, and says it cannot see");
 }
 
 /* How the loop of runTests() distorts what the sender hears, to see that the runner can fail a test. */
@@ -587,6 +762,12 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
     initialise(region);
     std::optional<SafetyCore> core;
     core.emplace(region);
+    std::optional<Assist> assist;
+    assist.emplace();
+    std::optional<CommandTiming> timing;
+    timing.emplace(0U);
+    std::optional<GearGuard> gear;
+    gear.emplace();
     sdv::sim::SimNode node;
     sdv::injection::Runner runner;
     sdv::esp32::UsbFrameAssembler relay;
@@ -599,7 +780,7 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
     Run run;
     uint32_t commandCounter = 0;
     bool stuck = false;
-    for (uint32_t nowMs = 10U; nowMs <= 240000U; nowMs += 10U) {
+    for (uint32_t nowMs = 10U; nowMs <= 600000U; nowMs += 10U) {
         if (nowMs == 1000U) {
             runner.begin(selection, nowMs);
         }
@@ -614,6 +795,9 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
             new (&region) Region();
             initialise(region);
             core.emplace(region);
+            assist.emplace();
+            timing.emplace(nowMs);
+            gear.emplace();
         }
         const sdv::sim::SimNode::Due due = node.poll(nowMs);
         for (size_t i = 0; coreRuns && (i < due.packetCount); ++i) {
@@ -644,10 +828,11 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
                 publish(region.remote, demands, nowMs);
             }
         }
-        if (((nowMs % 50U) != 0U) || (nowMs < awayUntilMs)) {
+        if ((nowMs < awayUntilMs) || !timing->due(nowMs, region.motion.sequence.load())) {
             continue;
         }
-        const Decision decision = decide(region, nowMs);
+        Decision decision = decide(region, nowMs, *gear);
+        assist->apply(region, nowMs, decision.command);
         uint8_t wire[sdv::link::kMaxWireSize];
         const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire), sdv::fault::noted(report, nowMs));
         for (size_t i = 0; i < size; ++i) {
@@ -703,10 +888,11 @@ void testInjection()
         const char* reason;   // nullptr: passes
     };
     constexpr Expected kExpected[] = {
-        {6U, nullptr}, {1U, nullptr}, {2U, nullptr}, {7U, nullptr}, {19U, nullptr}, {8U, "the old demand was used"}, {9U, "the core took old data as current"},
+        {24U, nullptr}, {6U, nullptr}, {1U, nullptr}, {2U, nullptr}, {7U, nullptr}, {19U, nullptr}, {8U, "the old demand was used"}, {9U, "the core took old data as current"},
         {4U, nullptr}, {5U, nullptr}, {10U, nullptr}, {11U, "the steering swung back and forth"}, {12U, nullptr}, {13U, nullptr},
-        {14U, "Park was commanded while the vehicle moved, after the fault was over"}, {15U, nullptr}, {16U, nullptr},
-        {17U, "Park was commanded while the vehicle moved"}, {18U, "the core did not brake in time"}, {20U, "the commands stopped for longer than the limit"},
+        {14U, nullptr}, {15U, nullptr}, {16U, nullptr},
+        {17U, "Park was commanded while the vehicle moved"}, {18U, nullptr}, {39U, nullptr}, {40U, nullptr}, {47U, nullptr}, {41U, nullptr}, {45U, nullptr}, {25U, nullptr}, {26U, nullptr}, {27U, nullptr}, {28U, nullptr},
+        {29U, nullptr}, {30U, nullptr}, {31U, nullptr}, {32U, nullptr}, {33U, nullptr}, {34U, nullptr}, {35U, nullptr}, {36U, nullptr}, {37U, nullptr}, {38U, nullptr}, {42U, nullptr}, {43U, nullptr}, {44U, nullptr}, {46U, nullptr}, {20U, "the commands stopped for longer than the limit"},
         {21U, nullptr}, {22U, "the commands stopped for longer than the limit"}, {23U, "a demand written by another program was commanded"}};
     static_assert(sizeof(kExpected) / sizeof(kExpected[0]) == sdv::injection::kTestCount, "a verdict for every test");
     for (const Expected& expected : kExpected) {
@@ -717,19 +903,19 @@ void testInjection()
                                  ((got != nullptr) && !asExpected ? std::string(" [got: ") + got->reason + "]" : std::string());
         check(asExpected, what.c_str());
     }
-    check(all.done(13U, 9U, 0U), "run -a: thirteen pass and nine fail against the present core");
+    check(all.done(39U, 7U, 0U), "run -a: thirty-nine pass and seven fail against the present core");
     check((all.finished(20U) != nullptr) && all.finished(20U)->piReported && all.finished(22U)->piReported && (all.finished(20U)->longestGapMs >= 1400U) &&
               (all.finished(21U)->longestGapMs <= 100U),
           "faults in the Pi: reported also by a core that was away; a killed core leaves a gap, a load below its priority none");
     // the counters of a run without the faults inside the Pi: a killed core starts them again from zero
     const Run onLink = runTests(sdv::injection::selectAll() & ~sdv::injection::selectGroup(sdv::injection::Group::Pi));
-    check((onLink.refused[at(Reject::DecodeBadCrc)] == 91U) && (onLink.refused[at(Reject::Repeated)] == 60U) && (onLink.refused[at(Reject::BadLength)] == 30U) &&
-              (onLink.refused[at(Reject::UnknownType)] == 30U) && (onLink.restarts == 1U) && (onLink.missing == 671U),
-          "the faults on the link: the core refused 91 damaged, 60 repeated, 30 short and 30 unknown frames, took the replayed frames for one restart, and counted 671 missing");
+    check((onLink.refused[at(Reject::DecodeBadCrc)] == 251U) && (onLink.refused[at(Reject::Repeated)] == 100U) && (onLink.refused[at(Reject::BadLength)] == 50U) &&
+              (onLink.refused[at(Reject::UnknownType)] == 50U) && (onLink.restarts == 1U) && (onLink.missing == 1304U),
+          "the faults on the link: the core refused 251 damaged, 100 repeated, 50 short and 50 unknown frames, took the replayed frames for one restart, and counted 1304 missing");
     const sdv::injection::Event* one = all.finished(1U);
     const sdv::injection::Event* silent = all.finished(4U);
     check((one != nullptr) && !one->safeStateSeen && (one->framesAffected == 1U) && (silent != nullptr) && silent->safeStateSeen && (silent->safeStateAfterMs >= 400U) &&
-              (silent->safeStateAfterMs <= 550U) && (silent->normalAfterMs >= 3000U) && (silent->normalAfterMs <= 3300U) && (silent->framesAffected == 90U),
+              (silent->safeStateAfterMs <= 550U) && (silent->normalAfterMs >= 3000U) && (silent->normalAfterMs <= 3300U) && (silent->framesAffected == 250U),
           "results: one damaged frame and no reaction; a silent vehicle, the safe state within 0.55 s and normal again after about 3 s");
     std::vector<uint16_t> ids;
     for (const sdv::injection::Test& test : sdv::injection::kCatalogue) {
@@ -753,7 +939,7 @@ void testInjection()
               !alone.finished(20U)->piReported,
           "without the fault agent no fault inside the Pi passes or fails: all four are reported as not run");
     const Run standing = runTests(sdv::injection::selectTest(18U), Hearing::Standing);
-    check(standing.done(0U, 0U, 1U) && (std::string(standing.finished(18U)->reason) == "the simulated vehicle was not moving"),
+    check(standing.done(0U, 0U, 1U) && (std::string(standing.finished(18U)->reason) == "the simulated vehicle was not moving fast enough"),
           "a test that needs a moving vehicle is not run on a standing one");
 }
 
@@ -787,7 +973,10 @@ void testSimulatedSignals()
     check((sdv::sim::kUnitVehicle == kUnitVehicle) && (sdv::sim::kUnitRemote == kUnitRemote) && (sdv::sim::kTypeVehicleState == kTypeVehicleState) &&
               (sdv::sim::kTypeVehicleDrive == kTypeVehicleDrive) && (sdv::sim::kTypeRemoteDemands == kTypeRemoteDemands) &&
               (sdv::sim::kVehicleStateLength == kVehicleStateLength) && (sdv::sim::kVehicleDriveLength == kVehicleDriveLength) &&
-              (sdv::sim::kRemoteDemandsLength == kRemoteDemandsLength),
+              (sdv::sim::kRemoteDemandsLength == kRemoteDemandsLength) && (sdv::sim::kTypeVehicleMotion == kTypeVehicleMotion) &&
+              (sdv::sim::kVehicleMotionLength == kVehicleMotionLength) && (sdv::sim::kMotionSteeringValid == kMotionSteeringValid) &&
+              (sdv::sim::kFlagEmergencyBraking == kFlagEmergencyBraking) && (sdv::sim::kFlagEmergencyUnavailable == kFlagEmergencyUnavailable) &&
+              (sdv::sim::kFlagStabilityUnavailable == kFlagStabilityUnavailable) && (sdv::sim::kButtonRally == kButtonRally),
           "sim: the simulator and the core agree on units, types and lengths");
 
     static Region region;
@@ -832,6 +1021,9 @@ void testSimulatedSignals()
 
 int main()
 {
+    testSafetyFunctions();
+    testCommandTiming();
+    testGearGuard();
     testChecker();
     testCore();
     testSimulatedSignals();

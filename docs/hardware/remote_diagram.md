@@ -1,7 +1,7 @@
 # Remote control diagram
 
-Status: draft, 2026-11-04. The remote is an ESP32 with an ADS1115 that reads three
-potentiometers and a steering trim potentiometer, a joystick read as digital inputs,
+Status: draft, 2026-11-04; joystick updated 2026-12-02. The remote is an ESP32 with an ADS1115 that reads three
+potentiometers and a steering trim potentiometer, an analog joystick used as a digital one,
 and a recentre button. The ESP32
 pin plan is in [remote_pinout.md](remote_pinout.md). It is powered from a slim power bank through the dev
 board's USB port, and the board's own regulator makes the 3.3 V. The battery level is
@@ -20,10 +20,10 @@ bank is tested with the remote running. See section 6 of the [README](../../READ
   │  cruise   │  │            │  │            │  │            │
   │ press:    │  │            │  │            │  │            │
   │  horn     │  │ potentio-  │  │ potentio-  │  │ potentio-  │
-  │ (digital) │  │ meter      │  │ meter      │  │ meter      │
+  │ (2 axes + │  │ meter      │  │ meter      │  │ meter      │
   └─────┬─────┘  └─────┬──────┘  └─────┬──────┘  └─────┬──────┘
-        │ 5 digital    │ analog        │ analog        │ analog
-        │              ▼               ▼               ▼
+        │ 2 analog,    │ analog        │ analog        │ analog
+        │ 1 digital    ▼               ▼               ▼
         │        ┌────────────────────────────────────────────┐   ┌──────────┐
         │        │       ADS1115: steer, thr/brk, PRND, trim  │◄──│ TRIM pot │
         │        └─────────────────────┬──────────────────────┘   └──────────┘

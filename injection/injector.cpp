@@ -7,6 +7,7 @@ namespace {
 constexpr std::uint8_t kVehicleUnit = 1U;
 constexpr std::uint8_t kRemoteUnit = 2U;
 constexpr std::uint8_t kDriveStateType = 2U;
+constexpr std::uint8_t kMotionType = 5U;
 constexpr std::uint8_t kUnknownType = 99U;
 
 bool matches(Target target, const sdv::link::Frame& frame) noexcept
@@ -16,6 +17,8 @@ bool matches(Target target, const sdv::link::Frame& frame) noexcept
             return frame.unit == kVehicleUnit;
         case Target::VehicleDrive:
             return (frame.unit == kVehicleUnit) && (frame.type == kDriveStateType);
+        case Target::VehicleMotion:
+            return (frame.unit == kVehicleUnit) && (frame.type == kMotionType);
         case Target::Remote:
             break;
     }
@@ -81,7 +84,19 @@ bool Injector::inputs(std::uint32_t nowMs, Inputs& out) const noexcept
     if (test != nullptr) {
         const bool later = (test->switchMs != 0U) && ((nowMs - startedMs_) >= test->switchMs);
         out.demands = later ? test->second : test->first;
+        const std::uint32_t since = nowMs - startedMs_;
+        if ((test->pumps != 0U) && (since >= test->pumpFromMs)) {
+            const std::uint32_t pumping = since - test->pumpFromMs;
+            if ((pumping < (static_cast<std::uint32_t>(test->pumps) * 2U * kPumpMs)) && ((pumping % (2U * kPumpMs)) < kPumpMs)) {
+                out.demands.throttlePct = test->pumpPct;
+            }
+        }
         out.sensor = test->sensor;
+        const std::uint32_t elapsed = nowMs - startedMs_;
+        const bool changing = (elapsed >= test->motionFromMs) && ((test->motionForMs == 0U) || (elapsed < (static_cast<std::uint32_t>(test->motionFromMs) + test->motionForMs)));
+        out.motion = changing ? test->motion : Motion::AsModelled;
+        out.elapsedMs = changing ? (elapsed - test->motionFromMs) : 0U;
+        out.secondPulse = (test->pulseMs != 0U) && (((elapsed / test->pulseMs) % 2U) != 0U);
         return true;
     }
     out.demands = prepared_->before;

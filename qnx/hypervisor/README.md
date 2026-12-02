@@ -115,9 +115,10 @@ something to show.
 | The fault agent's record (development image) | `/tmp/fault_agent.log` |
 | Flaw files, one directory per boot | `/boot/flaws/boot_<n>/` on the card |
 | Priorities | safety core 50, auditor 40, cluster 25 |
+| The auditor's limits | locked to processor 3, user and group 60 ([auditor.md](../../docs/architecture/auditor.md)) |
 
 Switches: a file `/boot/no-vehicle` on the card turns the chain off; `cluster_MODE=` (empty) in `/boot/demo.local` gives the cluster random data that needs no
-vehicle; `/tmp/chain.stop` stops the supervisors once their processes exit. Everything the chain starts runs as root.
+vehicle; `/tmp/chain.stop` stops the supervisors once their processes exit. Everything the chain starts runs as root except the auditor.
 
 Programs put into `/tmp/dev` are used before the image's, but a shell remembers where it found a program: to use them in a running system, start the script
 again (a copy without its `devc-serusb` line, after `/tmp/chain.stop` has stopped the running one), as was done for the development programs on 2026-11-28.
@@ -127,6 +128,9 @@ reaction of the safety concept to a lost core, in which the gateway tells the ve
 
 Tried on the Pi:
 
+- **2026-12-02, development image copied to the card over SSH and booted from it:** the core, the auditor and the fault agent started by themselves, the auditor as user 60 on
+  processor 3; one run of all 46 fault injection tests gave 38 passes and 8 failures, the auditor wrote flaw files to the card, and with the auditor made to run away test 40
+  still passed.
 - **2026-11-26, from its memory disk, on the previous image**, with the gateway on a USB port in its simulation build: the script started the three programs, the core was
   in its normal mode within seconds, the cluster in live mode read the region, and a killed core was started again within a second (the auditor wrote the flaw file).
 - **2026-11-26, same setup, the gateway unplugged and plugged in again:** the core exited when the port disappeared and was started again when it came back (10 s after

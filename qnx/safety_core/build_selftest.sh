@@ -9,5 +9,7 @@ COMMON="$HERE/../../esp32/common"
 INJECTION="$HERE/../../injection"
 # -DSDV_FAULT_INJECTION: the development build of the core, which the whole list of tests needs; the agent's decisions are part of the loop
 AGENT="$HERE/../fault_agent"
-g++ $STRICT -DSDV_FAULT_INJECTION -I"$LINK" -I"$COMMON" -I"$INJECTION" -I"$AGENT" -o "$OUT/core_selftest" core_selftest.cpp control_logic.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "$COMMON/sim_signals.cpp" "$COMMON/sim_node.cpp" "$COMMON/relay_rx.cpp" "$INJECTION/injector.cpp" "$INJECTION/runner.cpp" "$INJECTION/judge.cpp" "$AGENT/agent_logic.cpp" "$LINK/frame.cpp"
+CONFIG="$HERE/../../config"
+python3 "$CONFIG/generate_calibration.py" --check
+g++ $STRICT -DSDV_FAULT_INJECTION -I"$CONFIG" -I"$LINK" -I"$COMMON" -I"$INJECTION" -I"$AGENT" -o "$OUT/core_selftest" core_selftest.cpp assist.cpp stability.cpp emergency_brake.cpp control_logic.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "$COMMON/sim_signals.cpp" "$COMMON/sim_node.cpp" "$COMMON/relay_rx.cpp" "$INJECTION/injector.cpp" "$INJECTION/runner.cpp" "$INJECTION/judge.cpp" "$AGENT/agent_logic.cpp" "$LINK/frame.cpp"
 "$OUT/core_selftest"

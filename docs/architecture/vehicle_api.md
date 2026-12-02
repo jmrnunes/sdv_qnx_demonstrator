@@ -136,6 +136,10 @@ its 50 ms cycle leaves no margin against the 550 ms of SG-012 (FM-009).
 
 ### 5.3 Vehicle motion (32)
 
+**Out of date since 2026-12-02** in two points, which the code (type 5 of [link_frame.md](link_frame.md)) already follows and this draft has not been rewritten
+for: the vehicle sends **full-size** values, with **gravity removed** from the accelerations, in cm/s²; and it reports the **front steering angle** it applied,
+while the core commands the rear as an **angle**.
+
 | Offset | Type | Field | Unit, values | Validity bit |
 |---|---|---|---|---|
 | 0 | u8 | validity | bit set | |

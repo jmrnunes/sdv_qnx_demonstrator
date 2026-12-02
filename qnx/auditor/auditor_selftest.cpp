@@ -320,6 +320,7 @@ void testWithTheRealCore()
         }
     };
     std::vector<Event> firstAfterSilence;
+    GearGuard gear;
     for (uint32_t nowMs = 0; nowMs < 20000U; nowMs += 50U) {
         if (nowMs == 12000U) {
             remoteSilent = true;   // the remote stops sending
@@ -337,7 +338,7 @@ void testWithTheRealCore()
             drive.counter = counterVehicle++;
             feed(drive, nowMs);
         }
-        const Decision decision = decide(region, nowMs);
+        const Decision decision = decide(region, nowMs, gear);
         region.counters.commandMode.store(static_cast<uint32_t>(decision.mode));
         region.counters.commandsSent.store(region.counters.commandsSent.load() + 1U);
         uint8_t wire[sdv::link::kMaxWireSize];

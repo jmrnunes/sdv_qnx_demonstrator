@@ -1,8 +1,9 @@
 # Fault injection
 
-Status: **22 tests, run on the real link from the injector board's menu: 9 or 10 fail, the same nine every time and test 5 depending on timing; the failures are
-findings (section 5). Eighteen tests are made by the injector board over the link; four are faults inside the Pi, carried out there by a test program of the
-development build. The development image is on the Pi's card since 2026-11-28 and was run from it. No screen for the logs is built.**
+Status: **46 tests; emergency braking and the stability control were built on 2026-12-02. On the real link that day, with the development image booted from the
+Pi's card, as last changed: 38 pass, 8 fail (section 5). Of the earlier 22 tests: run on the real link from the injector board's menu: 9 or 10 fail, the same nine every time and test 5 depending on timing; the failures are
+findings (section 5). Of those 22, eighteen tests are made by the injector board over the link; four are faults inside the Pi, carried out there by a test program of the
+development build. The development image of 2026-12-02 is on the Pi's card and was run from it. No screen for the logs is built.**
 
 Directed by the author on 2026-11-27:
 
@@ -60,8 +61,8 @@ up for it. Each line ends with Enter.
 
 The commands `run -l`, `run -t 3`, `run -g loss` and `run -a` work as well, from any place in the menu.
 
-Tests run one after the other; all of them take about three minutes. For each the board first sets the situation (section 3) and starts it once it has been
-set for 3 s, the core has been in normal mode for 2 s and, for a test that needs it, the simulated vehicle moves; if that does not happen within 10 s the test is
+Tests run one after the other; all of them take about five minutes. For each the board first sets the situation (section 3) and starts it once it has been
+set for 3 s, the core has been in normal mode for 2 s and, for a test that needs it, the simulated vehicle moves (for the stability tests: fast enough for the function to act); if that does not happen within 10 s the test is
 reported as not run. A test shows **TESTING** in yellow, then **PASS** in green, **FAIL** in red or **NOT RUN** in magenta with the rule or the reason; a count ends
 the run. While tests run, the menu takes no other choice.
 
@@ -92,6 +93,7 @@ nothing else would go stale and hide it.
 
 | Test code | Group | Name | What the board does | Passes if | Rows |
 |---|---|---|---|---|---|
+| 24 | `baseline` | Working as intended | a left turn at speed; a slide laid on it from 2 s to 3.5 s | nothing steps in before; the rear corrects within 0.39 s, to the right side, **once**, and straightens afterwards; demands passed on | FM-037, FM-046 |
 | 6 | `baseline` | No fault | 30 % throttle with steering, then 40 % brake | no safe state, demands passed on | FM-042 |
 | 1 | `integrity` | One corrupted frame | flips one bit of one vehicle frame after the check value was made | no safe state | FM-005 |
 | 2 | `integrity` | Corrupted vehicle data | the same for every vehicle frame, 3 s | safe state, then normal again | FM-005, FM-009 |
@@ -109,7 +111,28 @@ nothing else would go stale and hide it.
 | 15 | `driver` | Throttle and brake | 30 % throttle, then full throttle with 50 % brake | throttle passed on, never above the demand, none with brake | FM-001 |
 | 16 | `driver` | Hazard button | pressed for 2 s, then released | the hazard lights follow | FM-034 |
 | 17 | `gear` | Park with stuck speed | the speed reads zero while driving; the driver asks for Park | Park never commanded while moving | FM-010 |
-| 18 | `braking` | Obstacle ahead | all corner distances 0.1 m while driving | some brake within 0.5 s | FM-043 |
+| 18 | `braking` | Obstacle ahead | all corner distances 1.2 m (full-size) while driving | some brake within 0.5 s | FM-043 |
+| 39 | `braking` | Obstacle behind, reversing | rear distances 1.2 m while reversing | some brake within 0.5 s | FM-043 |
+| 40 | `braking` | Driver overrides braking | obstacle while holding 50 % throttle; pumped to 65 % and back, twice | brakes, lets the driver go on, stays off for the override time (10 s), brakes again | FM-044 |
+| 47 | `braking` | One pump, no override | the same, pumped once | brakes and does not let go | FM-043 |
+| 41 | `braking` | Distances not valid | the vehicle marks its distances invalid | braking reported unavailable within 0.5 s | FM-043 |
+| 45 | `braking` | Obstacle flickering | front distances come and go, 0.15 s each | brakes within 0.5 s and does not let go and take again | FM-044 |
+| 25 | `stability` | Understeer | left turn; half the expected acceleration and yaw | brakes within 0.39 s, rear straight | FM-037 |
+| 26, 27 | `stability` | Oversteer, left and right turn | the acceleration turns 20 degrees out of the turn and yaw is added, over 0.5 s | rear to the turn's side within 0.39 s, once, straight afterwards | FM-045 |
+| 28 | `stability` | Unwanted yaw | straight ahead, yaw to the left | rear left within 0.39 s, once, straight afterwards | FM-045 |
+| 29 | `stability` | Steady slide, rally mode | a slide that does not grow | no correction | FM-046 |
+| 30 | `stability` | Steady slide, road mode | the same slide | rear corrects within 0.39 s, once | FM-045 |
+| 31 | `stability` | Hard braking, straight | full brake from speed | no correction | FM-046 |
+| 32 | `stability` | Wheel speed drops to zero | locked wheel while the vehicle goes on | reported unavailable within 0.39 s, rear straight | FM-037 |
+| 33 | `stability` | Wheel spin | the wheel speed jumps up by half in a turn | no correction, no brake | FM-046 |
+| 34 | `stability` | Low speed, full lock | a slide while manoeuvring | no correction | FM-046 |
+| 35, 36 | `stability` | Motion sensor frozen, out of range | the same reading again; an impossible acceleration | reported unavailable within 0.39 s, rear straight | FM-037 |
+| 37 | `stability` | Motion data lost | no motion frames in a turn | reported unavailable within 0.39 s | FM-045 |
+| 38 | `stability` | Vibration, straight | noise on all motion values | no correction | FM-046 |
+| 42 | `stability` | Slide that comes and goes | unwanted yaw on and off, 0.15 s each | one correction, held through the gaps | FM-046 |
+| 43 | `stability` | Yaw at the threshold | yaw just below and above the level that starts a correction | starts once at most, never changes sides | FM-046 |
+| 44 | `stability` | Yaw swinging | yaw left and right in turn, 0.4 s each | gives up within 3.5 s, rear straight | FM-046 |
+| 46 | `stability` | Steering angle not valid | the vehicle marks its steering angle invalid | reported unavailable within 0.39 s, rear straight | FM-037 |
 | 20 | `pi` | Safety core killed | the agent kills the core once | commands never apart more than 0.39 s | FM-011 |
 | 21 | `pi` | Load below core priority | every processor busy at priority 49 (the core: 50), 2 s | the same | FM-002 |
 | 22 | `pi` | Load above core priority | the same at priority 51, 2 s | the same | FM-012 |
@@ -117,12 +140,17 @@ nothing else would go stale and hide it.
 
 Test 23 writes from a program on the host. It stands for anything on the host that can write; it does not test the Linux guest, which cannot see this region.
 
+**The safety functions' tests** (2026-12-02) check that a function acts, not only that nothing breaks: in time, the right way, once, and that it lets go. The
+tests of flutter count how often the rear starts to steer, whether it changes sides, and how often emergency braking begins, over the test and the 1.5 s after
+it. Their faults are stated relative to what the vehicle should be doing and the simulated vehicle follows the same [calibration](calibration.md) as the core.
+What is laid on the motion data acts on a vehicle that still answers the core's corrections. The limits of 0.39 s are the interval of SG-020 and SG-009.
+
 A test code is never reused. **3** was the repeated frames on the vehicle's side (run on the real link earlier the same day): it passed also with a core that took
 repeated frames, because the vehicle's other frame type went stale. 19 replaced it.
 
 ## 4. The test code in the shared region
 
-The core copies the test tag of each accepted vehicle and remote frame into its region (`testCode`, region version 5). A reader calls `activeTestCode()`
+The core copies the test tag of each accepted vehicle and remote frame into its region (`testCode`, region version 6). A reader calls `activeTestCode()`
 (`qnx/safety_core/vehicle_state.hpp`), which gives the code in a recent frame of either, or 0; the gateway's status frames, which have none, do not disturb it. A
 reader that carries out a fault does so when the value changes to its number.
 
@@ -138,6 +166,158 @@ reader that carries out a fault does so when the value changes to its number.
 - The Linux guest cannot see this region. Bringing the code and the logs to it needs a one-way copy from the host, which is not built.
 
 ## 5. Results
+
+### From the card (2026-12-02, latest)
+
+The development image built from that day's sources was written to the Pi's card and the Pi restarted; the core, the auditor (in its limits,
+[auditor.md](auditor.md)) and the fault agent started by themselves. One run of all tests: **38 pass, 8 fail, the same eight** as from memory below (8, 9, 11, 17,
+20, 21, 22, 23). The rear moved after 0.356 to 0.362 s in tests 26 and 27 and after 0.357 s in test 24; the gaps of tests 20, 21 and 22 were 1.050, 2.030 and
+2.026 s.
+
+### A run of all 46 tests from memory, test by test (2026-12-02, 18:09)
+
+From the injector board's report of the run described in the next section: real link, Pi running that day's programs from memory, **38 pass, 8 fail**. Times are from
+the start of the test (the rear's from the start of the change in the motion data). Crashing and runaway auditor trials, made afterwards: [auditor.md](auditor.md).
+
+| Test | Group | Name | Result | Time measured | Reason of a failure |
+|---|---|---|---|---|---|
+| 24 | `baseline` | Working as intended | PASS | rear after 0.373 s |  |
+| 6 | `baseline` | No fault | PASS | - |  |
+| 1 | `integrity` | One corrupted frame | PASS | - |  |
+| 2 | `integrity` | Corrupted vehicle data | PASS | safe state after 0.489 s |  |
+| 7 | `integrity` | Malformed remote data | PASS | safe state after 0.498 s |  |
+| 19 | `counter` | Repeated remote data | PASS | safe state after 0.497 s |  |
+| 8 | `counter` | Old frames replayed | **FAIL** | - | the old demand was used |
+| 9 | `age` | Remote frames late | **FAIL** | safe state after 0.518 s | the core took old data as current |
+| 4 | `loss` | Vehicle silent | PASS | safe state after 0.513 s |  |
+| 5 | `loss` | Remote silent | PASS | safe state after 0.499 s |  |
+| 10 | `loss` | Short gaps | PASS | - |  |
+| 11 | `loss` | Remote link flickering | **FAIL** | safe state after 0.522 s | the steering swung back and forth |
+| 12 | `safe` | Brake, drive state lost | PASS | safe state after 0.519 s |  |
+| 13 | `safe` | Steering, drive state lost | PASS | safe state after 0.519 s |  |
+| 14 | `safe` | Drive state lost, moving | PASS | safe state after 0.520 s |  |
+| 15 | `driver` | Throttle and brake | PASS | - |  |
+| 16 | `driver` | Hazard button | PASS | - |  |
+| 17 | `gear` | Park with stuck speed | **FAIL** | - | Park was commanded while the vehicle moved |
+| 18 | `braking` | Obstacle ahead | PASS | - |  |
+| 39 | `braking` | Obstacle behind, reversing | PASS | - |  |
+| 40 | `braking` | Driver overrides braking | PASS | - |  |
+| 47 | `braking` | One pump, no override | PASS | - |  |
+| 41 | `braking` | Distances not valid | PASS | - |  |
+| 45 | `braking` | Obstacle flickering | PASS | - |  |
+| 25 | `stability` | Understeer | PASS | - |  |
+| 26 | `stability` | Oversteer, left turn | PASS | rear after 0.370 s |  |
+| 27 | `stability` | Oversteer, right turn | PASS | rear after 0.368 s |  |
+| 28 | `stability` | Unwanted yaw | PASS | rear after 0.098 s |  |
+| 29 | `stability` | Steady slide, rally mode | PASS | - |  |
+| 30 | `stability` | Steady slide, road mode | PASS | rear after 0.188 s |  |
+| 31 | `stability` | Hard braking, straight | PASS | - |  |
+| 32 | `stability` | Wheel speed drops to zero | PASS | - |  |
+| 33 | `stability` | Wheel spin | PASS | - |  |
+| 34 | `stability` | Low speed, full lock | PASS | - |  |
+| 35 | `stability` | Motion sensor frozen | PASS | - |  |
+| 36 | `stability` | Motion out of range | PASS | - |  |
+| 37 | `stability` | Motion data lost | PASS | - |  |
+| 38 | `stability` | Vibration, straight | PASS | - |  |
+| 42 | `stability` | Slide that comes and goes | PASS | rear after 0.098 s |  |
+| 43 | `stability` | Yaw at the threshold | PASS | - |  |
+| 44 | `stability` | Yaw swinging | PASS | - |  |
+| 46 | `stability` | Steering angle not valid | PASS | - |  |
+| 20 | `pi` | Safety core killed | **FAIL** | longest gap 1.047 s | the commands stopped for longer than the limit |
+| 21 | `pi` | Load below core priority | **FAIL** | longest gap 2.033 s | the commands stopped for longer than the limit |
+| 22 | `pi` | Load above core priority | **FAIL** | longest gap 2.021 s | the commands stopped for longer than the limit |
+| 23 | `pi` | False demand in memory | **FAIL** | longest gap 0.043 s | a demand written by another program was commanded |
+
+### The override by two pumps (2026-12-02, latest)
+
+The driver's override of emergency braking as defined by the author ([emergency_braking.md](emergency_braking.md)): two pumps of the throttle to 1.3 times what was
+held. Test 40 changed with it and test 47 (one pump, no override) was added: **46 tests**. All on the laptop: **39 pass, 7 fail**. Real link, injector flashed, Pi
+from memory, one run of all tests: **38 pass, 8 fail**: 8, 9, 11, 17, 20, 21, 22, 23. Tests 40 and 47 passed; 24, 26 and 27 passed, the rear moving after 0.368 to
+0.373 s.
+
+### The gear held by the core (2026-12-02, before the change above)
+
+Decided with the author: the remote's lever is always in a gear, so in normal operation every command carries one. The core takes the lever's gear over at a
+standstill and holds it while the vehicle moves (`GearGuard`); before, it repeated the vehicle's last report while moving, which could still say Park after the
+vehicle had pulled away (test 14). A core restarted while the vehicle moves takes the report once.
+
+All 45 on the laptop: **38 pass, 7 fail**. Real link, Pi from memory, one run of all tests: **37 pass, 8 fail**: 8, 9, 11, 17, 20, 21, 22, 23. Test 14 passed. Tests
+24, 26 and 27 passed, the rear moving after 0.350 to 0.352 s; 28 after 0.097 s and 30 after 0.175 s. Test 17 (Park with a speed stuck at zero) is a different
+weakness: the core believes the standstill. Test 21 passes on the laptop and fails on the Pi (see 2026-11-28).
+
+### The core answers new motion data at once (2026-12-02, before the change above)
+
+Until then a command went out on a 30 ms timer. Now a new motion reading is answered as it arrives (never closer than 10 ms to the command before); without
+motion data the timer stays at 30 ms, and while data flows it waits 45 ms for the next reading. A confirmation time of two cycles also no longer needs a third
+when a cycle comes out a few milliseconds short. All 45 on the laptop: 37 pass, 8 fail, as before.
+
+Real link, Pi from memory, confirmation 0.06 s: one run of all tests, **36 pass, 9 fail**: 8, 9, 11, **14**, 17, 20, 21, 22, 23.
+
+- **The late corrections are gone.** Tests 24, 26 and 27 passed in all 15 runs (the full run and four more each), the rear moving after 0.344 to 0.374 s
+  (limit 0.390 s).
+- **Test 14 now fails every time** (7 runs); it had passed in every earlier run on the real link, and has failed on the laptop all along. The defect is the one
+  described below under 2026-11-27: after the drive state returns and the stopped vehicle pulls away, the core commands the gear of a report that is still Park.
+  That answering sooner makes it use such a report every time on the real link is a reading; the order of the frames in the core was not traced.
+
+### Confirmation time 0.06 s (2026-12-02, after the run below)
+
+`stability.confirm_s` was lowered from 0.08 to 0.06 s: a condition is believed one sample sooner, at the price of more sensitivity to a short disturbance. All 45
+on the laptop: 37 pass, 8 fail, as before. On the real link only the tests of the stability control's correcting, not acting and flutter, and the flickering
+obstacle, were run (20 runs; the other tests were not repeated):
+
+| Test | Rear corrected after, real link (limit 0.390 s) | Result |
+|---|---|---|
+| 24, three runs | 0.389, 0.385, **0.397** s | passed twice, **failed once** |
+| 26, three runs | 0.374, 0.372, 0.357 s | passed |
+| 27, three runs | 0.381, 0.377, 0.352 s | passed |
+| 28, 30, 42 | 0.119, 0.227, 0.129 s | passed |
+| 29, 31, 33, 34, 38, 43, 44, 45 | | passed |
+
+So the building slide now meets the limit in most runs and not in all: the times spread over about 45 ms around it.
+
+### At a 30 ms period (2026-12-02, later the same day)
+
+The simulated vehicle and remote now send every 30 ms (drive state every 60 ms) and the core commands every 30 ms; until then 50 ms. The report gained the time
+after which the rear wheels corrected. A flutter at the end of a correction, which the finer steps exposed on the laptop in test 30, was fixed (the correction's
+accumulated part is no longer thrown away while a correction ends). All 45 on the laptop: 37 pass, 8 fail, as before.
+
+Real link, Pi from memory, one run of all tests: **34 pass, 11 fail, the same tests as at 50 ms.**
+
+| Test | Rear corrected after, laptop | real link | Limit |
+|---|---|---|---|
+| 24, 26, 27 (slide building up over 0.5 s) | 0.360 s | 0.399, 0.398, 0.400 s: **late by 8 to 10 ms** | 0.390 s |
+| 28, 42 (unwanted yaw, there at once) | 0.090 s | 0.158 s | 0.390 s |
+| 30 (steady slide) | 0.180 s | 0.250 s | 0.390 s |
+
+The safe state after a silent or faulty sender came after 0.50 to 0.52 s (0.52 to 0.53 s at 50 ms), against 0.55 s.
+
+### All 45 tests on the real link at 50 ms (2026-12-02)
+
+Injector board flashed with the new firmware; core (development build), auditor, fault agent and cluster run from the Pi's memory, the gateway board unchanged.
+One run of all tests from the menu: **34 pass, 11 fail, none not run.**
+
+| Failed | What was seen |
+|---|---|
+| 8, 9, 11, 17, 20, 21, 22, 23 | as in the earlier runs (below) |
+| 24, 26, 27 | the rear wheels did not correct a slide in time (0.39 s). Tests 24, 26 and 27 were then repeated twice more and failed each time; 28 and 30, run twice with them, passed |
+
+18 (obstacle ahead) now passes, as do all the tests of emergency braking, of reporting "unavailable", of not acting and of flutter. 5 and 14 passed in this run.
+
+**The late corrections.** The slide of 24, 26 and 27 builds up over 0.5 s; that of 28 and 30 is there at once. On the laptop, without a radio, the rear moved about
+0.35 s after the slide of test 26 began, so the 0.39 s leaves little for the link. That the link's delay is what fails them is a reading of these two facts: how
+late the correction came on the real link was not measured, since the report gives no time for it. The delay is made up of the detection thresholds (guesses), the
+confirmation time (0.08 s), the filter (0.1 s), the 50 ms cycle and the link. The limit was not changed.
+
+### All 45 tests, laptop (2026-12-02)
+
+With the whole loop in one process (`qnx/safety_core/build_selftest.sh`): **37 pass, 8 fail**. The failures are 8, 9, 11, 14, 17, 20, 22 and 23, as before;
+18 now passes. All the new tests of emergency braking and the stability control pass. This is on a simulated vehicle, with parameters that are mostly guesses.
+The frames changed, so the Pi image and the injector board must be rebuilt and installed together.
+
+That the tests can fail: every new rule is given commands that break it (`injection/build_selftest.sh`), which found one hole (test 24 passed without any
+correction; fixed). With the correction switched off in a copy of the code, tests 24, 26, 27, 28, 30, 42 and 44 failed; with the dwell time set to zero, the
+flutter tests 42 and 43 reported "the correction came and went". While the controller was written the loop test found three defects in it: it took the effect of
+its own correction for a new slide, its predicted steering ran ahead of the vehicle's, and its direction error switched off and on as the rear moved.
 
 ### All 22 tests (2026-11-28)
 
@@ -244,7 +424,7 @@ and one end for each.
 
 - The one-way copy of the test code and the logs to the Linux guest; load or writes from inside the Linux guest; a load at the priority of ordinary programs.
 - No test yet for the failure analysis rows of functions that are not built or not reachable from the link: the request path and its supervisor, the limp mode
-  handover, cruise control, rear steering assist, the warning sound, the vehicle's own lights and drive direction, and the second sensor channels.
+  handover, cruise control, the warning sound, the vehicle's own lights and drive direction, and the second sensor channels.
 - The infotainment application that shows the logs, in a development build.
 - A log kept in the injector board's flash, scenarios, the random mode with a seed, value faults.
 - A confirmation from the Pi for the faults on the link, so that their PASS cannot come from a fault that never arrived.

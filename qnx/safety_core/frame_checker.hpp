@@ -37,7 +37,9 @@ constexpr size_t kVehicleDriveLength = 7U;
 constexpr uint8_t kTypeRemoteDemands = 3U;
 constexpr size_t kRemoteDemandsLength = 5U;
 constexpr uint8_t kTypeDriveCommand = 4U;   // sent by the core (unit 3), not received by it
-constexpr size_t kDriveCommandLength = 5U;
+constexpr size_t kDriveCommandLength = 8U;
+constexpr uint8_t kTypeVehicleMotion = 5U;
+constexpr size_t kVehicleMotionLength = 19U;
 constexpr uint8_t kTypeGatewayStatus = 16U;
 constexpr size_t kGatewayStatusLength = 28U;
 

@@ -1,12 +1,23 @@
 #include "sim_signals.hpp"
 
 #include <array>
+#include <cmath>
+
+#include "calibration_values.hpp"
 
 namespace sdv::sim {
 
 namespace {
 
 using sdv::link::Frame;
+namespace cal = sdv::calibration;
+
+constexpr float kRadPerDegree = 0.01745329F;
+constexpr uint32_t kMmPerSPerThrottlePct = 180U;       // 18 m/s at full throttle
+constexpr uint32_t kGainMmPerS2 = 14400U;              // the fastest it speeds up
+constexpr uint32_t kCoastMmPerS2 = 1200U;
+constexpr float kAccelNoiseMps2 = 0.05F;               // keeps successive readings apart, as a real sensor's noise does
+constexpr float kRateNoiseRadps = 0.004F;
 
 /* A well-mixed 32-bit hash of two numbers (integer finaliser steps), so that neighbouring buckets give unrelated values. */
 uint32_t hash(uint32_t bucket, uint32_t seed)
@@ -47,12 +58,12 @@ uint16_t speedAt(uint32_t nowMs)
     if (gear == 'P' || gear == 'N') {
         return 0;
     }
-    return static_cast<uint16_t>(noise(nowMs, 3000, 11, 0, 1500));   // mm/s: a 1:10 truck at up to 5.4 km/h
+    return static_cast<uint16_t>(noise(nowMs, 3000, 11, 0, 18000));   // mm/s, full-size: up to 65 km/h
 }
 
 uint16_t cornerAt(uint32_t nowMs, uint32_t corner)
 {
-    return static_cast<uint16_t>(noise(nowMs, 4000 + 1500 * corner, 20 + corner, 150, 2000));   // mm
+    return static_cast<uint16_t>(noise(nowMs, 4000 + 1500 * corner, 20 + corner, 1800, 48000));   // mm, full-size
 }
 
 uint8_t batteryAt(uint32_t nowMs)
@@ -109,7 +120,7 @@ uint8_t warningsAt(uint32_t nowMs)
             nearestMm = cornerAt(nowMs, corner);
         }
     }
-    if (nearestMm < 300) {
+    if (nearestMm < 3600) {
         warnings |= kWarnObstacle;
     }
     if (batteryAt(nowMs) < 25) {
@@ -122,6 +133,51 @@ uint8_t warningsAt(uint32_t nowMs)
         warnings |= kWarnAbs;   // a hard stop engages the anti-lock lamp
     }
     return warnings;
+}
+
+/* The vehicle's conversion of a steering wheel demand to the equivalent front angle, from the calibrated table, in radians, positive to the left. */
+float frontRadians(int8_t commandPct)
+{
+    const auto& table = cal::kSteeringWheelTable;
+    const float command = static_cast<float>(commandPct < -100 ? -100 : (commandPct > 100 ? 100 : commandPct));
+    for (size_t k = 1; k < table.size(); ++k) {
+        if (command <= table[k].wheelPct) {
+            const float share = (command - table[k - 1].wheelPct) / (table[k].wheelPct - table[k - 1].wheelPct);
+            return (table[k - 1].angleDeg + share * (table[k].angleDeg - table[k - 1].angleDeg)) * kRadPerDegree;
+        }
+    }
+    return table.back().angleDeg * kRadPerDegree;
+}
+
+float rearRadians(int16_t deciDegrees)
+{
+    return (static_cast<float>(deciDegrees) / 10.0F) * kRadPerDegree;
+}
+
+/* A value between -1 and 1 that changes from reading to reading. */
+float jitter(uint32_t reading, uint32_t seed)
+{
+    return (static_cast<float>(hash(reading, seed) % 2001U) / 1000.0F) - 1.0F;
+}
+
+/* The motion of a vehicle that follows its wheels without sliding. */
+Motion following(uint32_t reading, float speedMps, float axMps2, float frontRad, float rearRad)
+{
+    Motion motion;
+    const float yaw = speedMps * (std::tan(frontRad) - std::tan(rearRad)) / cal::kVehicleWheelbaseM;
+    motion.axMps2 = axMps2 + kAccelNoiseMps2 * jitter(reading, 61);
+    motion.ayMps2 = speedMps * yaw + kAccelNoiseMps2 * jitter(reading, 62);
+    motion.azMps2 = kAccelNoiseMps2 * jitter(reading, 63);
+    motion.rollRateRadps = kRateNoiseRadps * jitter(reading, 64);
+    motion.pitchRateRadps = kRateNoiseRadps * jitter(reading, 65);
+    motion.yawRateRadps = yaw + kRateNoiseRadps * jitter(reading, 66);
+    return motion;
+}
+
+int16_t scaled(float value, float perUnit)
+{
+    const float result = std::round(value * perUnit);
+    return static_cast<int16_t>(result > 32767.0F ? 32767.0F : (result < -32768.0F ? -32768.0F : result));
 }
 
 }  // namespace
@@ -149,7 +205,7 @@ Frame vehicleDrive(uint32_t nowMs)
     f.timestampMs = nowMs;
     f.length = kVehicleDriveLength;
     f.payload[0] = static_cast<uint8_t>(gearAt(nowMs));
-    sdv::link::putLe16(f.payload.data() + 1, static_cast<uint16_t>(static_cast<uint32_t>(speedAt(nowMs)) * 4U));   // rpm: 6000 at 1500 mm/s
+    sdv::link::putLe16(f.payload.data() + 1, static_cast<uint16_t>(static_cast<uint32_t>(speedAt(nowMs)) / 3U));   // rpm: 6000 at 18 m/s
     f.payload[3] = batteryAt(nowMs);
     f.payload[4] = static_cast<uint8_t>(noise(nowMs, 7000, 40, 35, 70));   // degrees C
     f.payload[5] = lightsAt(nowMs);
@@ -172,6 +228,40 @@ Frame remoteDemands(uint32_t nowMs)
     return f;
 }
 
+Frame motionFrame(const Motion& motion, uint32_t nowMs)
+{
+    constexpr float kCmPerM = 100.0F;
+    constexpr float kDeciDegPerRad = 572.9578F;
+    Frame f;
+    f.unit = kUnitVehicle;
+    f.type = kTypeVehicleMotion;
+    f.timestampMs = nowMs;
+    f.length = kVehicleMotionLength;
+    f.payload[0] = motion.validity;
+    const std::array<int16_t, 9> values{scaled(motion.axMps2, kCmPerM),           scaled(motion.ayMps2, kCmPerM),
+                                        scaled(motion.azMps2, kCmPerM),           scaled(motion.rollRateRadps, kDeciDegPerRad),
+                                        scaled(motion.pitchRateRadps, kDeciDegPerRad), scaled(motion.yawRateRadps, kDeciDegPerRad),
+                                        scaled(motion.rollRad, kDeciDegPerRad),   scaled(motion.pitchRad, kDeciDegPerRad),
+                                        scaled(motion.frontSteerRad, kDeciDegPerRad)};
+    for (size_t k = 0; k < values.size(); ++k) {
+        sdv::link::putLe16(f.payload.data() + 1 + 2 * k, static_cast<uint16_t>(values[k]));
+    }
+    return f;
+}
+
+Frame vehicleMotion(uint32_t nowMs)
+{
+    constexpr uint32_t kSpanMs = 100;
+    const uint32_t before = nowMs >= kSpanMs ? nowMs - kSpanMs : 0;
+    const float speed = static_cast<float>(speedAt(nowMs)) / 1000.0F;
+    const float ax = (speed - static_cast<float>(speedAt(before)) / 1000.0F) / (static_cast<float>(kSpanMs) / 1000.0F);
+    const auto steering = static_cast<int8_t>(remoteDemands(nowMs).payload[2]);
+    const float front = frontRadians(steering);
+    Motion motion = following(nowMs, speed, ax, front, 0.0F);
+    motion.frontSteerRad = front;
+    return motionFrame(motion, nowMs);
+}
+
 Frame driveCommandFrame(const DriveCommand& command)
 {
     Frame f;
@@ -183,6 +273,8 @@ Frame driveCommandFrame(const DriveCommand& command)
     f.payload[2] = static_cast<uint8_t>(command.steeringPct);
     f.payload[3] = command.gear;
     f.payload[4] = command.flags;
+    sdv::link::putLe16(f.payload.data() + 5, static_cast<uint16_t>(command.rearAngleDeciDeg));
+    f.payload[7] = command.assistState;
     return f;
 }
 
@@ -196,6 +288,8 @@ bool readDriveCommand(const Frame& frame, DriveCommand& command)
     command.steeringPct = static_cast<int8_t>(frame.payload[2]);
     command.gear = frame.payload[3];
     command.flags = frame.payload[4];
+    command.rearAngleDeciDeg = static_cast<int16_t>(sdv::link::getLe16(frame.payload.data() + 5));
+    command.assistState = frame.payload[7];
     return true;
 }
 
@@ -210,8 +304,8 @@ void SimVehicle::command(const DriveCommand& command, uint32_t nowMs)
     }
 }
 
-/* Speed in mm/s moves towards 15 mm/s per percent of throttle (1500 at 100 %), at most 1200 mm/s^2; a brake of p percent slows it by 20 p mm/s^2; with neither,
- * it coasts down at 100 mm/s^2. In Park and Neutral nothing drives. A missing command for kCommandTimeoutMs is the vehicle's own safe state: no throttle,
+/* Full-size: the speed moves towards 180 mm/s per percent of throttle (18 m/s at 100 %), at most 14.4 m/s^2; a full brake slows it as calibrated; with neither,
+ * it coasts down at 1.2 m/s^2. In Park and Neutral nothing drives. A missing command for kCommandTimeoutMs is the vehicle's own safe state: no throttle,
  * 40 % brake. Integer arithmetic on the elapsed milliseconds. */
 void SimVehicle::advance(uint32_t nowMs)
 {
@@ -228,17 +322,36 @@ void SimVehicle::advance(uint32_t nowMs)
         brakePct = 100U;
     }
     const bool drives = (gear_ == 'D' || gear_ == 'R') && brakePct == 0U;
-    const uint32_t targetMmPerS = drives ? throttlePct * 15U : 0U;
+    const uint32_t targetMmPerS = drives ? throttlePct * kMmPerSPerThrottlePct : 0U;
     uint32_t speed = speedMmPerS_;
     if (speed < targetMmPerS) {
-        const uint32_t gain = (1200U * elapsedMs) / 1000U;
+        const uint32_t gain = (kGainMmPerS2 * elapsedMs) / 1000U;
         speed = (targetMmPerS - speed < gain) ? targetMmPerS : speed + gain;
     } else {
-        const uint32_t decelMmPerS2 = (brakePct > 0U) ? 20U * brakePct : 100U;
+        const auto fullBrake = static_cast<uint32_t>(cal::kBrakeFullDecelMps2 * 1000.0F);
+        const uint32_t decelMmPerS2 = (brakePct > 0U) ? (fullBrake * brakePct) / 100U : kCoastMmPerS2;
         const uint32_t loss = (decelMmPerS2 * elapsedMs) / 1000U;
         speed = (speed - targetMmPerS < loss) ? targetMmPerS : speed - loss;
     }
     speedMmPerS_ = static_cast<uint16_t>(speed);
+}
+
+Motion SimVehicle::motion(uint32_t nowMs)
+{
+    advance(nowMs);
+    const float frontApplied = frontRadians(command_.steeringPct);
+    const float rearApplied = rearRadians(command_.rearAngleDeciDeg);
+    const float seconds = motionCount_ == 0 ? 0.05F : static_cast<float>(nowMs - motionMs_) / 1000.0F;
+    const float share = seconds / (cal::kSteeringResponseS + seconds);   // the wheels follow what the servos are told
+    frontRad_ += share * (frontApplied - frontRad_);
+    rearRad_ += share * (rearApplied - rearRad_);
+    const float speed = static_cast<float>(speedMmPerS_) / 1000.0F;
+    const float ax = (motionCount_ == 0 || seconds <= 0.0F) ? 0.0F : (speed - static_cast<float>(motionSpeedMmPerS_) / 1000.0F) / seconds;
+    motionMs_ = nowMs;
+    motionSpeedMmPerS_ = speedMmPerS_;
+    Motion motion = following(motionCount_++, speed, ax, frontRad_, rearRad_);
+    motion.frontSteerRad = frontApplied;
+    return motion;
 }
 
 Frame SimVehicle::state(uint32_t nowMs)
@@ -254,7 +367,7 @@ Frame SimVehicle::drive(uint32_t nowMs)
     advance(nowMs);
     Frame f = vehicleDrive(nowMs);   // battery, temperature and the time-based lights as before
     f.payload[0] = gear_;
-    sdv::link::putLe16(f.payload.data() + 1, static_cast<uint16_t>(static_cast<uint32_t>(speedMmPerS_) * 4U));
+    sdv::link::putLe16(f.payload.data() + 1, static_cast<uint16_t>(static_cast<uint32_t>(speedMmPerS_) / 3U));
     uint8_t lights = static_cast<uint8_t>(f.payload[5] & ~(kLightBrake | kLightHazard));
     const bool braking = ownSafeState_ || command_.brakePct > 0U;
     if (braking) {

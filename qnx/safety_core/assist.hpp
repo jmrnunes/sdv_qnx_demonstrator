@@ -1,0 +1,28 @@
+/* The safety functions that work on top of the answer of control_logic.hpp (C++17, no operating system calls): emergency braking and the rear-steering stability
+ * control, each fed from the shared region. They can add brake, take the throttle away and set the rear steering; they never add throttle or take brake away.
+ * Unlike decide(), they remember the past, so there is one object and it is called once per command cycle. */
+#ifndef SDV_CORE_ASSIST_HPP
+#define SDV_CORE_ASSIST_HPP
+#include <cstdint>
+
+#include "control_logic.hpp"
+#include "emergency_brake.hpp"
+#include "stability.hpp"
+#include "vehicle_state.hpp"
+
+namespace sdv::core {
+
+constexpr uint8_t kButtonRally = 0x04U;   // of the remote demands: tolerate a steady slide
+
+class Assist {
+public:
+    /* Changes the command decided for this cycle. `nowMs` is the host's monotonic clock. */
+    void apply(const Region& region, uint64_t nowMs, DriveCommand& command) noexcept;
+
+private:
+    EmergencyBrake brake_{};
+    Stability stability_{};
+};
+
+}  // namespace sdv::core
+#endif

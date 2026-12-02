@@ -17,9 +17,9 @@
 
 namespace sdv::auditor {
 
-constexpr uint64_t kSourceStaleMs = 500U;     // vehicle, drive and remote frames arrive every 50 to 100 ms
+constexpr uint64_t kSourceStaleMs = 500U;     // vehicle, drive and remote frames arrive every 30 to 60 ms
 constexpr uint64_t kGatewayStaleMs = 2500U;   // the gateway's status arrives once a second
-constexpr uint64_t kCoreStallMs = 250U;       // the core writes a command every 50 ms
+constexpr uint64_t kCoreStallMs = 250U;       // the core writes a command every 30 ms
 constexpr uint64_t kJudgeMs = 700U;           // an input this old must have put the core in its safe state
 constexpr uint64_t kReactMs = 300U;           // how long the core may take to react before the auditor reports it
 

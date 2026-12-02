@@ -22,7 +22,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 5U;
+constexpr uint32_t kRegionVersion = 6U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -58,7 +58,25 @@ struct DriveState {
     uint16_t unused2 = 0U;
 };
 
-/* Type 3 of the link frame (simulation signals): what the driver asks for at the remote. Published as received; the core does not act on it yet. */
+/* Type 5 of the link frame: the vehicle's motion sensor, full-size, with gravity already removed from the accelerations by the vehicle, and the front steering angle
+ * it has applied (it converts the steering wheel's demand with its own calibration). The rear angle is not reported: the core sets it. */
+struct MotionState {
+    uint32_t counter = 0U;
+    uint32_t timestampMs = 0U;
+    std::array<int16_t, 3> accelCmPerS2{};   // x forward, y left, z up
+    std::array<int16_t, 3> rateDeciDegPerS{};   // about x, y, z
+    int16_t rollDeciDeg = 0;                  // the vehicle's own estimate of its attitude, for the display
+    int16_t pitchDeciDeg = 0;
+    int16_t frontSteerDeciDeg = 0;            // equivalent single-wheel angle, positive left
+    int16_t unused2 = 0;
+    uint8_t validity = 0U;                    // bits kMotionAccelValid, kMotionRatesValid, kMotionSteeringValid
+    uint8_t unused[3] = {0U, 0U, 0U};
+};
+constexpr uint8_t kMotionAccelValid = 0x01U;
+constexpr uint8_t kMotionRatesValid = 0x02U;
+constexpr uint8_t kMotionSteeringValid = 0x04U;
+
+/* Type 3 of the link frame (simulation signals): what the driver asks for at the remote. Published as received. */
 struct RemoteDemands {
     uint32_t counter = 0U;
     uint32_t timestampMs = 0U;
@@ -66,7 +84,7 @@ struct RemoteDemands {
     uint8_t brakePct = 0U;
     int8_t steeringPct = 0;      // -100 left to +100 right
     uint8_t gearRequest = 'P';
-    uint8_t buttons = 0U;        // bit 0 hazard lights, bit 1 horn
+    uint8_t buttons = 0U;        // bit 0 hazard lights, bit 1 horn, bit 2 rally mode
     uint8_t unused[3] = {0U, 0U, 0U};
 };
 
@@ -130,6 +148,7 @@ struct Region {
     Slot<VehicleState> vehicle{};
     Slot<DriveState> drive{};
     Slot<RemoteDemands> remote{};
+    Slot<MotionState> motion{};
     Slot<GatewayStatus> gateway{};
     Slot<LastFrame> lastFrame{};
     std::array<Slot<TestCode>, kTestCodeSenders> testCode{};

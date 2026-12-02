@@ -31,6 +31,10 @@ bool expectedLength(uint8_t unit, uint8_t type, size_t& length)
         length = kVehicleDriveLength;
         return true;
     }
+    if ((unit == kUnitVehicle) && (type == kTypeVehicleMotion)) {
+        length = kVehicleMotionLength;
+        return true;
+    }
     if ((unit == kUnitRemote) && (type == kTypeRemoteDemands)) {
         length = kRemoteDemandsLength;
         return true;

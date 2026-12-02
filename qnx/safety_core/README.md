@@ -2,7 +2,8 @@
 
 Status: **first version, 2026-11-22; simulated vehicle and remote signals and the cluster's live mode added the same day.** The core runs as a process on the QNX host (decision of 2026-11-21, [S14](../../docs/studies/S14_placement_of_the_safety_core_timing.md)).
 This version reads the gateway's byte stream, checks every frame, publishes the accepted state into a shared region, counts every refusal, and **answers back**:
-every 50 ms it writes a drive command to the gateway (see "Answering back"). The answer is the smallest rule set that closes the loop and is **not** a
+it writes a drive command to the gateway, at once on new motion data and otherwise every 30 ms (every 50 ms until 2026-12-02;
+`CommandTiming`) (see "Answering back"). The answer is the smallest rule set that closes the loop and is **not** a
 validated safety function; the real functions (emergency braking, arbitration, steering, the request to the limp mode) replace it. It does not check the values against ranges, because the signal tables of [vehicle_api.md](../../docs/architecture/vehicle_api.md) are not written.
 Nothing here has been analysed against a safety goal yet.
 
@@ -34,6 +35,14 @@ Known limits: a restart is accepted because a rebooted sender starts both counte
 one, so each restart is counted and a later step must treat it as a change of state. The 32-bit counter is not expected to wrap. Whether a gap is
 acceptable is for the safety functions to decide. The rules were written for this version; they are not yet in `link_frame.md` as a requirement.
 
+## Safety functions (`assist.hpp`, 2026-12-02)
+
+On top of the answer of "Answering back" two functions can add brake, remove the throttle and set the rear wheels: [emergency braking](../../docs/architecture/emergency_braking.md)
+and the [rear-steering stability control](../../docs/architecture/stability_control.md). What depends on the vehicle is in [one table](../../docs/architecture/calibration.md),
+compiled in; the core prints how many values are still guesses. Both have been tested on injected data only (laptop, and the Pi over the radio, from memory and from its card,
+2026-12-02), and are **enabled in every build**: with guessed parameters
+the core must not drive a vehicle. The region has a slot for the motion frame (version 6), so the cluster, the auditor and the fault agent must be rebuilt with it.
+
 ## The shared region (`vehicle_state.hpp`)
 
 One writer (the core), any number of read-only readers. Sequence-locked slots for the last accepted frame of each kind (vehicle state, type 1; the vehicle's drive state,
@@ -44,14 +53,14 @@ C++ sense, accepted as in the S14 test and noted in the header.
 
 ## Answering back (`control_logic.hpp`)
 
-When the input is a device, the core writes a drive command (type 4, unit 3, [link_frame.md](../../docs/architecture/link_frame.md)) to the same port every 50 ms. The gateway
+When the input is a device, the core writes a drive command (type 4, unit 3, [link_frame.md](../../docs/architecture/link_frame.md)) to the same port every 30 ms. The gateway
 sends it on over the radio to the vehicle, unchanged; the vehicle checks it as the core checks what it receives. The command stream is also the gateway's heartbeat:
 the gateway reports the time since its last frame from the Pi in its status, which the core publishes. The command is computed from the last accepted state and how old it is
 (older than 500 ms is stale):
 
 | Situation | Command |
 |---|---|
-| remote demands and vehicle state both current | the demands, limited: throttle at most 80 %, no throttle while braking, steering within -100..+100, a gear change passed on only when the vehicle's own speed is at most 50 mm/s, a hazard button passed on |
+| remote demands and vehicle state both current | the demands, limited: throttle at most 80 %, no throttle while braking, steering within -100..+100, always a gear: the lever's, taken over only when the vehicle's own speed is at most 50 mm/s and held while it moves (`GearGuard`, 2026-12-02; before, the vehicle's report was repeated), a hazard button passed on |
 | the remote stale or never seen | safe state: no throttle, 30 % brake, steering centred, hazard lights, the gear unchanged (when the gear is not current: see below) |
 | the vehicle's state stale or never seen, the remote current | safe state (the core cannot judge what it cannot see): no throttle, hazard lights, the gear as above; the driver's steering, and the larger of their brake demand and 30 % |
 | both the vehicle's state and the remote stale or never seen | as for a stale remote |
@@ -86,7 +95,7 @@ The gateway's count of frames it could not send over the radio was 313 and staye
 
 ## Build and test
 
-- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 92 checks: every rule above, the published values, the
+- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 170 checks: every rule above, the published values, the
   counters, 1000 repeated frames (the driver overflow seen on the Pi), a flipped bit, 3000 bytes of noise, the restart, and a reader refusing a slot being
   written, 480 frames of each simulated type through the wire into the region, the command rules (limits, brake priority, gear only at standstill, every stale case, the gear and the driver in the safe state), the command
 frame, the gateway's frame assembler, the simulated vehicle's response, and the whole loop in one process for 30 s (nothing refused, no frame missing, the vehicle's speed follows the commands, it is
@@ -115,7 +124,7 @@ consistent with each other (no speed in Park, the brake lamp follows the brake d
 - the gateway in its simulation build (`esp32/gateway`, `pio run -e gateway_sim`, development only; the production build contains none of it), straight onto the USB port;
 - `sim_source <seconds>` on the Pi, to a pipe: `sim_source 0 | safety_core - 50`, for when the gateway is not in that build.
 
-The cluster shows the result: `cluster_app <display> <seconds> live` reads the region (read-only), draws the values, scales the 1:10 model's speed by 10 for the full-size
+The cluster shows the result: `cluster_app <display> <seconds> live` reads the region (read-only), draws the values (full-size as received since 2026-12-02; until then it scaled the model's speed by 10) on the full-size
 dial, shows the driver's demands from the remote in the message panel, and shows NO LINK with zero speed when the state is older than a second
 (`qnx/hypervisor/host/live_source.*`, 11 checks in `build_live_selftest.sh`).
 

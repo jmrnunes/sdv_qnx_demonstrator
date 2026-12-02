@@ -84,7 +84,7 @@ void testAttach()
         nanosleep(&pause, nullptr);
         s = source.update(0.1, 40.0);
     }
-    check(ready && s.linkOk && near(s.speedKmh, 36.0) && (s.gear == 'D'), "the region appears later: the reader maps it and shows its data");
+    check(ready && s.linkOk && near(s.speedKmh, 3.6) && (s.gear == 'D'), "the region appears later: the reader maps it and shows its data");
     if (ready) {
         munmap(mapped, sizeof(Region));
     }
@@ -104,8 +104,8 @@ int main()
     {
         const Region& region = filled(10000, 0x04 | 0x01, 0, 1000);
         const ClusterState s = sdv::host::toClusterState(region, 10100, 0.1, none, text);
-        check(s.linkOk && near(s.speedKmh, 36.0) && near(s.rpm, 3000.0) && near(s.batteryPct, 80.0) && (s.gear == 'D'),
-              "fresh data: 1000 mm/s on a 1:10 model is 36 km/h on the cluster; rpm, battery and gear are copied");
+        check(s.linkOk && near(s.speedKmh, 3.6) && near(s.rpm, 3000.0) && near(s.batteryPct, 80.0) && (s.gear == 'D'),
+              "fresh data: 1000 mm/s, full-size, is 3.6 km/h on the cluster; rpm, battery and gear are copied");
         check(s.lowBeamOn && !s.highBeamOn && s.turnLeft && !s.turnRight && !s.brakeOn, "fresh data: the light bits map to the icons");
         check(std::string(s.message) == "DRIVING", "fresh data: moving, no warning: DRIVING");
     }
@@ -144,7 +144,7 @@ int main()
         ClusterState previous{};
         previous.tripKm = 1.0;
         const ClusterState s = sdv::host::toClusterState(filled(10000, 0, 0, 1000), 10100, 3600.0, previous, text);
-        check(near(s.tripKm, 1.0 + 36.0), "the trip distance accumulates: 36 km/h for an hour adds 36 km");
+        check(near(s.tripKm, 1.0 + 3.6), "the trip distance accumulates: 3.6 km/h for an hour adds 3.6 km");
     }
     testAttach();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");

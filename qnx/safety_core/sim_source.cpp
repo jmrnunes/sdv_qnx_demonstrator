@@ -1,7 +1,7 @@
 /* A stand-in for the gateway that sends simulated vehicle and remote frames on standard output (qnx/safety_core/README.md; C++17), for testing the safety
  * core and the cluster on the Pi when the gateway board is not in its simulation build.
  *   sim_source <seconds> | safety_core - 50
- * Vehicle state (type 1) and remote demands (type 3) every 50 ms, the vehicle's drive state (type 2) every 100 ms; one counter per unit, the sender's
+ * Vehicle state (type 1), motion (type 5) and remote demands (type 3) every 30 ms, the vehicle's drive state (type 2) every 60 ms; one counter per unit, the sender's
  * milliseconds since it started. The signals are esp32/common/sim_signals.hpp, the same code the gateway runs in its simulation build. */
 #include <unistd.h>
 
@@ -29,6 +29,8 @@ bool sendFrame(const sdv::link::Frame& frame)
     return (size != 0U) && (write(STDOUT_FILENO, wire, size) == static_cast<ssize_t>(size));
 }
 
+constexpr uint32_t kPeriodMs = 30U;   // as the simulated vehicle and remote of the injector board (sim_node.hpp)
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -43,7 +45,7 @@ int main(int argc, char** argv)
     uint32_t counterRemote = 0U;
     uint64_t tick = 0U;
     for (;;) {
-        const uint64_t dueMs = startMs + (tick * 50U);
+        const uint64_t dueMs = startMs + (tick * kPeriodMs);
         while (monotonicMs() < dueMs) {
             usleep(1000);
         }
@@ -56,6 +58,9 @@ int main(int argc, char** argv)
         sdv::link::Frame demands = sdv::sim::remoteDemands(senderMs);
         demands.counter = counterRemote++;
         bool ok = sendFrame(state) && sendFrame(demands);
+        sdv::link::Frame motion = sdv::sim::vehicleMotion(senderMs);
+        motion.counter = counterVehicle++;
+        ok = sendFrame(motion) && ok;
         if ((tick % 2U) == 0U) {
             sdv::link::Frame drive = sdv::sim::vehicleDrive(senderMs);
             drive.counter = counterVehicle++;

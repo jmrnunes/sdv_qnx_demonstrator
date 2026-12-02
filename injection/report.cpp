@@ -92,8 +92,8 @@ void Report::print(Output& out, std::uint32_t nowMs) const noexcept
     markdown(out, "(docs/safety/fmea.csv). A rule says what the analysis requires, so a test of something not built yet fails. The time limits are fault tolerant time");
     markdown(out, "intervals of the hazard analysis, a draft estimate; they are compared with when the core's command arrived, not with the vehicle's reaction.");
     markdown(out, "");
-    markdown(out, "| Run | Test | Group | Name | Analysis rows | Passes if | Result | Safe state after | Normal again after | Longest gap | Frames affected | Pi reported | Reason |");
-    markdown(out, "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    markdown(out, "| Run | Test | Group | Name | Analysis rows | Passes if | Result | Safe state after | Normal again after | Rear after | Longest gap | Frames affected | Pi reported | Reason |");
+    markdown(out, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (std::uint32_t n = first; n < total_; ++n) {
         const Event& result = results_[n % kCapacity];
         const bool judged = result.verdict != Verdict::NotRun;
@@ -101,12 +101,14 @@ void Report::print(Output& out, std::uint32_t nowMs) const noexcept
         char normalAfter[kTimeSize];
         timeText(judged && result.safeStateSeen, result.safeStateAfterMs, safeAfter);
         timeText(judged && result.safeStateSeen && (result.normalAfterMs != 0U), result.normalAfterMs, normalAfter);
+        char rearAfter[kTimeSize];
+        timeText(judged && result.rearActed, result.rearAfterMs, rearAfter);
         char longestGap[kTimeSize];
         timeText(result.longestGapMs != 0U, result.longestGapMs, longestGap);
         const char* const piReported = (result.test->piFault == PiFault::None) ? "-" : (result.piReported ? "yes" : "no");
-        std::snprintf(line, sizeof(line), "| %lu | %u | %s | %s | %s | %s | %s | %s | %s | %s | %lu | %s | %s |", static_cast<unsigned long>(n + 1U),
+        std::snprintf(line, sizeof(line), "| %lu | %u | %s | %s | %s | %s | %s | %s | %s | %s | %s | %lu | %s | %s |", static_cast<unsigned long>(n + 1U),
                       static_cast<unsigned>(result.test->id), groupName(result.test->group), result.test->name, result.test->rows, result.test->criterion,
-                      verdictName(result.verdict), safeAfter, normalAfter, longestGap, static_cast<unsigned long>(result.framesAffected), piReported,
+                      verdictName(result.verdict), safeAfter, normalAfter, rearAfter, longestGap, static_cast<unsigned long>(result.framesAffected), piReported,
                       (result.verdict == Verdict::Pass) ? "-" : result.reason);
         markdown(out, line);
     }

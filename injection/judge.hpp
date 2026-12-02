@@ -1,6 +1,6 @@
 /* Decides whether a test passed, from the safety core's drive commands as they reach the injector (docs/architecture/fault_injection.md; C++17, no operating
  * system, no heap). The rules are named in the catalogue (Check). A rule about following a demand gives the command kFollowMs to arrive after a demand changes:
- * two periods of 50 ms and the radio both ways. */
+ * periods of 30 ms and the radio both ways. */
 #ifndef SDV_INJECTION_JUDGE_HPP
 #define SDV_INJECTION_JUDGE_HPP
 #include <cstdint>
@@ -19,6 +19,10 @@ struct Observation {
     bool hazard = false;
     std::uint16_t testTag = 0U;   // of the command: the test whose fault the Pi reports it is carrying out, 0 for none
     std::uint16_t speedMmPerS = 0U;
+    std::int16_t rearDeciDeg = 0;   // the rear wheels' angle in 0.1 degree, positive left
+    bool emergencyBraking = false;
+    bool brakingUnavailable = false;
+    bool stabilityUnavailable = false;
 };
 
 class Judge {
@@ -44,11 +48,15 @@ public:
     bool safeStateSeen() const noexcept { return safeSeen_; }
     std::uint32_t safeStateAfterMs() const noexcept { return safeAfterMs_; }
     std::uint32_t normalAfterMs() const noexcept { return normalAfterMs_; }   // 0 if the safe state was not left
+    /* For a rule that asks the rear wheels to correct: whether they did at all, and how long after the motion data began to change. */
+    bool rearActed() const noexcept { return rearActed_; }
+    std::uint32_t rearAfterMs() const noexcept { return rearAfterMs_; }
 
 private:
     void violate(const char* reason) noexcept;
     void follow(const Observation& command, std::uint32_t elapsedMs) noexcept;
     void gap(std::uint32_t elapsedMs) noexcept;
+    void assist(const Observation& command, std::uint32_t elapsedMs) noexcept;
 
     const Test* test_ = nullptr;
     const char* violation_ = nullptr;   // the first thing seen that breaks the rule
@@ -60,6 +68,19 @@ private:
     bool haveSteering_ = false;
     std::int8_t steering_ = 0;
     std::uint8_t steeringChanges_ = 0U;
+    bool intervened_ = false;           // emergency braking was seen
+    bool cameBack_ = false;             // and again after an override had ended
+    bool rearActed_ = false;
+    std::uint32_t rearAfterMs_ = 0U;
+    bool corrected_ = false;            // the slide of Check::AsIntended was corrected in time
+    std::int8_t rear_ = 0;              // the side the rear wheels last steered to
+    std::uint8_t rearStarts_ = 0U;      // how often the rear wheels began to steer
+    std::int8_t rearSide_ = 0;          // the side they steer to, 0 straight
+    bool rearChangedSide_ = false;
+    bool rearStraight_ = true;
+    std::uint8_t brakingStarts_ = 0U;   // how often emergency braking began
+    bool braking_ = false;
+    void count(const Observation& command) noexcept;
     std::uint32_t lastMs_ = 0U;
     std::uint32_t longestGapMs_ = 0U;
 };

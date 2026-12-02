@@ -5,7 +5,8 @@ HERE=$(dirname "$(realpath "$0")"); OUT=$(realpath -m "${1:-${TMPDIR:-/tmp}/sdv_
 LINK="$HERE/../sdv_common_components/link"
 STRICT="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wold-style-cast -Werror"
 cd "$HERE"
-g++ $STRICT -I"$LINK" -o "$OUT/judge_selftest" judge_selftest.cpp judge.cpp injector.cpp "$LINK/frame.cpp"
+python3 ../config/generate_calibration.py --check
+g++ $STRICT -I"$LINK" -I../config -o "$OUT/judge_selftest" judge_selftest.cpp judge.cpp injector.cpp "$LINK/frame.cpp"
 "$OUT/judge_selftest"
-g++ $STRICT -I"$LINK" -o "$OUT/console_selftest" console_selftest.cpp console.cpp screen.cpp report.cpp runner.cpp judge.cpp injector.cpp "$LINK/frame.cpp"
+g++ $STRICT -I"$LINK" -I../config -o "$OUT/console_selftest" console_selftest.cpp console.cpp screen.cpp report.cpp runner.cpp judge.cpp injector.cpp "$LINK/frame.cpp"
 "$OUT/console_selftest"

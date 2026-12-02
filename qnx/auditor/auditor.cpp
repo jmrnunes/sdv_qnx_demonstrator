@@ -144,7 +144,7 @@ void Auditor::checkCore(const Region& region, uint64_t nowMs, std::vector<Event>
         lastMode_ = mode;
     }
 
-    // the core's liveness: it writes a command every 50 ms (only when it has a device to write to; a core fed a test stream sends none and is not judged)
+    // the core's liveness: it writes a command every 30 ms (only when it has a device to write to; a core fed a test stream sends none and is not judged)
     const uint64_t sentOrFailed = last_.commandsSent + last_.commandFailures;
     if (!sawCommands_ && (sentOrFailed > 0U)) {
         sawCommands_ = true;
@@ -161,7 +161,7 @@ void Auditor::checkCore(const Region& region, uint64_t nowMs, std::vector<Event>
             }
         } else if (!stalled_ && ((nowMs - lastAdvanceMs_) > kCoreStallMs)) {
             stalled_ = true;
-            add(events, nowMs, "core_stalled", format("no command written for %llu ms (the core writes one every 50 ms)", ull(nowMs - lastAdvanceMs_)));
+            add(events, nowMs, "core_stalled", format("no command written for %llu ms (the core writes one every 30 ms)", ull(nowMs - lastAdvanceMs_)));
         }
     }
 

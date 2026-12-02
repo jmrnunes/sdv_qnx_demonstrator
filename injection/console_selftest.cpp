@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "console.hpp"
+#include "ideal_commands.hpp"
 #include "frame.hpp"
 
 using namespace sdv::injection;
@@ -49,6 +50,8 @@ struct Bench {
     bool coreReacts = true;
     bool piReports = true;      // the imitated Pi reports its faults in the commands' test tag
     uint32_t reactionMs = 0U;   // since when the imitated core has seen a test that expects its safe state
+    const Test* seen = nullptr;   // the test running, and since when
+    uint32_t seenMs = 0U;
 
     Bench() { console.start(nowMs); }
 
@@ -61,7 +64,7 @@ struct Bench {
                 console.poll(injector, nowMs);
                 continue;
             }
-            for (const auto& [unit, type] : {std::pair<uint8_t, uint8_t>{1U, 1U}, {1U, 2U}, {2U, 3U}}) {
+            for (const auto& [unit, type] : {std::pair<uint8_t, uint8_t>{1U, 1U}, {1U, 2U}, {1U, 5U}, {2U, 3U}}) {
                 sdv::link::Frame frame;
                 frame.unit = unit;
                 frame.type = type;
@@ -87,11 +90,18 @@ struct Bench {
             o.gear = inputs.demands.gear;
             o.hazard = inputs.demands.hazard;
         }
-        o.speedMmPerS = 450U;
+        o.speedMmPerS = kStabilitySpeedMmPerS + 500U;
         o.testTag = (piReports && (test != nullptr) && (test->piFault != PiFault::None)) ? test->id : static_cast<uint16_t>(0U);
         const bool wants = coreReacts && (test != nullptr) && ((test->check == Check::SafeAndBack) || (test->check == Check::StaysSafe));
         reactionMs = wants ? ((reactionMs == 0U) ? nowMs : reactionMs) : 0U;
         o.safeState = wants && ((nowMs - reactionMs) >= 400U);
+        if (coreReacts && (test != nullptr)) {
+            if (test != seen) {
+                seen = test;
+                seenMs = nowMs;
+            }
+            ideal::assist(*test, nowMs - seenMs, o);
+        }
         return o;
     }
 
@@ -125,11 +135,11 @@ void testCommands()
         const Command c = parseCommand(line);
         return (c.action == Action::Run) && (c.selection == selection);
     };
-    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x3FFFFFU) && runs("run -t 19", 0x10U) && runs("  run   -g  integrity ", 0x0EU) &&
-              runs("run -g counter", 0x30U) && runs("run -g loss", 0x780U) && runs("run -g pi", 0x3C0000U) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
+    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x3FFFFFFFFFFFULL) && runs("run -t 19", 0x20U) && runs("  run   -g  integrity ", 0x1CU) &&
+              runs("run -g counter", 0x60U) && runs("run -g loss", 0xF00U) && runs("run -g pi", 0x3C0000000000ULL) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
           "commands: list, all, one test, each group, and an empty line");
     bool refused = true;
-    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 3", "run -t 24", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
+    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 3", "run -t 48", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
                              "run -g integrityintegrity", "run -a now", "run -l 1", "stop", "RUN -a", "1"}) {
         refused = refused && (parseCommand(line).action == Action::Invalid);
     }
@@ -183,13 +193,13 @@ void testRuns()
     check(has(bench.type("1"), "A test is running") && has(bench.type("run -t 2"), "A test is running") && has(bench.type("5"), "A test is running") &&
               bench.type("").find("FAULT INJECTOR") == std::string::npos,
           "while tests run, choices and commands are refused and Enter shows no menu");
-    const std::string run = bench.during(190000U);
-    check((count(run, "TESTING...") == kTestCount) && (count(run, std::string(colour::kPass) + "PASS") == 19U) && (count(run, std::string(colour::kFail) + "FAIL") == 3U),
-          "run: each of the twenty-two shows TESTING and then a green PASS or a red FAIL");
+    const std::string run = bench.during(400000U);
+    check((count(run, "TESTING...") == kTestCount) && (count(run, std::string(colour::kPass) + "PASS") == 42U) && (count(run, std::string(colour::kFail) + "FAIL") == 4U),
+          "run: each of the forty-six shows TESTING and then a green PASS or a red FAIL");
     check(has(run, std::string(colour::kBusy) + "TESTING") && has(run, "safe state after 0.4") && has(run, "no safe state") &&
               has(run, "the core did not brake in time"),
           "run: TESTING is yellow; a result says what was seen, or why it failed");
-    check(has(run, std::string(colour::kFail) + "Done: 19 passed, 3 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
+    check(has(run, std::string(colour::kFail) + "Done: 42 passed, 4 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
           "run: the counts at the end, red when something failed, then the menu again");
 
     bench.type("1");
@@ -208,15 +218,15 @@ void testRuns()
     noAgent.pass(100U);
     noAgent.piReports = false;
     noAgent.type("2");
-    noAgent.type("10");
+    noAgent.type("11");
     const std::string unreported = noAgent.during(30000U);
     check((count(unreported, std::string(colour::kNotRun) + "NOT RUN") == 4U) && has(unreported, "is the fault agent running?") &&
               has(unreported, "Done: 0 passed, 0 failed, 4 not run"),
-          "choice 2, group 10, without the Pi's report: the four tests inside the Pi are NOT RUN");
+          "choice 2, group 11, without the Pi's report: the four tests inside the Pi are NOT RUN");
     Bench withAgent;
     withAgent.pass(100U);
     withAgent.type("run -t 20");
-    check(has(withAgent.during(9000U), "longest time without a command 0.050 s") && has(withAgent.type("5"), "| 0.050 s | 0 | yes | - |"),
+    check(has(withAgent.during(9000U), "longest time without a command 0.050 s") && has(withAgent.type("5"), "| - | 0.050 s | 0 | yes | - |"),
           "a test inside the Pi with the report: its result gives the longest gap, the report says the Pi reported");
 
     const std::string report = bench.type("5");
@@ -225,11 +235,11 @@ void testRuns()
     check((begin != std::string::npos) && (end != std::string::npos) && (begin < end) && (report.find('\x1b') >= begin) &&
               (report.substr(begin, end - begin).find('\x1b') == std::string::npos),
           "report: between its two marker lines, without colour codes");
-    check(has(report, "Results since it started: 25 (passed 19, failed 4, not run 2).") &&
-              has(report, "| 2 | 1 | integrity | One corrupted frame | FM-005 | no safe state | PASS | - | - | 0.050 s | 1 | - | - |") &&
-              has(report, "| 23 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - |") &&
+    check(has(report, "Results since it started: 49 (passed 42, failed 5, not run 2).") &&
+              has(report, "| 3 | 1 | integrity | One corrupted frame | FM-005 | no safe state | PASS | - | - | - | 0.050 s | 1 | - | - |") &&
+              has(report, "| 47 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - | - |") &&
               has(report, "| the core did not go to its safe state |") &&
-              has(report, "| 25 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | - | 0 | - | no command from the core arrives |"),
+              has(report, "| 49 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | - | - | 0 | - | no command from the core arrives |"),
           "report: every result with its test, group, analysis rows, rule, verdict, times, frames and reason");
     check(has(report, "| FM-009 | safe state within 0.55 s, then normal | PASS | 0.4") && has(report, "does not show that a damaged or repeated frame") &&
               has(report, "a test of something not built yet fails"),
@@ -251,7 +261,7 @@ void testReportCapacity()
     Text text;
     report.print(text, 125000U);
     check(has(text.all, "running for 125 s. Results since it started: 67 (passed 67") && has(text.all, "The first 3 results are no longer kept") &&
-              !has(text.all, "| 3 | 6 |") && has(text.all, "| 4 | 6 |") && has(text.all, "| 67 | 6 |") && (count(text.all, "| baseline |") == Report::kCapacity),
+              !has(text.all, "| 3 | 24 |") && has(text.all, "| 4 | 24 |") && has(text.all, "| 67 | 24 |") && (count(text.all, "| baseline |") == Report::kCapacity),
           "report: the newest 64 results are kept, the count of all stays right");
 }
 

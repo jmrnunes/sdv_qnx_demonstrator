@@ -20,8 +20,8 @@ namespace sdv::sim {
 
 class SimNode {
 public:
-    static constexpr uint32_t kPeriodMs = 50;         // the vehicle state and the remote demands; the vehicle's drive state goes every second period
-    static constexpr size_t kMaxDueCount = 3;
+    static constexpr uint32_t kPeriodMs = 30;         // the vehicle state, its motion and the remote demands; the vehicle's drive state goes every second period
+    static constexpr size_t kMaxDueCount = 4;
 
     /* The raw frames to send now, in the order to send them: the first `packetCount` of `packets`. */
     struct Due {
@@ -52,6 +52,7 @@ private:
     DriveCommand lastCommand_{};
     uint16_t lastTag_ = 0;   // the test tag of that command
     SimVehicle vehicle_;   // closed loop: it obeys the drive commands that come back from the safety core
+    Motion healthy_{};     // the last motion reading outside a fault, for a sensor that freezes
     uint32_t vehicleCounter_ = 0;   // one counter per unit, shared by every type the unit sends
     uint32_t remoteCounter_ = 0;
     uint32_t lastPeriodMs_ = 0;

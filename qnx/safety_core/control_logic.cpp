@@ -42,7 +42,45 @@ int8_t clampSteering(int8_t value) noexcept
 
 }  // namespace
 
-Decision decide(const Region& region, uint64_t nowMs)
+uint64_t CommandTiming::timerMs() const noexcept
+{
+    return lastMs_ + kCommandPeriodMs + (flowing_ ? kMotionLateMs : 0U);
+}
+
+uint64_t CommandTiming::waitMs(uint64_t nowMs) const noexcept
+{
+    return (nowMs >= timerMs()) ? 0U : (timerMs() - nowMs);
+}
+
+bool CommandTiming::due(uint64_t nowMs, uint32_t motionSequence) noexcept
+{
+    const bool fresher = (motionSequence != answered_) && ((motionSequence & 1U) == 0U);   // odd: being written
+    const bool answer = fresher && ((nowMs - lastMs_) >= kCommandMinGapMs);
+    if (!answer && (nowMs < timerMs())) {
+        return false;
+    }
+    if (answer) {
+        answered_ = motionSequence;
+        motionAtMs_ = nowMs;
+        flowing_ = true;
+    } else {
+        flowing_ = flowing_ && ((nowMs - motionAtMs_) <= (2U * kCommandPeriodMs));
+    }
+    lastMs_ = nowMs;
+    return true;
+}
+
+uint8_t GearGuard::select(uint8_t lever, uint8_t reported, bool standstill) noexcept
+{
+    if (standstill && isGear(lever)) {
+        accepted_ = lever;
+    } else if (!isGear(accepted_) && isGear(reported)) {
+        accepted_ = reported;
+    }
+    return accepted_;
+}
+
+Decision decide(const Region& region, uint64_t nowMs, GearGuard& gear)
 {
     RemoteDemands remote;
     DriveState drive;
@@ -86,10 +124,7 @@ Decision decide(const Region& region, uint64_t nowMs)
     command.brakePct = clampBrake(remote.brakePct);
     command.throttlePct = (command.brakePct > 0U) ? static_cast<uint8_t>(0U) : ((remote.throttlePct > kMaxThrottlePct) ? kMaxThrottlePct : remote.throttlePct);
     command.steeringPct = clampSteering(remote.steeringPct);
-    command.gear = drive.gear;   // keep the vehicle's gear unless a change is allowed
-    if (isGear(remote.gearRequest) && standstill) {
-        command.gear = remote.gearRequest;
-    }
+    command.gear = gear.select(remote.gearRequest, drive.gear, standstill);
     command.flags = ((remote.buttons & 0x01U) != 0U) ? kFlagHazard : static_cast<uint8_t>(0U);
     return decision;
 }
@@ -108,6 +143,8 @@ size_t encodeCommand(const DriveCommand& command, uint32_t counter, uint32_t tim
     frame.payload[2] = static_cast<uint8_t>(command.steeringPct);
     frame.payload[3] = command.gear;
     frame.payload[4] = command.flags;
+    sdv::link::putLe16(&frame.payload[5], static_cast<uint16_t>(command.rearAngleDeciDeg));
+    frame.payload[7] = command.assistState;
     return sdv::link::encodeWire(frame, out, capacity);
 }
 

@@ -48,3 +48,9 @@ counts no sender restart. It now drops those too. The new checks failed before t
 2026-11-27 with the gateway replugged 47 min after the boot, the old core at 144,181 accepted frames: the auditor reported `core_restarted` and no `counter_backwards`. It
 also reported `core_stalled` and `safe_state_missing`, both true: no command was written while the port was gone, and the mode the exited core had last published stayed
 `normal`.
+
+## Limits and the runaway test (2026-12-02)
+
+The boot script starts the auditor locked to processor 3 and as user 60, so that a runaway cannot starve the drivers and the watchdog's feeder
+([auditor.md](../../docs/architecture/auditor.md)). `SDV_BUILD=development build.sh` adds `runaway.cpp`: `slay -s SIGUSR1 -f auditor` (as root) makes it loop for
+16 s. The production build contains none of it, and the script fails if it does.

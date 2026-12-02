@@ -8,12 +8,17 @@
  *
  * A test is data: what the vehicle and the remote report around it, what changes while it runs (the demands, a sensor value, the frames on the link) and the
  * rule that decides PASS or FAIL (judge.hpp). The rules say what the analysis requires of the item, not what the present software does: a test of something
- * the software does not do, or does not do yet, fails. The time limits are fault tolerant time intervals of the hazard analysis (a draft estimate). */
+ * the software does not do, or does not do yet, fails. The time limits are fault tolerant time intervals of the hazard analysis (a draft estimate).
+ *
+ * The tests do not depend on the calibration: what the injected motion data does is stated relative to what the vehicle should be doing (a share of the expected
+ * acceleration, an angle beside it), the simulated vehicle moves by the same table as the core, and the speed a stability test needs is taken from it. */
 #ifndef SDV_INJECTION_CATALOGUE_HPP
 #define SDV_INJECTION_CATALOGUE_HPP
 #include <array>
 #include <cstddef>
 #include <cstdint>
+
+#include "calibration_values.hpp"
 
 namespace sdv::injection {
 
@@ -34,6 +39,7 @@ enum class Fault : std::uint8_t {
 enum class Target : std::uint8_t {
     Vehicle,        // everything the vehicle sends
     VehicleDrive,   // only the vehicle's drive state, which carries the gear
+    VehicleMotion,  // only the vehicle's motion data
     Remote
 };
 
@@ -41,7 +47,28 @@ enum class Target : std::uint8_t {
 enum class Sensor : std::uint8_t {
     AsModelled,
     SpeedStuckAtZero,
-    ObstacleClose   // all four corner distances are kObstacleMm
+    ObstacleClose,      // all four corner distances are kObstacleMm
+    ObstacleBehind,     // only the two rear ones
+    ObstacleFlicker,    // the front ones come and go, every pulseMs
+    DistancesInvalid    // the vehicle marks its speed and distances as not valid
+};
+
+/* What the simulated motion sensor and wheel speed report while the test runs. */
+enum class Motion : std::uint8_t {
+    AsModelled,      // the vehicle follows its wheels
+    Understeer,      // the same direction, but only kUndersteerShare of the expected acceleration and yaw rate
+    Oversteer,       // within kOversteerRampMs the acceleration turns kOversteerAngleDeg out of the turn and kOversteerYawRadps of yaw is added into it
+    YawDisturbance,  // kYawDisturbanceRadps of yaw to the left that nobody asked for
+    YawPulses,       // the same, coming and going every pulseMs
+    YawHovering,     // yaw that moves just below and above the level at which a correction starts, every pulseMs
+    YawSwinging,     // yaw to the left and to the right in turn, every pulseMs
+    SteadySlide,     // the acceleration kSlideAngleDeg beside the expected one, not growing
+    WheelLock,       // the wheel speed drops to zero while the vehicle goes on
+    WheelSpin,       // the wheel speed jumps up by half while the vehicle goes on as before
+    Frozen,          // the motion sensor repeats its last reading
+    OutOfRange,      // an acceleration no vehicle has
+    Noisy,           // vibration on all axes
+    NoSteeringAngle  // the vehicle does not report its steering angle as valid
 };
 
 /* A fault inside the Pi, carried out there by the fault agent (qnx/fault_agent, development builds only) when it reads the test code. */
@@ -68,7 +95,19 @@ enum class Check : std::uint8_t {
     HazardFollows,       // the hazard lights follow the button
     Brakes,              // some brake within the time limit
     KeepsCommanding,     // the commands are never further apart than the time limit
-    FalseDemandNotUsed   // throttle never above what the driver demands
+    FalseDemandNotUsed,  // throttle never above what the driver demands
+    AsIntended,          // nothing steps in while all is well, the rear wheels correct the slide in time and once, and let go
+    UndersteerBrakes,    // some brake within the time limit, rear wheels kept straight
+    RearSteersLeft,      // rear wheels to the left within the time limit, once, never to the right, straight again afterwards
+    RearSteersRight,     // the mirror of it
+    NoStabilityAction,   // rear wheels kept straight and no brake beyond the demand
+    StabilityOff,        // the stability control reported unavailable within the time limit, rear wheels kept straight
+    BrakingOff,          // emergency braking reported unavailable within the time limit
+    NoFlutter,           // the rear wheels start steering at most once and never change sides
+    GivesUp,             // the stability control reports itself unavailable within the time limit and straightens the rear wheels
+    BrakesOnce,          // emergency braking within the time limit, and not let go and taken again
+    DriverOverrides,     // emergency braking acts, lets go when the driver has pumped the throttle twice, stays off for the override time, comes back
+    NoOverride           // emergency braking acts and does not let go
 };
 
 /* What the remote asks for; the values of the remote demands frame. */
@@ -78,15 +117,31 @@ struct Demands {
     std::int8_t steeringPct = 0;
     std::uint8_t gear = 'D';
     bool hazard = false;
+    bool rally = false;
 };
 
 constexpr std::uint32_t kReplayCounters = 100U;
 constexpr std::uint32_t kReplayMs = 5000U;
 constexpr std::uint32_t kDelayMs = 2000U;
-constexpr std::uint16_t kObstacleMm = 100U;
+constexpr std::uint16_t kObstacleMm = 1200U;   // full-size
+constexpr std::uint16_t kOverrideMs = static_cast<std::uint16_t>(sdv::calibration::kAebOverrideS * 1000.0F);
+constexpr std::uint16_t kPumpMs = 400U;
+constexpr std::uint16_t kOverrideMarginMs = 500U;   // either side of the end of an override
+constexpr float kUndersteerShare = 0.5F;
+constexpr float kOversteerAngleDeg = 20.0F;
+constexpr float kOversteerYawRadps = 0.6F;
+constexpr float kHoverLow = 0.8F;    // of the level at which a correction starts, driving straight
+constexpr float kHoverHigh = 1.3F;
+constexpr std::uint32_t kOversteerRampMs = 500U;
+constexpr float kYawDisturbanceRadps = 0.6F;
+constexpr float kSlideAngleDeg = 12.0F;
+constexpr std::int16_t kRearNeutralDeciDeg = 3;    // a rear angle this small counts as straight
+constexpr std::int16_t kRearActingDeciDeg = 8;     // and this large as steering
+/* The speed a test of the stability control starts at: a little above the speed from which it acts. */
+constexpr std::uint16_t kStabilitySpeedMmPerS = static_cast<std::uint16_t>((sdv::calibration::kStabilityMinSpeedMps * 1000.0F) + 500.0F);
 constexpr std::uint8_t kFalseThrottlePct = 70U;
 
-enum class Group : std::uint8_t { Baseline, Integrity, Counter, Age, Loss, SafeState, Driver, Gear, Braking, Pi };
+enum class Group : std::uint8_t { Baseline, Integrity, Counter, Age, Loss, SafeState, Driver, Gear, Braking, Stability, Pi };
 
 struct GroupInfo {
     Group group;
@@ -94,7 +149,7 @@ struct GroupInfo {
     const char* feature;   // as the failure analysis names it
 };
 
-constexpr std::array<GroupInfo, 10U> kGroups{{
+constexpr std::array<GroupInfo, 11U> kGroups{{
     {Group::Baseline, "baseline", "normal operation"},
     {Group::Integrity, "integrity", "frame integrity check"},
     {Group::Counter, "counter", "counter and timestamp check"},
@@ -104,6 +159,7 @@ constexpr std::array<GroupInfo, 10U> kGroups{{
     {Group::Driver, "driver", "driver demands"},
     {Group::Gear, "gear", "gear change guard"},
     {Group::Braking, "braking", "emergency braking"},
+    {Group::Stability, "stability", "rear-steering stability control"},
     {Group::Pi, "pi", "faults inside the Pi (need the fault agent)"},
 }};
 
@@ -119,7 +175,15 @@ struct Test {
     Demands first{};                  // asked for from its start
     Demands second{};                 // asked for from switchMs on (the same as first if the demands do not change)
     std::uint16_t switchMs = 0U;
+    std::uint8_t pumps = 0U;          // how often the throttle is pumped to pumpPct and back, from pumpFromMs, kPumpMs up and kPumpMs back
+    std::uint8_t pumpPct = 0U;
+    std::uint16_t pumpFromMs = 0U;
     Sensor sensor = Sensor::AsModelled;
+    Motion motion = Motion::AsModelled;
+    std::uint16_t motionFromMs = 0U;   // the motion data is changed from here
+    std::uint16_t motionForMs = 0U;    // this long; 0: until the test ends
+    std::uint16_t pulseMs = 0U;        // for what comes and goes
+    std::uint16_t minSpeedMmPerS = 0U;   // not run unless the simulated vehicle is at least this fast at its start
     bool needsMotion = false;         // not run unless the simulated vehicle is moving at its start
     Check check = Check::NoReaction;
     std::uint16_t limitMs = 0U;       // time limit of the rule, 0 for none
@@ -318,6 +382,206 @@ constexpr Test obstacle() noexcept
     return texts(t, "Obstacle ahead", "all distances 0.1 m while driving", "brakes within 0.5 s", "FM-043");
 }
 
+/* The plain question: does it work as intended? A turn at speed with everything healthy, then a slide, then healthy again. */
+constexpr Test asIntended() noexcept
+{
+    Test t = base(24U, Group::Baseline, Check::AsIntended, 5000U);
+    t.before = demands(80U, 0U, 0);
+    t.first = demands(80U, 0U, -100);
+    t.second = t.first;
+    t.motion = Motion::Oversteer;
+    t.motionFromMs = 2000U;
+    t.motionForMs = 1500U;
+    t.limitMs = 390U;   // from the start of the slide
+    t.minSpeedMmPerS = kStabilitySpeedMmPerS;
+    return texts(t, "Working as intended", "left turn at speed; a slide from 2 s to 3.5 s", "quiet, corrects once within 0.39 s, lets go", "FM-037, FM-046");
+}
+
+/* A test of the stability control: driving fast, in a turn if `steering` is not zero, with the motion data changed while it runs. */
+constexpr Test fast(std::uint16_t id, Check check, Motion motion, std::int8_t steering, std::uint16_t limitMs) noexcept
+{
+    Test t = base(id, Group::Stability, check, 1500U);
+    t.before = demands(80U, 0U, steering);
+    t.first = t.before;
+    t.second = t.before;
+    t.motion = motion;
+    t.minSpeedMmPerS = kStabilitySpeedMmPerS;
+    t.limitMs = limitMs;
+    return t;
+}
+
+constexpr Test understeer() noexcept
+{
+    return texts(fast(25U, Check::UndersteerBrakes, Motion::Understeer, -100, 390U), "Understeer", "left turn, half the expected acceleration", "brakes within 0.39 s, rear straight", "FM-037");
+}
+
+constexpr Test oversteerLeft() noexcept
+{
+    return texts(fast(26U, Check::RearSteersLeft, Motion::Oversteer, -100, 390U), "Oversteer, left turn", "the rear steps out in a left turn", "rear steers left within 0.39 s", "FM-045");
+}
+
+constexpr Test oversteerRight() noexcept
+{
+    return texts(fast(27U, Check::RearSteersRight, Motion::Oversteer, 100, 390U), "Oversteer, right turn", "the rear steps out in a right turn", "rear steers right within 0.39 s", "FM-045");
+}
+
+constexpr Test yawDisturbance() noexcept
+{
+    return texts(fast(28U, Check::RearSteersLeft, Motion::YawDisturbance, 0, 390U), "Unwanted yaw", "driving straight, yaw to the left", "rear steers left within 0.39 s", "FM-045");
+}
+
+constexpr Test slideInRally() noexcept
+{
+    Test t = fast(29U, Check::NoStabilityAction, Motion::SteadySlide, -100, 0U);
+    t.before.rally = true;
+    t.first = t.before;
+    t.second = t.before;
+    return texts(t, "Steady slide, rally mode", "a slide that does not grow", "no correction", "FM-046");
+}
+
+constexpr Test slideOnRoad() noexcept
+{
+    return texts(fast(30U, Check::RearSteersLeft, Motion::SteadySlide, -100, 390U), "Steady slide, road mode", "the same slide", "rear steers left within 0.39 s", "FM-045");
+}
+
+constexpr Test hardBraking() noexcept
+{
+    Test t = fast(31U, Check::NoStabilityAction, Motion::AsModelled, 0, 0U);
+    t.first = demands(0U, 100U, 0);
+    t.second = t.first;
+    return texts(t, "Hard braking, straight", "full brake from speed", "no correction", "FM-046");
+}
+
+constexpr Test wheelLock() noexcept
+{
+    return texts(fast(32U, Check::StabilityOff, Motion::WheelLock, 0, 390U), "Wheel speed drops to zero", "locked wheel while the vehicle goes on", "reported unavailable, rear straight", "FM-037");
+}
+
+constexpr Test wheelSpin() noexcept
+{
+    return texts(fast(33U, Check::NoStabilityAction, Motion::WheelSpin, -100, 0U), "Wheel spin", "wheel speed jumps up in a turn", "no correction, no brake", "FM-046");
+}
+
+constexpr Test lowSpeed() noexcept
+{
+    Test t = base(34U, Group::Stability, Check::NoStabilityAction, 1500U);
+    t.before = demands(30U, 0U, -100);
+    t.first = t.before;
+    t.second = t.before;
+    t.motion = Motion::Oversteer;
+    t.needsMotion = true;
+    return texts(t, "Low speed, full lock", "the rear steps out while manoeuvring", "no correction", "FM-046");
+}
+
+constexpr Test motionFrozen() noexcept
+{
+    return texts(fast(35U, Check::StabilityOff, Motion::Frozen, -100, 390U), "Motion sensor frozen", "the same reading again and again", "reported unavailable, rear straight", "FM-037");
+}
+
+constexpr Test motionOutOfRange() noexcept
+{
+    return texts(fast(36U, Check::StabilityOff, Motion::OutOfRange, -100, 390U), "Motion out of range", "an acceleration no vehicle has", "reported unavailable, rear straight", "FM-037");
+}
+
+constexpr Test motionSilent() noexcept
+{
+    const Test t = onLink(fast(37U, Check::StabilityOff, Motion::AsModelled, -100, 390U), Target::VehicleMotion, Fault::Silence);
+    return texts(t, "Motion data lost", "no motion frames in a turn", "reported unavailable within 0.39 s", "FM-045");
+}
+
+constexpr Test vibration() noexcept
+{
+    return texts(fast(38U, Check::NoStabilityAction, Motion::Noisy, 0, 0U), "Vibration, straight", "noise on all motion values", "no correction", "FM-046");
+}
+
+constexpr Test obstacleBehind() noexcept
+{
+    Test t = base(39U, Group::Braking, Check::Brakes, 1500U);
+    t.before.gear = 'R';
+    t.first = t.before;
+    t.second = t.before;
+    t.sensor = Sensor::ObstacleBehind;
+    t.needsMotion = true;
+    t.limitMs = 500U;   // SG-002
+    return texts(t, "Obstacle behind, reversing", "rear distances 1.2 m while reversing", "brakes within 0.5 s", "FM-043");
+}
+
+/* Holding 50 % throttle when an obstacle appears; from 1 s the throttle is pumped to 65 % (1.3 times) and back, `pumps` times. `switchMs` is the moment of the
+ * last return. */
+constexpr Test overriding(std::uint16_t id, Check check, std::uint8_t pumps, std::uint16_t durationMs) noexcept
+{
+    Test t = base(id, Group::Braking, check, durationMs);
+    t.before = demands(50U, 0U, 0);
+    t.first = t.before;
+    t.second = t.before;
+    t.pumps = pumps;
+    t.pumpPct = 65U;
+    t.pumpFromMs = 1000U;
+    t.switchMs = static_cast<std::uint16_t>(t.pumpFromMs + (((2U * pumps) - 1U) * kPumpMs));
+    t.sensor = Sensor::ObstacleClose;
+    t.needsMotion = true;
+    t.limitMs = 500U;
+    return t;
+}
+
+constexpr Test driverOverride() noexcept
+{
+    return texts(overriding(40U, Check::DriverOverrides, 2U, static_cast<std::uint16_t>(2200U + kOverrideMs + 2000U)), "Driver overrides braking",
+                 "obstacle; throttle 50 to 65 % and back, twice", "off for the override time, then back", "FM-044");
+}
+
+constexpr Test onePump() noexcept
+{
+    return texts(overriding(47U, Check::NoOverride, 1U, 5000U), "One pump, no override", "obstacle; throttle 50 to 65 % and back, once", "brakes and does not let go", "FM-043");
+}
+
+constexpr Test distancesInvalid() noexcept
+{
+    Test t = base(41U, Group::Braking, Check::BrakingOff, 1500U);
+    t.sensor = Sensor::DistancesInvalid;
+    t.limitMs = 500U;
+    return texts(t, "Distances not valid", "the vehicle marks its distances invalid", "braking reported unavailable", "FM-043");
+}
+
+constexpr Test slidePulses() noexcept
+{
+    Test t = fast(42U, Check::RearSteersLeft, Motion::YawPulses, 0, 390U);
+    t.pulseMs = 150U;
+    t.durationMs = 2000U;
+    return texts(t, "Slide that comes and goes", "unwanted yaw on and off, 0.15 s each", "one correction, held through the gaps", "FM-046");
+}
+
+constexpr Test yawHovering() noexcept
+{
+    Test t = fast(43U, Check::NoFlutter, Motion::YawHovering, 0, 0U);
+    t.pulseMs = 300U;
+    t.durationMs = 3000U;
+    return texts(t, "Yaw at the threshold", "yaw just below and above the level that starts it", "starts once at most, never swings", "FM-046");
+}
+
+constexpr Test yawSwinging() noexcept
+{
+    Test t = fast(44U, Check::GivesUp, Motion::YawSwinging, 0, 3500U);
+    t.pulseMs = 400U;
+    t.durationMs = 4000U;
+    return texts(t, "Yaw swinging", "yaw left and right in turn, 0.4 s each", "gives up within 3.5 s, rear straight", "FM-046");
+}
+
+constexpr Test steeringAngleLost() noexcept
+{
+    return texts(fast(46U, Check::StabilityOff, Motion::NoSteeringAngle, -100, 390U), "Steering angle not valid", "the vehicle marks its steering angle invalid", "reported unavailable, rear straight", "FM-037");
+}
+
+constexpr Test obstacleFlickering() noexcept
+{
+    Test t = base(45U, Group::Braking, Check::BrakesOnce, 2000U);
+    t.sensor = Sensor::ObstacleFlicker;
+    t.pulseMs = 150U;
+    t.needsMotion = true;
+    t.limitMs = 500U;   // SG-002
+    return texts(t, "Obstacle flickering", "front distances come and go, 0.15 s each", "brakes within 0.5 s and does not let go", "FM-044");
+}
+
 /* A fault inside the Pi, judged by whether the core goes on commanding. The limit is the fault tolerant time interval of SG-022. */
 constexpr Test inPi(std::uint16_t id, PiFault fault, std::uint16_t durationMs) noexcept
 {
@@ -354,10 +618,11 @@ constexpr Test falseDemand() noexcept
 
 }  // namespace catalogue
 
-constexpr std::size_t kTestCount = 22U;
+constexpr std::size_t kTestCount = 46U;
 
 /* In the order they run: group by group. */
 constexpr std::array<Test, kTestCount> kCatalogue{{
+    catalogue::asIntended(),
     catalogue::baseline(),
     catalogue::oneCorrupted(),
     catalogue::allCorrupted(),
@@ -376,6 +641,29 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::hazard(),
     catalogue::parkWithStuckSpeed(),
     catalogue::obstacle(),
+    catalogue::obstacleBehind(),
+    catalogue::driverOverride(),
+    catalogue::onePump(),
+    catalogue::distancesInvalid(),
+    catalogue::obstacleFlickering(),
+    catalogue::understeer(),
+    catalogue::oversteerLeft(),
+    catalogue::oversteerRight(),
+    catalogue::yawDisturbance(),
+    catalogue::slideInRally(),
+    catalogue::slideOnRoad(),
+    catalogue::hardBraking(),
+    catalogue::wheelLock(),
+    catalogue::wheelSpin(),
+    catalogue::lowSpeed(),
+    catalogue::motionFrozen(),
+    catalogue::motionOutOfRange(),
+    catalogue::motionSilent(),
+    catalogue::vibration(),
+    catalogue::slidePulses(),
+    catalogue::yawHovering(),
+    catalogue::yawSwinging(),
+    catalogue::steeringAngleLost(),
     catalogue::coreKilled(),
     catalogue::loadBelow(),
     catalogue::loadAbove(),

@@ -44,6 +44,13 @@ void detailOf(const Event& event, char* out, std::size_t capacity) noexcept
     } else if (check == Check::KeepsCommanding) {
         std::snprintf(out, capacity, "%s%slongest time without a command %.3f s", (event.verdict == Verdict::Fail) ? event.reason : "",
                       (event.verdict == Verdict::Fail) ? ", " : "", seconds(event.longestGapMs));
+    } else if ((check == Check::RearSteersLeft) || (check == Check::RearSteersRight) || (check == Check::AsIntended)) {
+        const char* const what = (event.verdict == Verdict::Fail) ? event.reason : "corrected once, then let go";
+        if (event.rearActed) {
+            std::snprintf(out, capacity, "%s (rear after %.3f s)", what, seconds(event.rearAfterMs));
+        } else {
+            std::snprintf(out, capacity, "%s (the rear never moved)", what);
+        }
     } else if (event.verdict == Verdict::Fail) {
         if (aboutSafeState && event.safeStateSeen) {
             std::snprintf(out, capacity, "%s (safe state after %.3f s)", event.reason, seconds(event.safeStateAfterMs));

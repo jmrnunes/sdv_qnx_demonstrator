@@ -68,7 +68,7 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
         s.message = messageStorage.c_str();
         return s;
     }
-    s.speedKmh = (static_cast<double>(vehicle.speedMmPerS) * 3.6 / 1000.0) * kModelScale;
+    s.speedKmh = static_cast<double>(vehicle.speedMmPerS) * 3.6 / 1000.0;
     s.tripKm += (s.speedKmh / 3600.0) * dtS;
     s.rpm = static_cast<double>(drive.motorRpm);
     s.batteryPct = static_cast<double>(drive.batteryPct);

@@ -14,6 +14,10 @@ LOG=/tmp/chain.log
 PORT=/dev/serusb1      # what devc-serusb creates for the gateway's CP210x chip
 CORE_PRIO=50           # above the auditor, the cluster (25) and the default priority (10), as measured in docs/studies/S14
 AUDITOR_PRIO=40        # below the core
+# The auditor is held in limits (qnx/auditor/README.md): locked to one processor, so that if it runs away it cannot starve the drivers and the hardware watchdog's
+# feeder on the others, and not root. The user needs no account; the log in /tmp and the card (a FAT file system) are writable to it.
+AUDITOR_CPU=3
+AUDITOR_USER=60:60
 
 log() { echo "$(date): $*" >> $LOG; }
 [ -f /boot/no-vehicle ] && { log "vehicle chain disabled by /boot/no-vehicle"; exit 0; }
@@ -44,7 +48,7 @@ auditing() {
     [ -n "$dir" ] || log "no flaw directory on the card: the auditor writes its log only"
     while [ ! -f /tmp/chain.stop ]; do
         log "start auditor ${dir:+with flaw files in $dir}"
-        auditor /tmp/auditor.log $AUDITOR_PRIO 0 $dir >> /tmp/auditor.out 2>&1
+        on -C $AUDITOR_CPU -u $AUDITOR_USER auditor /tmp/auditor.log $AUDITOR_PRIO 0 $dir >> /tmp/auditor.out 2>&1
         log "auditor exited with status $?"
         sleep 1
     done

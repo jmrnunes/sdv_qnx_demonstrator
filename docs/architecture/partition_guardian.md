@@ -35,8 +35,9 @@ guardian's agent on the host must be small, must not be able to stop the core, a
 its process id, never by name (S14 measured the harm of acting by name: the Linux guest's restart killed
 the core's guest too).
 
-What is decided for the guardian is that it exists. Where it runs is open: a process on the QNX host, or a
-guest of its own. The same question applies to the cluster. The reasoning, from the discussion of
+What is decided for the guardian is that it exists, and since 2026-12-02 that it is **a small process on the QNX host**, limited as the auditor is
+([auditor.md](auditor.md) section 2: below the core's priority, locked to one processor, not root where its job allows it), unless a need for a guest is shown. Its
+job is to stop a guest, which a guest cannot do by itself. Not built. Where the cluster runs is still open. The reasoning, from the discussion of
 2026-11-21, written before the measurement:
 
 Why a hypervisor and guests at all: a different operating system on one chip (Linux for the

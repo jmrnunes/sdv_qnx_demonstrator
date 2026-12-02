@@ -30,6 +30,26 @@ Why, and what the choice does not give:
 The limit, to be carried into the FMEA as a dependent-failure candidate: the auditor and the core share the host kernel, so one fault can stop both and the log would then be missing at the moment it matters. The
 periodic summary line in the log (every 5 s) lets a silent log be told from a dead auditor, and the core's liveness is itself something the auditor records.
 
+**Confirmed on 2026-12-02: limited, not moved into a guest** (author: if the auditor can be limited, that is the way; no complexity that is not needed). A small
+QNX guest for the auditor was considered, to isolate it further, and is not taken: what the trial below showed to be dangerous, a runaway load, was contained by
+locking it to one processor, and a guest would add a feed of the region, boot order, memory and new timing runs.
+
+| Limit | State |
+|---|---|
+| priority below the safety core (40 against 50) | built |
+| read-only mapping of the region | built |
+| **locked to one processor** (processor 3) | built 2026-12-02 in the boot script (`host/vehicle_chain.sh`); tried from the Pi's memory and from the card, where it applies at boot |
+| **not run as root** (user and group 60) | the same. It writes its log, and booted from the card it wrote flaw files to the card's flaw folder during a run of all tests |
+
+**The auditor itself made to run away** (development build only, `qnx/auditor/runaway.*`, on SIGUSR1: busy loops for 16 s), with both limits, during test 40 on
+the radio link, three runs from the Pi's memory (the last with the final build) and one with the image booted from the card: **the test passed each time, with
+the longest time without a safety core command 0.050, 0.045, 0.052 and, from the card, 0.055 s** (limit 0.39 s). The auditor used 16.0 s of processor time in the 16 s, one processor whole. Four loops were asked for; two threads came to exist,
+because the first loop holds the locked processor and the others are never created. Without the limits the auditor itself was not made to run away: the case
+with four free busy loops (below) restarted the Pi.
+
+**What the limits do not do:** a process in them can widen its own processor lock again (tried: allowed without root). They contain a fault that runs away,
+not an auditor that acts against the system.
+
 ## 3. What it reads and does not read
 
 It reads the region only: the last accepted frame of each kind with the host time it was published, the core's counters (accepted, refused by reason, frames
@@ -82,3 +102,21 @@ The list is a decision of the auditor (`isFlaw`, `auditor.hpp`) and is to be rev
 - The guardian's actions are to be recorded next to the core's (partition_guardian.md section 3); the guardian does not exist yet.
 - The join to the injection record needs the fault agent and its log, which do not exist yet; the auditor only publishes the side it can see.
 - Whether the auditor is safety related, and at which level, is for the safety analysis (it is a safety mechanism by its effect on the evidence, not by acting on the vehicle).
+
+## A crashing and a runaway auditor, tried on the Pi (2026-12-02)
+
+New programs run from memory, driven by the injector board; measured on test 40, whose watching lasts about 16 s, as the longest time without a command of the
+safety core (limit 0.39 s; 0.043 s in an undisturbed run).
+
+| What was done | Longest time without a command | Seen |
+|---|---|---|
+| the auditor crashed (SIGSEGV) 8 times | 0.066 s | restarted each time; the core's process unchanged |
+| one busy loop at the auditor's priority (40), two runs | 0.048, 0.067 s | passed |
+| **four busy loops at priority 40**, free to use all processors, one run | 11.6 s, to the end of the watching | **the Pi restarted**; the SSH connection broke |
+| four busy loops at priority 40 **locked to one processor**, three runs (processor 3 twice, 0 once) | 0.046 to 0.054 s | passed, no restart |
+
+- The busy loops stand for a looping auditor; the auditor itself was not made to loop. It has one thread, so the one-loop rows are the nearer case.
+- **The restart** is read as the hardware watchdog: `wdtkick` runs at priority 10, below four loops at 40, and the Pi's clock shows a start at about the time the
+  commands stopped. It was not traced, and the case was not repeated. (Three runs attempted right after it ran against the card's older image and count for nothing.)
+- **Locking to one processor contained the load.** At the time of these trials the auditor was not locked to a processor and ran as root; the limits above were
+  built after them.

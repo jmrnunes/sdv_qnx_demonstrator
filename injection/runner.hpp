@@ -22,8 +22,8 @@
 namespace sdv::injection {
 
 /* Which tests to run: bit k stands for kCatalogue[k]. */
-using Selection = std::uint32_t;
-static_assert(kTestCount <= 32U, "a selection holds one bit per test");
+using Selection = std::uint64_t;
+static_assert(kTestCount <= 64U, "a selection holds one bit per test");
 
 Selection selectAll() noexcept;
 Selection selectTest(std::uint16_t id) noexcept;   // empty if there is no such test
@@ -43,6 +43,8 @@ struct Event {
     std::uint32_t safeStateAfterMs = 0U;   // from the start of the test
     std::uint32_t normalAfterMs = 0U;      // from the start of the test, if the safe state was left again
     std::uint32_t framesAffected = 0U;
+    bool rearActed = false;                // the rear wheels corrected, for a rule that asks it
+    std::uint32_t rearAfterMs = 0U;        // from the start of the change of the motion data
     std::uint32_t longestGapMs = 0U;       // the longest time without a command during the test
     bool piReported = false;               // the Pi reported that it carried out the test's fault
     std::uint8_t passed = 0U;

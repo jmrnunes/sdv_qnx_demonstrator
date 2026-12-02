@@ -23,6 +23,9 @@ struct Packet {
 struct Inputs {
     Demands demands{};
     Sensor sensor = Sensor::AsModelled;
+    Motion motion = Motion::AsModelled;
+    std::uint32_t elapsedMs = 0U;   // since the motion data began to change
+    bool secondPulse = false;       // for what comes and goes: in its second half
 };
 
 class Injector {
@@ -52,7 +55,7 @@ public:
 
 private:
     static constexpr std::size_t kUnits = 2U;       // the vehicle and the remote
-    static constexpr std::size_t kHeldCount = 48U;   // more than the frames one unit sends in kDelayMs
+    static constexpr std::size_t kHeldCount = 96U;   // more than the frames the remote sends in kDelayMs
 
     struct Held {
         Packet packet{};

@@ -89,6 +89,8 @@ Event Runner::finish(const Injector& injector, std::uint32_t nowMs) noexcept
     event.safeStateSeen = judge_.safeStateSeen();
     event.safeStateAfterMs = judge_.safeStateAfterMs();
     event.normalAfterMs = judge_.normalAfterMs();
+    event.rearActed = judge_.rearActed();
+    event.rearAfterMs = judge_.rearAfterMs();
     event.framesAffected = injector.framesAffected();
     judge_.end(nowMs - startedMs_);
     event.longestGapMs = judge_.longestGapMs();
@@ -131,7 +133,7 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
             }
             // normal for long enough, with the situation set long enough: counted from when this test's turn came, so that tests are apart
             const bool settled = commandsComing && !safeState_ && ((nowMs - normalSinceMs_) >= kSettleMs) && ((nowMs - waitingSinceMs_) >= kPrepareMs);
-            const bool moving = !test_->needsMotion || (speedMmPerS_ >= kMovingMmPerS);
+            const bool moving = (!test_->needsMotion || (speedMmPerS_ >= kMovingMmPerS)) && (speedMmPerS_ >= test_->minSpeedMmPerS);
             if (prepared_ && settled && moving && injector.start(test_->id, nowMs)) {
                 state_ = State::Running;
                 startedMs_ = nowMs;
@@ -149,7 +151,7 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
                 } else if (!settled) {
                     event.reason = "the core was not in normal mode for long enough";
                 } else {
-                    event.reason = "the simulated vehicle was not moving";
+                    event.reason = "the simulated vehicle was not moving fast enough";
                 }
                 ++notRun_;
                 wait(nowMs);

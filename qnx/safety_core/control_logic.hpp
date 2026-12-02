@@ -3,17 +3,20 @@
  * a command out through the gateway), so that the whole path can be built, shown and tested; the real functions (emergency braking, arbitration, steering,
  * gear and the rest of the item) replace it, each against its safety goal.
  *
+ * The safety functions (emergency braking, stability control) work on top of this answer: assist.hpp.
+ *
  * Inputs: the last accepted state in the region and how old it is (the host's clock, `publishedAtMs`). Output: a command, and why.
  *   remote demands and vehicle state both current  -> the demands, limited: throttle at most kMaxThrottlePct, never throttle while braking, steering within
- *                                                      -100..100, a gear change passed on only at a standstill (the vehicle's own speed is at most
- *                                                      kStandstillMmPerS)
+ *                                                      -100..100, and always a gear: the lever's, taken over only at a standstill (the vehicle's own speed
+ *                                                      is at most kStandstillMmPerS) and held while the vehicle moves (GearGuard)
  *   the remote stale or never seen                 -> safe state: no throttle, kSafeStateBrakePct brake, steering centred, hazard lights, the gear unchanged
  *   the vehicle's state stale or never seen        -> safe state (the core cannot judge what it cannot see): no throttle, hazard lights, the gear unchanged;
  *                                                      while the remote's demands are current, the driver's steering and the larger of their brake and
  *                                                      kSafeStateBrakePct; otherwise as for a stale remote
  * The vehicle's state is two states here, the speed and the drive state (which carries the gear). In a safe state the current gear is repeated; when the gear is
  * not current, Park is commanded only if a current speed shows a standstill, and otherwise the gear byte is kGearKeep (no gear commanded).
- * "Stale" is a state older than kStaleAfterMs on the host's clock. The command is sent every kCommandPeriodMs and so is also the gateway's heartbeat. */
+ * "Stale" is a state older than kStaleAfterMs on the host's clock. When to send is CommandTiming's: at once on new motion data, otherwise on a timer, so the
+ * command is also the gateway's heartbeat. */
 #ifndef SDV_CORE_CONTROL_LOGIC_HPP
 #define SDV_CORE_CONTROL_LOGIC_HPP
 
@@ -27,7 +30,9 @@
 
 namespace sdv::core {
 
-constexpr uint64_t kCommandPeriodMs = 50U;
+constexpr uint64_t kCommandPeriodMs = 30U;      // without motion data
+constexpr uint64_t kCommandMinGapMs = 10U;      // commands are never closer, however fast motion data comes
+constexpr uint64_t kMotionLateMs = 15U;         // while motion data flows, the timer waits this much longer than a period for the next reading
 constexpr uint64_t kStaleAfterMs = 500U;
 constexpr uint8_t kMaxThrottlePct = 80U;
 constexpr uint8_t kSafeStateBrakePct = 30U;
@@ -41,18 +46,58 @@ struct DriveCommand {
     uint8_t brakePct = 0U;
     int8_t steeringPct = 0;
     uint8_t gear = 'P';   // 'P' 'R' 'N' 'D', or kGearKeep
-    uint8_t flags = 0U;   // bit 0 hazard lights, bit 1 safe state (the core has taken the throttle away)
+    uint8_t flags = 0U;   // the kFlag bits below
+    int16_t rearAngleDeciDeg = 0;   // the rear wheels' angle in 0.1 degree, positive left; the vehicle turns it into a servo position. Only the safety core
+                                    // moves it (assist.hpp)
+    uint8_t assistState = 0U;     // the stability control's StabilityState
 };
 constexpr uint8_t kFlagHazard = 0x01U;
-constexpr uint8_t kFlagSafeState = 0x02U;
+constexpr uint8_t kFlagSafeState = 0x02U;               // the core has taken the throttle away
+constexpr uint8_t kFlagEmergencyBraking = 0x04U;        // the core is braking for an obstacle
+constexpr uint8_t kFlagEmergencyUnavailable = 0x08U;    // it cannot see the path: the driver is to be told
+constexpr uint8_t kFlagStabilityUnavailable = 0x10U;    // the stability control cannot act: the driver is to be told
 
 struct Decision {
     DriveCommand command;
     CommandMode mode = CommandMode::RemoteStale;
 };
 
-/* The command for the region contents at `nowMs` (the host's monotonic clock). Pure: no I/O. */
-Decision decide(const Region& region, uint64_t nowMs);
+/* When the next command is due. A new reading of the vehicle's motion is answered at once, so that a correction does not wait for a timer; without one the
+ * command goes out on the timer. While readings flow, the timer allows the next one to be a little late, or it would fire just before each. */
+class CommandTiming {
+public:
+    explicit CommandTiming(uint64_t startMs) noexcept : lastMs_(startMs) {}
+
+    /* True if a command is to be sent at `nowMs`; it is then taken as sent. `motionSequence` is the sequence of the region's motion slot. */
+    bool due(uint64_t nowMs, uint32_t motionSequence) noexcept;
+
+    /* How long from `nowMs` until the timer would send, so that a caller waiting for data can wake in time. */
+    uint64_t waitMs(uint64_t nowMs) const noexcept;
+
+private:
+    uint64_t timerMs() const noexcept;
+
+    uint64_t lastMs_;
+    uint32_t answered_ = 0U;
+    uint64_t motionAtMs_ = 0U;   // when a new reading was last answered
+    bool flowing_ = false;
+};
+
+/* The gear commanded while all is well. The remote's lever is always in some gear; it is taken over only at a standstill, and while the vehicle moves the core
+ * holds the gear it took over. It does not command what the vehicle last reported: a report can be older than the change it should show, and a Park from before
+ * the vehicle pulled away would be commanded to a moving vehicle. Only a core that has taken over nothing yet (restarted while the vehicle moves) takes the
+ * report, once. */
+class GearGuard {
+public:
+    /* `lever` and `reported` as received, possibly no gear at all. Returns kGearKeep only if neither has ever given one. */
+    uint8_t select(uint8_t lever, uint8_t reported, bool standstill) noexcept;
+
+private:
+    uint8_t accepted_ = kGearKeep;
+};
+
+/* The command for the region contents at `nowMs` (the host's monotonic clock). No I/O; the only thing remembered from before is the gear. */
+Decision decide(const Region& region, uint64_t nowMs, GearGuard& gear);
 
 /* The wire bytes of a drive command frame (COBS and the delimiter) with the core's counter and the time `timestampMs` since it started. Returns the size,
  * or 0 if it does not fit. `testTag` is the frame's test tag (A-039): zero, except in a development build while the fault agent reports a fault (fault_echo.hpp);

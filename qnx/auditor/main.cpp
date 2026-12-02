@@ -26,6 +26,9 @@
 
 #include "auditor.hpp"
 #include "flaw_recorder.hpp"
+#ifdef SDV_FAULT_INJECTION
+#include "runaway.hpp"
+#endif
 
 namespace {
 
@@ -166,6 +169,9 @@ int main(int argc, char** argv)
 
     const uint64_t startMs = monotonicMs();
     write(log, startMs, "auditor_started", "waiting for the region");
+#ifdef SDV_FAULT_INJECTION
+    write(log, startMs, "development_build", sdv::auditor::armRunaway() ? "runs away on SIGUSR1" : "cannot arm the runaway");
+#endif
     const sdv::core::Region* region = nullptr;
     sdv::auditor::Auditor auditor;
     std::vector<sdv::auditor::Event> events;
@@ -221,6 +227,13 @@ int main(int argc, char** argv)
             nextTraceMs = nowMs + kTracePeriodMs;
             record(nowMs, "trace", auditor.trace(), false, false);
         }
+#ifdef SDV_FAULT_INJECTION
+        if (sdv::auditor::runawayRequested()) {
+            write(log, monotonicMs(), "runaway_started", "busy loops, as asked");
+            sdv::auditor::runAway();
+            write(log, monotonicMs(), "runaway_ended", "");
+        }
+#endif
         if (recordFlaws) {
             sdv::auditor::DumpAction action;
             recorder.tick(nowMs, action);

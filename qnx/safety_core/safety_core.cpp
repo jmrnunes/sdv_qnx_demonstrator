@@ -56,6 +56,19 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         drive.lights = frame.payload[5];
         drive.warnings = frame.payload[6];
         publish(region_.drive, drive, nowMs);
+    } else if (frame.type == kTypeVehicleMotion) {
+        MotionState motion;
+        motion.counter = frame.counter;
+        motion.timestampMs = frame.timestampMs;
+        motion.validity = frame.payload[0];
+        for (size_t axis = 0U; axis < 3U; ++axis) {
+            motion.accelCmPerS2[axis] = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[1U + (axis * 2U)]));
+            motion.rateDeciDegPerS[axis] = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[7U + (axis * 2U)]));
+        }
+        motion.rollDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[13]));
+        motion.pitchDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[15]));
+        motion.frontSteerDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[17]));
+        publish(region_.motion, motion, nowMs);
     } else if (frame.type == kTypeRemoteDemands) {
         RemoteDemands demands;
         demands.counter = frame.counter;

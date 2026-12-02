@@ -4,7 +4,7 @@
  *   priority  SCHED_FIFO priority of the process (QNX 1..255); without it the process keeps the priority it was started with
  *   seconds   stop after this long (0 or missing: until the input ends or the process is stopped)
  * Reads the stream, checks every frame, publishes the accepted state into the shared region /sdv_vehicle_state (vehicle_state.hpp) and prints its
- * counters every 5 seconds and once at the end. When the input is a device, the core also answers: every 50 ms it writes a drive command (control_logic.hpp)
+ * counters every 5 seconds and once at the end. When the input is a device, the core also answers: it writes a drive command (at once on new motion data, else every 30 ms: CommandTiming) (control_logic.hpp)
  * to the same port, which is the gateway's way to the vehicle and its heartbeat. With `-` (a test stream) nothing is written. The device is read continuously: a port left unread overflows its driver buffer and later returns
  * repeated frames (esp32/README.md), so the loop never does anything slow between reads. */
 #include <fcntl.h>
@@ -23,6 +23,8 @@
 #include <ctime>
 #include <new>
 
+#include "assist.hpp"
+#include "calibration_values.hpp"
 #include "control_logic.hpp"
 #ifdef SDV_FAULT_INJECTION
 #include "fault_echo.hpp"
@@ -34,7 +36,7 @@ namespace {
 
 using sdv::core::Region;
 
-constexpr int kPollTimeoutMs = 10;   // short, so that the command is sent on time (every 50 ms)
+constexpr int kPollTimeoutMs = 10;   // the longest wait for data; shorter when the command's timer is nearer
 constexpr uint64_t kReportPeriodMs = 5000U;
 constexpr size_t kReadSize = 256U;
 
@@ -118,10 +120,14 @@ int main(int argc, char** argv)
     }
 
     sdv::core::SafetyCore core(*region);
+    sdv::core::Assist assist;
+    sdv::core::GearGuard gear;
+    std::printf("safety_core: calibration: %u of %u parameters are guesses, not measured\n", static_cast<unsigned>(sdv::calibration::kGuessCount),
+                static_cast<unsigned>(sdv::calibration::kParameterCount));
     std::array<uint8_t, kReadSize> chunk{};
     const uint64_t startMs = monotonicMs();
     uint64_t nextReportMs = startMs + kReportPeriodMs;
-    uint64_t nextCommandMs = startMs + sdv::core::kCommandPeriodMs;
+    sdv::core::CommandTiming timing(startMs);
     uint32_t commandCounter = 0U;
 #ifdef SDV_FAULT_INJECTION
     sdv::core::FaultEcho faultEcho;
@@ -129,7 +135,9 @@ int main(int argc, char** argv)
 #endif
     for (;;) {
         pollfd waiting{inputFd, POLLIN, 0};
-        const int ready = poll(&waiting, 1, kPollTimeoutMs);
+        const uint64_t untilTimer = isDevice ? timing.waitMs(monotonicMs()) : static_cast<uint64_t>(kPollTimeoutMs);
+        const int timeout = (untilTimer < static_cast<uint64_t>(kPollTimeoutMs)) ? static_cast<int>(untilTimer) : kPollTimeoutMs;
+        const int ready = poll(&waiting, 1, timeout);
         if ((ready < 0) && (errno != EINTR)) {
             std::fprintf(stderr, "safety_core: poll failed (%s)\n", std::strerror(errno));
             break;
@@ -152,12 +160,9 @@ int main(int argc, char** argv)
             }
         }
         const uint64_t nowMs = monotonicMs();
-        if (isDevice && (nowMs >= nextCommandMs)) {
-            nextCommandMs += sdv::core::kCommandPeriodMs;
-            if (nextCommandMs <= nowMs) {
-                nextCommandMs = nowMs + sdv::core::kCommandPeriodMs;   // late: do not try to catch up
-            }
-            const sdv::core::Decision decision = sdv::core::decide(*region, nowMs);
+        if (isDevice && timing.due(nowMs, region->motion.sequence.load(std::memory_order_relaxed))) {
+            sdv::core::Decision decision = sdv::core::decide(*region, nowMs, gear);
+            assist.apply(*region, nowMs, decision.command);
             std::array<uint8_t, sdv::link::kMaxWireSize> wire{};
             uint16_t testTag = 0U;
 #ifdef SDV_FAULT_INJECTION

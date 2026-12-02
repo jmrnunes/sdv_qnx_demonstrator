@@ -3,7 +3,7 @@
  * cluster shows it (the link icon off and the message NO LINK) instead of drawing the last values as if they were current. The cluster may start before the core:
  * until the region exists it shows NO LINK and looks again every kAttachRetryMs.
  *
- * Scale: the vehicle is a 1:10 model and the cluster is a full-size one (0 to 240 km/h), so the speed is multiplied by kModelScale. */
+ * Scale: none. The vehicle sends full-size values, which is what the cluster shows (0 to 240 km/h). */
 #ifndef SDV_HOST_LIVE_SOURCE_HPP
 #define SDV_HOST_LIVE_SOURCE_HPP
 
@@ -15,7 +15,6 @@
 
 namespace sdv::host {
 
-constexpr double kModelScale = 10.0;       // a 1:10 model drawn on a full-size cluster
 constexpr double kStaleAfterMs = 1000.0;   // a state older than this (host clock) is not current
 constexpr uint64_t kAttachRetryMs = 500U;  // how often a missing region is looked for
 
