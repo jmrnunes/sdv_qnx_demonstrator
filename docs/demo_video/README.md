@@ -34,7 +34,8 @@ So far only the soundtrack and its ownership record are here (`soundtrack/`). Th
 
 ## Ideas, not decided
 
-- **A log screen for the failures** (an application instead of a hidden screen, decided 2026-11-27; not built). To make injected failures visible in the
+- **A log screen for the failures** (an application instead of a hidden screen, decided 2026-11-27; built 2026-12-03,
+  [infotainment design](../architecture/infotainment_design.md)). To make injected failures visible in the
   video, the logs are shown on the vehicle's own display by an application of the infotainment that exists in a development build only and starts nothing. The
   screen would be recorded while the vehicle drives, and mixed with the footage of the vehicle and the cluster in the editing, instead of filming everything in
-  one shot or connecting a laptop to the vehicle during the run. How the auditor's record reaches the Linux guest is open.
+  one shot or connecting a laptop to the vehicle during the run.

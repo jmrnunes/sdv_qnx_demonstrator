@@ -14,7 +14,7 @@ Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control (on the card; seen on the panel)
 - [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; the injector's pitch and roll are made up)
 - [ ] Warning sounds
-- [ ] Log screen during fault tests
+- [x] Log screen: the Logs application, development builds only (on the card; seen on the panel)
 - [ ] Requests from Linux
 - [ ] Gateway takes over when the core fails
 - [ ] **?** Cruise control
@@ -35,7 +35,7 @@ Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] 63 tests from the injector board and a seeded chaos run, on injected data
 - [x] "Before" recorded; branch `before-fixes`
 - [ ] "After" recorded
-- [~] Open points: tests 58 and 27 each failed once, not explained; tests 4, 26 and 27 pass with little margin
+- [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin
 - [ ] Faults on the running vehicle; saved scenarios
 
 ## Safety documents

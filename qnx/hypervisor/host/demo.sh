@@ -91,5 +91,7 @@ supervise cluster cluster_app 1 0 $cluster_MODE &
 [ -n "$LX" ] && supervise linux linux_guest &
 # the vehicle's motion, copied from the safety core's data to the guest's region, for its attitude screen
 [ -n "$LX" ] && command -v vehicle_view > /dev/null && supervise vehicle vehicle_view QVMSHM-lxvehicle &
+# the auditor's record, copied for the guest's Logs application (only a development image has log_view)
+[ -n "$LX" ] && command -v log_view > /dev/null && supervise logs log_view /tmp/auditor.log QVMSHM-lxlog &
 [ -n "$LX" ] && command -v guardian > /dev/null && supervise guardian guardian $GUARDIAN_PRIO &
 [ -n "$LX" ] && sound &

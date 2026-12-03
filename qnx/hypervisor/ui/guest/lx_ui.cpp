@@ -30,6 +30,9 @@
 #include "../common/parse.hpp"
 #include "audio_player.hpp"
 #include "infotainment.hpp"
+#ifdef SDV_LOG_APP
+#include "log_reader.hpp"
+#endif
 #include "shared_memory.hpp"
 
 namespace {
@@ -298,6 +301,15 @@ int main(int argc, char** argv)
         vehicleReader.emplace(*vehicle.at<shm_vehicle>(0U));
     }
 
+#ifdef SDV_LOG_APP
+    // the safety path's record, which the QNX host copies in (tests/shm_log.h; development builds only)
+    const Region record = factory.create("lxlog", sizeof(shm_log));
+    std::unique_ptr<sdv::ui::LogReader> logReader;
+    if (record.valid()) {
+        logReader = std::make_unique<sdv::ui::LogReader>(*record.at<shm_log>(0U));
+    }
+#endif
+
     AudioPlayer audio;
     bool haveAudio = false;
     if (!options.track.empty()) {   // the audio ring is made only if a track was named and loads
@@ -352,6 +364,11 @@ int main(int argc, char** argv)
         if (vehicleReader) {
             ui.attitude().setData(vehicleReader->read(d0));
         }
+#ifdef SDV_LOG_APP
+        if (logReader) {
+            logReader->read(d0, ui.logs().book());
+        }
+#endif
         ui.tick(d0 - t0, d0 - tPrev);
         tPrev = d0;
         if (haveAudio) {   // the music application and the knob drive the audio thread

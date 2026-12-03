@@ -102,6 +102,54 @@ void attitudeSwitch(Infotainment& s)
     std::cerr << "left half touched: mode " << static_cast<int>(s.attitude().mode()) << '\n';
 }
 
+#ifdef SDV_LOG_APP
+/* A made-up record with a line of every kind. */
+void logScene(Infotainment& s, bool back)
+{
+    struct Made {
+        std::uint32_t level;
+        const char* text;
+    };
+    const Made made[] = {{SHM_LOG_PLAIN, "attached: region version 9"},
+                         {SHM_LOG_INJECTED, "TEST 4  Vehicle silent"},
+                         {SHM_LOG_INJECTED, "    injected: no vehicle frames, 3 s"},
+                         {SHM_LOG_REACTION, "vehicle state lost (520 ms old)"},
+                         {SHM_LOG_REACTION, "safety core: SAFE STATE (vehicle stale)"},
+                         {SHM_LOG_RECOVERY, "vehicle state back"},
+                         {SHM_LOG_RECOVERY, "safety core: normal again"},
+                         {SHM_LOG_PLAIN, "test 4 ended"},
+                         {SHM_LOG_FLAW, "FLAW  core stalled: no command written for 260 ms (the core writes one every 30 ms)"}};
+    sdv::ui::LogBook& book = s.logs().book();
+    for (std::uint32_t n = 1U; n <= 45U; ++n) {
+        const Made& m = made[(n - 1U) % (sizeof(made) / sizeof(made[0]))];
+        sdv::ui::LogLine& line = book.lines[n - 1U];
+        line.number = n;
+        line.level = m.level;
+        line.timeMs = 61000U + (n * 437U);
+        for (std::size_t i = 0U; (m.text[i] != '\0') && (i < (line.text.size() - 1U)); ++i) {
+            line.text[i] = m.text[i];
+        }
+    }
+    book.count = 45U;
+    book.test = 4U;
+    book.heard = true;
+    s.show(static_cast<int>(AppId::Logs));
+    s.setOpen(static_cast<int>(AppId::Logs), true);
+    s.tick(0.0, 0.03);
+    if (back) {
+        s.touch(600, 200, TouchPhase::Down);
+        s.touch(600, 200 + (10 * sdv::ui::kLogRowHeight), TouchPhase::Move);
+        s.touch(600, 200 + (10 * sdv::ui::kLogRowHeight), TouchPhase::Up);
+        std::cerr << "after a drag of ten rows: scrolled back " << s.logs().scrolledBack() << '\n';
+        book.count = 46U;
+        sdv::ui::LogLine& fresh = book.lines[45U];
+        fresh.number = 46U;
+        s.tick(0.1, 0.03);
+        std::cerr << "after a new line: scrolled back " << s.logs().scrolledBack() << '\n';
+    }
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -168,6 +216,11 @@ int main(int argc, char** argv)
     if (scene == 13) {
         closeStopsMusic(s);
     }
+#ifdef SDV_LOG_APP
+    if ((scene == 15) || (scene == 16)) {   // the Logs application: following the record, and scrolled back
+        logScene(s, scene == 16);
+    }
+#endif
     if (scene == 14) {   // the real track is selected and plays
         s.show(kMusic);
         s.setOpen(kMusic, true);

@@ -75,8 +75,14 @@ button is connected to anything.
 - **Vehicle attitude** (the first of the later features in the README): inclination, acceleration and
   heading, in an aircraft mode and a raw mode, with a yellow then red warning (yellow from 30 degrees, red from
   45, where the scale ends). Built with simulated data (S10); no sensor path yet.
-- **Fault logs** (development builds only, planned): shows the logs while fault injection tests run, mainly on the vehicle. It starts nothing
-  ([fault_injection.md](fault_injection.md)). Not built.
+- **Logs** (development builds only; built 2026-12-03): the auditor's record while the system runs, for the video of the fault injection tests, mainly on the
+  vehicle, and for debugging and testing. It starts nothing ([fault_injection.md](fault_injection.md)). Newest line at the bottom, the running test at the top;
+  dragging scrolls back (the newest 512 lines are kept) and a button returns to the newest. Colours: **red** a failure that a test injects (named from the test
+  list), **yellow** how the system reacts, **green** the return to normal, **white** anything else, and **white on a red bar** a flaw, something the system should
+  not have done (also when a test provoked it, as when it kills the core). Repeated events are counted on one line. A production build has neither the
+  application nor the program on the host that copies the record (`qnx/hypervisor/README.md`). Not shown: the logs of the core watch, the guardian's own and the
+  fault agent's; that emergency braking or the stability control acts, which the auditor does not record; whether a test passed, which only the injector board
+  knows.
 - Others: open (README section 4), and some of them may be dummies.
 
 ## 5. Where things run

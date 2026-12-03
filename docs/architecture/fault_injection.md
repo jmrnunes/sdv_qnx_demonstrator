@@ -204,7 +204,20 @@ reader that carries out a fault does so when the value changes to its number.
 
 ## 5. Results
 
-### The screens' image from the card (2026-12-03, latest)
+### The Logs application's image from the card (2026-12-03, latest)
+
+The development image and guest with the Logs application were written to the card and the Pi restarted. One run of all tests: **63 pass**. Test 4 took 0.505 s of
+0.55 s; the two oversteer tests 0.362 and 0.368 s of 0.39 s. The screen was captured from the panel afterwards.
+
+### With the Logs application, from memory (2026-12-03)
+
+The development auditor, the program that copies its record and a guest with the Logs application ([infotainment design](infotainment_design.md)), on the card's
+image otherwise. One run of all tests: **62 pass, 1 fail**. Test 4 (vehicle silent) saw the safe state after **0.580 s** against a limit of 0.55 s; the auditor's
+record shows the core itself some 40 ms later than in the run from the card that evening. Test 4 was then repeated twenty times with that build and twenty times
+with the card's: all 40 pass, 0.484 to 0.543 s (median 0.510) and 0.483 to 0.542 s (median 0.514). The repeats show no difference between the builds; **the cause of
+the one late reaction is not established**.
+
+### The screens' image from the card (2026-12-03)
 
 That build, with the injector board's simulated vehicle now sending pitch and roll, was written to the card and the injector, and the Pi restarted. One run of all
 tests: **63 pass**. Test 4 took 0.509 s of 0.55 s; the two oversteer tests (26, 27) 0.362 and 0.358 s of 0.39 s. The attitude screen was captured from the panel

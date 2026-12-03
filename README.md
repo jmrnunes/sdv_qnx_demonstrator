@@ -42,7 +42,7 @@ decided for the submission.
 |---|---|---|
 | **Cockpit** | two screens behind one printed surround | both screens run; the surround is printed and nearly ready |
 | **Instrument cluster** ([qnx/hypervisor](qnx/hypervisor/README.md)) | the live vehicle state and every warning of the safety functions, correct even if the infotainment fails | shows the live vehicle state, a lost link, and telltales for emergency braking and the stability control |
-| **Infotainment** ([design](docs/architecture/infotainment_design.md)) | music with a visualiser, a vehicle attitude display, a log screen during fault tests; to be decided: a rear-steering mode (agility, comfort, auto) sent as a request | layout with touch, MP3 music and visualiser; attitude display on the vehicle's data, copied to Linux by QNX (no heading); no requests, no log screen |
+| **Infotainment** ([design](docs/architecture/infotainment_design.md)) | music with a visualiser, a vehicle attitude display, a log screen during fault tests; to be decided: a rear-steering mode (agility, comfort, auto) sent as a request | layout with touch, MP3 music and visualiser; attitude display on the vehicle's data, copied to Linux by QNX (no heading); a log screen in development builds; no requests |
 | **Warnings** | sounds from the QNX side that win over the music, telltales and messages | telltales and messages for emergency braking and the stability control; no sound |
 | **Safety core** ([qnx/safety_core](qnx/safety_core/README.md)) | throttle, brake, gear, front and rear steering, warnings; to be decided: cruise control | frame checks, safe state, gear taken over at standstill, drive command; no cruise control, trim, blinkers or horn |
 | **Emergency braking** ([note](docs/architecture/emergency_braking.md)) | brakes for an obstacle ahead or behind, with a driver override, on the truck | built; injected data only |
@@ -441,7 +441,6 @@ The full log, with the reason and state of every decision, is in [docs/decisions
 - Whether the front steering goes over the link as a share of the steering wheel's travel, as today, or as an angle.
 - Whether the rear steering is part of the steering function in the safety item.
 - Whether the turn indicators and hazard lights are in the safety item or treated as quality-managed (QM) functions.
-- How a log screen on the infotainment would get the safety path's records.
 - Whether QEMU is a second target, so that the project runs without any hardware.
 - An internal submission date ahead of the 15 December deadline.
 

@@ -179,6 +179,9 @@ if [ -n "$HOSTBIN" ]; then
     [ -x "$HOSTBIN/$t" ] || { echo "$HOSTBIN/$t not found"; exit 1; }
     printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$HOSTBIN")/$t" >> "$BUILD"
   done
+  if [ -x "$HOSTBIN/log_view" ]; then   # development builds only (host/build_host.sh)
+    printf '\n[uid=0 gid=0 perms=0755] /bin/log_view=%s\n' "$(realpath "$HOSTBIN")/log_view" >> "$BUILD"
+  fi
 fi
 if [ -n "$TOOLS" ]; then
   [ -x "$TOOLS/fdt_gicv2" ] || { echo "$TOOLS/fdt_gicv2 not found"; exit 1; }

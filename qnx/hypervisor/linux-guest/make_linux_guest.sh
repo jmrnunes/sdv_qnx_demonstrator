@@ -2,7 +2,8 @@
 # Assemble the Linux guest folder for the SD card: the kernel, a busybox initramfs with this project's init, and the
 # configuration. Usage: make_linux_guest.sh <cache_dir from fetch_linux_guest.sh> <out_dir> [ui_build_dir [track]]
 #   ui_build_dir: where ui/build_ui.sh put lx_ui; it is added to the image as /bin/lx_ui.
-#   With SDV_BUILD=development the guest also gets fault_hook, its part of fault injection test 60; without it, it has no test code.
+#   With SDV_BUILD=development the guest also gets fault_hook, its part of fault injection test 60; without it, it has no test code. The user interface must be
+#   built with the same SDV_BUILD (its Logs application is in development builds only).
 #   track: a .mp3 or .wav file for the music application (docs/studies/S11); it is added as /music/track.mp3 or /music/track.wav, with
 #          /music/track.title, the title the application shows: the first line of <track without extension>.title if that file exists,
 #          else the file name without extension, "-" and "_" as spaces and a capital first letter (S13).
@@ -10,6 +11,10 @@
 set -euo pipefail
 HERE=$(dirname "$(realpath "$0")"); CACHE=$(realpath "${1:?cache directory}"); OUT=$(realpath -m "${2:?output directory}"); UI=${3:-}; TRACK=${4:-}
 [ -f "$CACHE/Image" ] && [ -x "$CACHE/busybox" ] || { echo "run fetch_linux_guest.sh first"; exit 1; }
+# the user interface must have been built the same way: only a development one has the Logs application
+if [ -n "$UI" ] && [ -f "$UI/ui_build" ] && [ "$(cat "$UI/ui_build")" != "${SDV_BUILD:-production}" ]; then
+  echo "$UI holds a $(cat "$UI/ui_build") build of the user interface and this is a ${SDV_BUILD:-production} guest: build both with the same SDV_BUILD"; exit 1
+fi
 mkdir -p "$OUT"
 cp "$CACHE/Image" "$OUT/Image"
 EXTRA=(); [ -n "$UI" ] && [ -x "$UI/lx_ui" ] && EXTRA=("bin/lx_ui=$UI/lx_ui")

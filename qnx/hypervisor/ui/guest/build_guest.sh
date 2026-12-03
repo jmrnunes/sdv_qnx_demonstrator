@@ -12,8 +12,13 @@ TOOLS="$HERE/../../tools"
 python3 "$TOOLS/font_to_header.py" "$HERE/../third_party/Roboto-Regular.ttf" "$OUT/gen/roboto_regular.h" roboto_regular
 python3 "$TOOLS/font_to_header.py" "$HERE/../third_party/Roboto-Medium.ttf" "$OUT/gen/roboto_medium.h" roboto_medium
 printf '#include "roboto_regular.h"\n#include "roboto_medium.h"\n' > "$OUT/gen/font_data.h"
+# SDV_BUILD=development adds the Logs application (logs.hpp); the default, production, has none of its code. <out_dir>/ui_build says which was built.
+SDV_BUILD=${SDV_BUILD:-production}
+case "$SDV_BUILD" in production | development) ;; *) echo "SDV_BUILD must be production or development, not '$SDV_BUILD'"; exit 1 ;; esac
 STRICT="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wold-style-cast -Werror"
 UI="../common/canvas.cpp ../common/font.cpp fonts.cpp attitude.cpp vehicle_reader.cpp music.cpp infotainment.cpp"
+if [ "$SDV_BUILD" = development ]; then STRICT="$STRICT -DSDV_LOG_APP"; UI="$UI logs.cpp log_reader.cpp"; fi
+echo "$SDV_BUILD" > "$OUT/ui_build"
 AUDIO="audio_player.cpp pcm_source.cpp spectrum.cpp"
 cd "$HERE"
 gcc -O2 -c ../common/stb_impl.c -o "$OUT/stb_native.o"

@@ -52,10 +52,18 @@ constexpr Colour kRed = rgb(214U, 36U, 36U);
 constexpr Colour kYellow = rgb(255U, 196U, 0U);
 constexpr Colour kWarningRed = rgb(255U, 70U, 60U);
 
+/* A development build (SDV_BUILD=development, build_guest.sh) has one application more, Logs, at the end of the bar; a production build has neither it nor its code. */
+#ifdef SDV_LOG_APP
+enum class AppId : int { Music = 0, Attitude, Navigation, Climate, Phone, Settings, Logs };
+constexpr int kAppCount = 7;
+
+constexpr std::array<const char*, kAppCount> kAppNames{{"Music", "Attitude", "Navigation", "Climate", "Phone", "Settings", "Logs"}};
+#else
 enum class AppId : int { Music = 0, Attitude, Navigation, Climate, Phone, Settings };
 constexpr int kAppCount = 6;
 
 constexpr std::array<const char*, kAppCount> kAppNames{{"Music", "Attitude", "Navigation", "Climate", "Phone", "Settings"}};
+#endif
 
 constexpr const char* appName(int index) noexcept { return kAppNames[static_cast<std::size_t>(index)]; }
 

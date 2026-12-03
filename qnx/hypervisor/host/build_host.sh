@@ -3,6 +3,7 @@
 #   cluster_app   the instrument cluster (docs/studies/S06, S08); with `live` it shows the state the safety core publishes (qnx/safety_core)
 #   shm_show      the viewer: shows the Linux guest's frames in a Screen window and forwards the touch (S04, S06, S07)
 #   shm_host, shm_guest, touch_probe   the frame test of S04 (shm_guest runs in the QNX guest) and the touch probe of S06
+#   log_view      shows the Linux guest the auditor's record (development builds only)
 #   vehicle_view  copies the vehicle's motion from the safety core's region to the Linux guest's, for the attitude screen
 #   shm_latest    the number of the newest frame in a shared frame region, for the supervisor's watchdog (S07)
 #   audio_sink    plays the sound the Linux guest sends through the shared audio ring (S11)
@@ -23,6 +24,11 @@ q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_show" shm_show.cpp mapped_region.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_latest" shm_latest.cpp mapped_region.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/vehicle_view" vehicle_view.cpp guest_view.cpp mapped_region.cpp ../../safety_core/vehicle_state.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/audio_sink" audio_sink.cpp mapped_region.cpp
+# what shows the Linux guest the auditor's record, for its Logs application: development builds only (SDV_BUILD, ../build.sh)
+rm -f "$OUT/log_view"
+if [ "${SDV_BUILD:-production}" = development ]; then
+  q++ -Vgcc_ntoaarch64le $STRICT -I../../../config -o "$OUT/log_view" log_view.cpp log_board.cpp mapped_region.cpp ../../auditor/auditor.cpp ../../safety_core/vehicle_state.cpp
+fi
 # the shared-memory frame test and the touch probe (docs/studies/S04, S06); shm_guest runs in the QNX guest
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_host" ../tests/shm_host.cpp mapped_region.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_guest" ../tests/shm_guest.cpp

@@ -16,6 +16,9 @@
 #include "attitude.hpp"
 #include "fonts.hpp"
 #include "layout.hpp"
+#ifdef SDV_LOG_APP
+#include "logs.hpp"
+#endif
 #include "music.hpp"
 
 namespace sdv::ui {
@@ -68,6 +71,9 @@ public:
     bool isOpen(int app) const noexcept { return open_[static_cast<std::size_t>(app)]; }
     MusicApp& music() noexcept { return music_; }
     AttitudeApp& attitude() noexcept { return attitude_; }
+#ifdef SDV_LOG_APP
+    LogsApp& logs() noexcept { return logs_; }
+#endif
 
     /* Where the buttons of the bar are (the self test presses them). */
     static int slotX(int i) noexcept { return kAreaX + ((kAreaWidth * i) / kAppCount); }
@@ -91,6 +97,9 @@ private:
     PlaceholderApp climate_;
     PlaceholderApp phone_;
     PlaceholderApp settings_;
+#ifdef SDV_LOG_APP
+    LogsApp logs_;
+#endif
     std::array<Application*, kAppCount> apps_;
 
     double time_{0.0};                      // seconds since the program started: drives the animations

@@ -34,6 +34,11 @@ Run on the Pi with `/boot/flaws` (the SD card's FAT partition; it survives a reb
 
 The auditor reads the partition guardian's region and writes `guest_restarted` and `guest_off` into its record. Neither is a flaw.
 
+## The record on the infotainment (2026-12-03)
+
+In a development build the Linux guest's Logs application shows the record ([hypervisor README](../hypervisor/README.md)). Since then the test code is looked at
+first in each look, so that in the record a test begins before what is seen of its effect at the same moment.
+
 ## Not done
 
 The independent decode of the byte stream, the join to the fault agent's log, the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals. The host image starts the auditor at boot (`qnx/hypervisor/README.md`; booted from the card on 2026-11-27, no flaw in the first run of 5 h 42 min).

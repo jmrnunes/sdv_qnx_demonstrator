@@ -246,10 +246,10 @@ void Auditor::observe(const Region& region, uint64_t nowMs, std::vector<Event>& 
         checkSources(region, nowMs, events);
         return;
     }
+    checkTag(region, nowMs, events);   // first, so that in the record a test begins before what is seen of its effect in the same look
     checkCounters(region, nowMs, events);
     checkSources(region, nowMs, events);
     checkCore(region, nowMs, events);
-    checkTag(region, nowMs, events);
 }
 
 std::string Auditor::summary(uint64_t nowMs) const

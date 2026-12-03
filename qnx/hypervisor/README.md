@@ -107,6 +107,14 @@ sends no heading, so the screen shows none. The signs of roll and pitch are not 
 the injector board's simulated vehicle makes both up with a simple body that leans under its accelerations. The cluster shows what the safety functions do: an AEB and an ESC telltale, lit while the function acts and struck through while it
 cannot, with a message.
 
+## The Logs application (development builds, since 2026-12-03)
+
+`host/log_view.cpp` follows the auditor's record (`/tmp/auditor.log`) and writes it, as short lines with a colour (`host/log_board.hpp`), into a second region the
+guest makes (`tests/shm_log.h`); the guest's Logs application shows them ([infotainment design](../../docs/architecture/infotainment_design.md)). One way, like
+the vehicle's motion above. A restarted guest gets the kept lines again. Only `SDV_BUILD=development` builds it: a production image has no `log_view` and a
+production guest no Logs application. `build.sh` and `linux-guest/make_linux_guest.sh` must be run with the same `SDV_BUILD`; the second refuses a user interface
+built the other way. Checked on the laptop by `host/build_live_selftest.sh`.
+
 ## The safety path's processor (since 2026-12-03)
 
 Processor 3 is the safety path's: the safety core, the gateway's serial driver and the USB stack run there. The screens, the cluster, the guest, the sound, the
