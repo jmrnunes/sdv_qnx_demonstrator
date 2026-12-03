@@ -31,6 +31,8 @@ void showMenu(Output& out, bool coreAnswering) noexcept;
 void showTests(Output& out) noexcept;
 /* The groups, numbered from 1 in the order of kGroups. */
 void showGroups(Output& out) noexcept;
+/* The line that says which chaos run has begun, so that it can be repeated. */
+void showChaos(Output& out, std::uint32_t seed, std::uint32_t tests) noexcept;
 /* One line of its own. */
 void showLine(Output& out, const char* text) noexcept;
 /* A hint, if there is one, and the prompt that waits for typing. */

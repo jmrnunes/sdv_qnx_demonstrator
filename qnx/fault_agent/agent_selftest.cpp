@@ -53,6 +53,12 @@ int main()
           "kill: the code read again from the restarted core does not kill it again; the report lasts 5 s, for the restart");
     check(AgentLogic{}.poll(23U, 5U).start == PiFault::WriteDemand, "the false demand's code");
 
+    AgentLogic missing;
+    check((missing.poll(51U, 1000U).start == PiFault::KillGuest) && (missing.poll(51U, 1001U).report == 51U), "a fault in other software: started and reported");
+    missing.abandon();
+    check((missing.poll(51U, 1002U).report == 0U) && (missing.poll(51U, 1003U).start == PiFault::None), "a fault that could not be carried out: no longer reported, and not tried again");
+    check(AgentLogic{}.poll(49U, 5U).durationMs == sdv::injection::kRunawayMs, "the runaway auditor's code, for as long as it loops");
+
     FaultReport report;
     note(report, 22U, 1000U);
     check(noted(report, 1000U) == 0U, "report: nothing counts before the region is marked ready");

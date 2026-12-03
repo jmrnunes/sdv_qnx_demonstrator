@@ -25,6 +25,9 @@ public:
     /* Call every millisecond or so with the test code in force (0 for none). */
     Step poll(uint16_t testCode, uint64_t nowMs) noexcept;
 
+    /* The fault just started could not be carried out (its target was not there): nothing is reported for it. */
+    void abandon() noexcept { reportUntilMs_ = 0U; }
+
 private:
     uint16_t code_ = 0U;         // the Pi fault started last
     uint64_t seenMs_ = 0U;       // when its code was read last

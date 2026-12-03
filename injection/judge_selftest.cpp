@@ -154,6 +154,10 @@ void testRules()
     broken(47U, "emergency braking was let go", [](Observation& o, uint32_t t) { if (t > 1500U && t < 1700U) { o.emergencyBraking = false; } });
     broken(47U, "the core did not brake in time", [](Observation& o, uint32_t) { o.emergencyBraking = false; });
     broken(41U, "emergency braking was not reported unavailable in time", [](Observation& o, uint32_t) { o.brakingUnavailable = false; });
+    broken(55U, "emergency braking acted on a single reading", [](Observation& o, uint32_t t) { if (t > 900U && t < 1000U) { o.emergencyBraking = true; } });
+    broken(56U, "the core did not brake in time", [](Observation& o, uint32_t) { o.emergencyBraking = false; });
+    broken(56U, "the braking was not let go", [](Observation& o, uint32_t t) { if (t > 900U) { o.emergencyBraking = true; } });
+    broken(56U, "the braking came and went", [](Observation& o, uint32_t t) { if (t > 2000U && t < 2100U) { o.emergencyBraking = true; } });
     Judge silent;
     silent.begin(*findTest(12U));
     check(std::string(silent.failure()) == "no command could be judged", "a rule that never saw a command does not pass");
@@ -235,6 +239,14 @@ void testInjector()
     }
     check((firstAt == 42000U) && (first == 100U) && inOrder && (last == 159U) && send(injector, 2U, 3U, 300U, 45000U).frame.counter == 300U,
           "late: nothing for 2 s, then every frame 2 s late and in order; after the test the present frame again");
+
+    Inputs sooner;
+    Inputs during;
+    Inputs later;
+    check(injector.start(56U, 60000U) && injector.inputs(60400U, sooner) && injector.inputs(60550U, during) && injector.inputs(60700U, later) &&
+              (sooner.sensor == Sensor::AsModelled) && (during.sensor == Sensor::ObstacleClose) && (later.sensor == Sensor::AsModelled),
+          "a wrong value that lasts a while: reported from its time, for its time");
+    injector.release();
 
     check(injector.start(10U, 50000U) && !send(injector, 2U, 3U, 1U, 50000U).any && !send(injector, 2U, 3U, 2U, 50250U).any && send(injector, 2U, 3U, 3U, 50300U).any &&
               send(injector, 2U, 3U, 4U, 50950U).any && !send(injector, 2U, 3U, 5U, 51000U).any,

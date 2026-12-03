@@ -1,6 +1,6 @@
 # ESP32 firmware
 
-Status on 2026-12-02: **the gateway and the fault injector work over the radio with the Pi (46 tests, [fault_injection.md](../docs/architecture/fault_injection.md)).
+Status on 2026-12-02: **the gateway and the fault injector work over the radio with the Pi (55 tests, [fault_injection.md](../docs/architecture/fault_injection.md)).
 The firmware of the vehicle and of the remote does not exist.** The dated sections below are the record of how the gateway's path was brought up; the simulated
 vehicle and remote have since changed to full-size values, a motion frame and a 30 ms period ([link_frame.md](../docs/architecture/link_frame.md)).
 

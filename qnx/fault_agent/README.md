@@ -12,6 +12,11 @@ injector board. For a test with a fault inside the Pi it acts once, when the cod
 | 21 | one busy thread on every processor for 2 s, one priority below the core (49) |
 | 22 | the same one priority above it (51) |
 | 23 | for 2 s writes 70 % throttle over the remote's demands in the core's region, right after each write of the core; it does not sleep meanwhile |
+| 48, 49 | sends the auditor SIGSEGV; or SIGUSR1, at which a development auditor runs away |
+| 50 | kills the instrument cluster |
+| 51, 52 | kills the Linux guest's `qvm`; or stops it for up to 12 s and lets it go if nothing replaced it |
+| 53 | one busy thread on every processor at priority 10, **round robin**, for 3 s (first in, first out there restarts the Pi: see fault_injection.md) |
+| 54 | takes the free memory, all but about 32 MB, in a thread at priority 10, for 5 s |
 
 It runs at priority 60, above the core, so that it keeps control while the processors are busy. Every load ends by itself, after 3 s at most.
 
@@ -24,6 +29,6 @@ it; that is what test 23 shows, and it says nothing about the Linux guest, which
 
 ## Files
 
-`agent_logic.hpp/.cpp`: when to act and what to report, without operating system calls. `main.cpp`: the QNX side. `fault_report.hpp`: the report, shared with the
+`agent_logic.hpp/.cpp`: when to act and what to report, without operating system calls. `main.cpp`: the QNX side. `other_faults.hpp/.cpp`: the faults in other software (48 to 52, 54). `fault_report.hpp`: the report, shared with the
 core. `build.sh <out>` builds it for the Pi; `build_selftest.sh` runs the laptop test of the decisions and the report. What the faults do to a real system is only
 seen on the Pi.

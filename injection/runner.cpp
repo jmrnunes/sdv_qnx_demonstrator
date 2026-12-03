@@ -32,8 +32,27 @@ Selection selectGroup(Group group) noexcept
     return selection;
 }
 
+/* A 32 bit xorshift: the sequence is the same on the board and in the tests, which is all that is asked of it. */
+std::uint32_t Runner::draw() noexcept
+{
+    random_ ^= random_ << 13U;
+    random_ ^= random_ >> 17U;
+    random_ ^= random_ << 5U;
+    return random_;
+}
+
 const Test* Runner::next() noexcept
 {
+    pauseMs_ = 0U;
+    if (seed_ != 0U) {
+        if (chaosLeft_ == 0U) {
+            return nullptr;
+        }
+        --chaosLeft_;
+        const Test* const test = &kCatalogue[draw() % kTestCount];
+        pauseMs_ = draw() % kChaosPauseMs;
+        return test;
+    }
     for (std::size_t k = 0U; k < kTestCount; ++k) {
         const Selection bit = static_cast<Selection>(1U) << k;
         if ((left_ & bit) != 0U) {
@@ -58,11 +77,30 @@ bool Runner::begin(Selection selection, std::uint32_t nowMs) noexcept
         return false;
     }
     left_ = selection;
+    seed_ = 0U;
+    start(nowMs);
+    return true;
+}
+
+bool Runner::beginChaos(std::uint32_t seed, std::uint8_t tests, std::uint32_t nowMs) noexcept
+{
+    if (busy() || (seed == 0U) || (tests == 0U) || (tests > kChaosMost)) {
+        return false;
+    }
+    left_ = 0U;
+    seed_ = seed;
+    random_ = seed * 2654435761U;   // spread, so that neighbouring seeds do not begin alike; odd times non-zero is never zero
+    chaosLeft_ = tests;
+    start(nowMs);
+    return true;
+}
+
+void Runner::start(std::uint32_t nowMs) noexcept
+{
     passed_ = 0U;
     failed_ = 0U;
     notRun_ = 0U;
     wait(nowMs);
-    return true;
 }
 
 void Runner::command(const Observation& command, std::uint32_t nowMs) noexcept
@@ -86,6 +124,7 @@ Event Runner::finish(const Injector& injector, std::uint32_t nowMs) noexcept
     Event event;
     event.kind = EventKind::Finished;
     event.test = test_;
+    event.seed = seed_;
     event.safeStateSeen = judge_.safeStateSeen();
     event.safeStateAfterMs = judge_.safeStateAfterMs();
     event.normalAfterMs = judge_.normalAfterMs();
@@ -132,7 +171,7 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
                 prepared_ = injector.prepare(test_->id, nowMs);
             }
             // normal for long enough, with the situation set long enough: counted from when this test's turn came, so that tests are apart
-            const bool settled = commandsComing && !safeState_ && ((nowMs - normalSinceMs_) >= kSettleMs) && ((nowMs - waitingSinceMs_) >= kPrepareMs);
+            const bool settled = commandsComing && !safeState_ && ((nowMs - normalSinceMs_) >= kSettleMs) && ((nowMs - waitingSinceMs_) >= (kPrepareMs + pauseMs_));
             const bool moving = (!test_->needsMotion || (speedMmPerS_ >= kMovingMmPerS)) && (speedMmPerS_ >= test_->minSpeedMmPerS);
             if (prepared_ && settled && moving && injector.start(test_->id, nowMs)) {
                 state_ = State::Running;
@@ -142,9 +181,11 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
                 judge_.begin(*test_);
                 event.kind = EventKind::Started;
                 event.test = test_;
-            } else if ((nowMs - waitingSinceMs_) >= kReadyTimeoutMs) {
+                event.seed = seed_;
+            } else if ((nowMs - waitingSinceMs_) >= (kReadyTimeoutMs + pauseMs_)) {
                 event.kind = EventKind::Finished;
                 event.test = test_;
+                event.seed = seed_;
                 event.verdict = Verdict::NotRun;
                 if (!commandsComing) {
                     event.reason = "no command from the core arrives";
@@ -167,6 +208,7 @@ Event Runner::poll(Injector& injector, std::uint32_t nowMs) noexcept
         case State::Finishing:
             injector.release();
             event.kind = EventKind::Done;
+            event.seed = seed_;
             event.passed = passed_;
             event.failed = failed_;
             event.notRun = notRun_;

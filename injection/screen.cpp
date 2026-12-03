@@ -92,7 +92,16 @@ void showMenu(Output& out, bool coreAnswering) noexcept
     showLine(out, "  3  Run all tests");
     showLine(out, "  4  Live data");
     showLine(out, "  5  Save report");
+    showLine(out, "  6  Chaos run");
     showPrompt(out, nullptr);
+}
+
+void showChaos(Output& out, std::uint32_t seed, std::uint32_t tests) noexcept
+{
+    char line[kLineSize];
+    std::snprintf(line, sizeof(line), "%sChaos run, seed %lu: %lu tests picked at random. The same seed gives the same list.%s", colour::kTitle,
+                  static_cast<unsigned long>(seed), static_cast<unsigned long>(tests), colour::kReset);
+    showLine(out, line);
 }
 
 void showTests(Output& out) noexcept

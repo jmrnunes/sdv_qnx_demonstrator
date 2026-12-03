@@ -53,6 +53,11 @@ inline void assist(const Test& test, std::uint32_t elapsedMs, Observation& comma
         case Check::NoOverride:
             command.emergencyBraking = reacted;
             break;
+        case Check::BrakesAndLetsGo: {
+            const std::uint32_t from = static_cast<std::uint32_t>(test.sensorFromMs) + kReactsMs;
+            command.emergencyBraking = (elapsedMs >= from) && (elapsedMs < (from + test.sensorForMs + 500U));
+            break;
+        }
         default:
             break;
     }

@@ -6,7 +6,7 @@ namespace sdv::injection {
 
 namespace {
 
-constexpr std::size_t kWords = 4U;   // one more than any command has, to notice words that are too many
+constexpr std::size_t kWords = 5U;   // one more than any command has, to notice words that are too many
 constexpr std::size_t kWordSize = 16U;
 
 /* Splits a line at spaces. Returns the number of words, at most kWords; a word that is too long is cut, so it matches nothing. */
@@ -65,6 +65,17 @@ Command run(Selection selection) noexcept
     return (selection == 0U) ? Command{} : Command{Action::Run, selection};
 }
 
+/* "run -c <seed>" and "run -c <seed> <tests>". */
+Command chaosRun(const char* seedWord, const char* testsWord) noexcept
+{
+    const std::uint32_t seed = numberOf(seedWord);
+    const std::uint32_t tests = (testsWord != nullptr) ? numberOf(testsWord) : kChaosTests;
+    if ((seed == 0U) || (tests == 0U) || (tests > Runner::kChaosMost)) {
+        return Command{};
+    }
+    return Command{Action::Chaos, 0U, static_cast<std::uint16_t>(seed), static_cast<std::uint8_t>(tests)};
+}
+
 }  // namespace
 
 Command parseCommand(const char* line) noexcept
@@ -85,6 +96,9 @@ Command parseCommand(const char* line) noexcept
             return run(selectAll());
         }
         return Command{};
+    }
+    if (((count == 3U) || (count == 4U)) && (std::strcmp(words[1], "-c") == 0)) {
+        return chaosRun(words[2], (count == 4U) ? words[3] : nullptr);
     }
     if (count != 3U) {
         return Command{};
@@ -171,6 +185,9 @@ void Console::entered(const char* line, std::uint32_t nowMs) noexcept
         case Action::Run:
             run(command.selection, nowMs);
             break;
+        case Action::Chaos:
+            chaos(command.seed, command.tests, nowMs);
+            break;
         case Action::List:
             showTests(out_);
             showPrompt(out_, nullptr);
@@ -214,8 +231,11 @@ void Console::chosen(const char* line, std::uint32_t nowMs) noexcept
                     report_.print(out_, nowMs);
                     showPrompt(out_, "The console program (injector_console.py) saves this report to a file.");
                 }
+            } else if (std::strcmp(line, "6") == 0) {
+                place_ = Place::PickSeed;
+                showPrompt(out_, "Seed, 1 to 65535 (0 for a new one), or Enter for the menu");
             } else {
-                showPrompt(out_, "Type 1 to 5, or: run -l, run -t <test>, run -g <group>, run -a. Enter shows the menu.");
+                showPrompt(out_, "Type 1 to 6, or: run -l, run -t <test>, run -g <group>, run -a, run -c <seed>. Enter shows the menu.");
             }
             break;
         case Place::PickTest: {
@@ -238,6 +258,17 @@ void Console::chosen(const char* line, std::uint32_t nowMs) noexcept
             showPrompt(out_, "No such group. Group number or name, or Enter for the menu");
             break;
         }
+        case Place::PickSeed: {
+            const std::uint32_t number = numberOf(line);
+            if (std::strcmp(line, "0") == 0) {
+                chaos(static_cast<std::uint16_t>((nowMs % 0xFFFFU) + 1U), kChaosTests, nowMs);   // from the board's clock
+            } else if (number != 0U) {
+                chaos(static_cast<std::uint16_t>(number), kChaosTests, nowMs);
+            } else {
+                showPrompt(out_, "No such seed. Seed, 1 to 65535 (0 for a new one), or Enter for the menu");
+            }
+            break;
+        }
         case Place::Live:
             break;
     }
@@ -249,6 +280,21 @@ void Console::run(Selection selection, std::uint32_t nowMs) noexcept
         showLine(out_, "A test is running: wait until it is done.");
         return;
     }
+    running();
+}
+
+void Console::chaos(std::uint16_t seed, std::uint8_t tests, std::uint32_t nowMs) noexcept
+{
+    if (!runner_.beginChaos(seed, tests, nowMs)) {
+        showLine(out_, "A test is running: wait until it is done.");
+        return;
+    }
+    showChaos(out_, seed, tests);
+    running();
+}
+
+void Console::running() noexcept
+{
     place_ = Place::Menu;
     menuDue_ = false;
     showLine(out_, "Waiting for the safety core to be in normal mode...");

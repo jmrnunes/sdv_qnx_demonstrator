@@ -39,7 +39,7 @@ wrong unit) is in `qnx/safety_core/` (first version 2026-11-22, rules in its REA
 
 ## Types in use so far
 
-A replacement message set, with an authentication tag that will change the frame, is drafted in [vehicle_api.md](vehicle_api.md) section 5 (2026-11-27); it is not
+A replacement message set is drafted in [vehicle_api.md](vehicle_api.md) section 5 (2026-11-27); it is not
 implemented, and what this file describes is what the code does.
 
 | Type | From | Payload |

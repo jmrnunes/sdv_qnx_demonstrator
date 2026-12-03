@@ -86,6 +86,19 @@ void Report::print(Output& out, std::uint32_t nowMs) const noexcept
         std::snprintf(line, sizeof(line), "The first %lu results are no longer kept and are not in the table.", static_cast<unsigned long>(first));
         markdown(out, line);
     }
+    for (std::uint32_t n = first; n < total_;) {   // the chaos runs among the results, so that each can be repeated
+        const std::uint32_t seed = results_[n % kCapacity].seed;
+        std::uint32_t end = n + 1U;
+        while ((end < total_) && (results_[end % kCapacity].seed == seed)) {
+            ++end;
+        }
+        if (seed != 0U) {
+            std::snprintf(line, sizeof(line), "Runs %lu to %lu are a chaos run with seed %lu (run -c %lu <tests>).", static_cast<unsigned long>(n + 1U),
+                          static_cast<unsigned long>(end), static_cast<unsigned long>(seed), static_cast<unsigned long>(seed));
+            markdown(out, line);
+        }
+        n = end;
+    }
     markdown(out, "");
     markdown(out, "A result is about the safety core's drive commands only, as the injector board received them. It does not show that a damaged or repeated frame");
     markdown(out, "was refused, or why: that is in the auditor's record on the Pi. Times are from the start of the test. The rows are those of the failure analysis");

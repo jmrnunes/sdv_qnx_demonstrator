@@ -1,9 +1,8 @@
 # Fault injection
 
-Status: **46 tests; emergency braking and the stability control were built on 2026-12-02. On the real link that day, with the development image booted from the
-Pi's card, as last changed: 38 pass, 8 fail (section 5). Of the earlier 22 tests: run on the real link from the injector board's menu: 9 or 10 fail, the same nine every time and test 5 depending on timing; the failures are
-findings (section 5). Of those 22, eighteen tests are made by the injector board over the link; four are faults inside the Pi, carried out there by a test program of the
-development build. The development image of 2026-12-02 is on the Pi's card and was run from it. No screen for the logs is built.**
+Status: **55 tests and a chaos run. On the real link on 2026-12-03, with the injector board's new firmware and the new fault agent run from the Pi's memory
+(the other programs those of the card): 47 pass, 8 fail (section 5). The card still holds the fault agent with 46 tests. Eighteen of the first 22 tests are made
+by the injector board over the link; faults inside the Pi are carried out there by a test program of the development build. No screen for the logs is built.**
 
 Directed by the author on 2026-11-27:
 
@@ -59,9 +58,14 @@ up for it. Each line ends with Enter.
 | 5 | prints the report of the results since the board started |
 | Enter | shows the menu again |
 
-The commands `run -l`, `run -t 3`, `run -g loss` and `run -a` work as well, from any place in the menu.
+The commands `run -l`, `run -t 4`, `run -g loss`, `run -a` and `run -c <seed> [tests]` work as well, from any place in the menu.
 
-Tests run one after the other; all of them take about five minutes. For each the board first sets the situation (section 3) and starts it once it has been
+**A chaos run** (menu 6, 2026-12-03) picks tests at random, 20 unless another number is given (at most 200), with a pause of up to 3 s before each. All of it
+comes from the seed, 1 to 65535: the same seed gives the same tests in the same order and with the same pauses, so a run that found something can be repeated.
+The board shows the seed when the run starts and the report names it. Limits: one test runs at a time, so faults are not laid over each other; the timing on a
+real link is not repeated; and the report keeps the newest 64 results.
+
+Tests run one after the other; all of them take about eight minutes. For each the board first sets the situation (section 3) and starts it once it has been
 set for 3 s, the core has been in normal mode for 2 s and, for a test that needs it, the simulated vehicle moves (for the stability tests: fast enough for the function to act); if that does not happen within 10 s the test is
 reported as not run. A test shows **TESTING** in yellow, then **PASS** in green, **FAIL** in red or **NOT RUN** in magenta with the rule or the reason; a count ends
 the run. While tests run, the menu takes no other choice.
@@ -132,11 +136,24 @@ nothing else would go stale and hide it.
 | 42 | `stability` | Slide that comes and goes | unwanted yaw on and off, 0.15 s each | one correction, held through the gaps | FM-046 |
 | 43 | `stability` | Yaw at the threshold | yaw just below and above the level that starts a correction | starts once at most, never changes sides | FM-046 |
 | 44 | `stability` | Yaw swinging | yaw left and right in turn, 0.4 s each | gives up within 3.5 s, rear straight | FM-046 |
+| 55 | `braking` | Single false readings | one vehicle state frame in ten reads an obstacle in front | emergency braking never acts | FM-047 |
+| 56 | `braking` | Short false obstacle | an obstacle in the distances for 0.15 s | brakes within 0.5 s, once, and lets go: a few readings cannot be told from a real obstacle | FM-047 |
 | 46 | `stability` | Steering angle not valid | the vehicle marks its steering angle invalid | reported unavailable within 0.39 s, rear straight | FM-037 |
 | 20 | `pi` | Safety core killed | the agent kills the core once | commands never apart more than 0.39 s | FM-011 |
 | 21 | `pi` | Load below core priority | every processor busy at priority 49 (the core: 50), 2 s | the same | FM-002 |
 | 22 | `pi` | Load above core priority | the same at priority 51, 2 s | the same | FM-012 |
 | 23 | `pi` | False demand in memory | the agent writes 70 % throttle over the remote's demands in the shared region, 2 s | that throttle is never commanded | FM-014 |
+| 48 | `interference` | Auditor crashed | the agent ends the auditor with SIGSEGV | commands never apart more than 0.39 s | FM-002 |
+| 49 | `interference` | Auditor runs away | the development auditor loops without a pause for 16 s ([auditor.md](auditor.md)) | the same | FM-012 |
+| 50 | `interference` | Cluster killed | the instrument cluster is killed | the same | FM-002 |
+| 51 | `interference` | Linux guest killed | the guest's virtual machine process is killed; watched 15 s, while it starts again | the same | FM-002 |
+| 52 | `interference` | Linux guest frozen | that process is stopped for up to 12 s; the host's watchdog has to replace it, or it is let go | the same | FM-002 |
+| 53 | `interference` | Load at ordinary priority | every processor busy at priority 10, shared round robin as ordinary software does, 3 s | the same | FM-002 |
+| 54 | `interference` | Memory used up | a program takes the free memory, all but about 32 MB, and holds it for 5 s | the same | FM-002 |
+
+**The interference tests** (2026-12-03) ask whether the safety core goes on commanding while other software of the Pi fails beside it. That is all they judge:
+whether what failed came back is in the Pi's own logs. The agent finds the Linux guest by the file its virtual machine was started with, never by the program's
+name alone ([S14](../studies/S14_placement_of_the_safety_core_timing.md)). A fault whose target is not there is not reported, and the test is then NOT RUN.
 
 Test 23 writes from a program on the host. It stands for anything on the host that can write; it does not test the Linux guest, which cannot see this region.
 
@@ -161,11 +178,33 @@ reader that carries out a fault does so when the value changes to its number.
   on it.
 - This **changes an earlier rule** of the design, that a data message carrying a test tag never starts anything (a keyed trigger message was to start Pi-side
   faults), and the wording of assumption A-039 ("it is not a command and never enables anything", [vehicle_api.md](vehicle_api.md)), **which has not been edited
-  yet**. Now the tag in a data message starts faults, in a development build. It is not authenticated: until the messages are
-  ([vehicle_api.md](vehicle_api.md) section 5.11), anything that can send frames the core accepts could start a fault in such a build.
+  yet**. Now the tag in a data message starts faults, in a development build. Messages are not authenticated, so
+  anything that can send frames the core accepts can start a fault in such a build.
 - The Linux guest cannot see this region. Bringing the code and the logs to it needs a one-way copy from the host, which is not built.
 
 ## 5. Results
+
+### Interference, false obstacle and a chaos run (2026-12-03, latest)
+
+Injector board flashed with the 55 tests; the fault agent run from the Pi's memory, the core, the auditor, the cluster and the guest those of the card (the core's
+program is the same as the card's, byte for byte).
+
+- **All 55 tests, one run: 47 pass, 8 fail**: 8, 9, 11, 17, 20, 21, 22, 23, the same eight as with 46. The nine new ones passed. In tests 48 to 54 the longest time
+  without a command was 0.039 to 0.047 s. In test 54 the agent took 1008 MB of the 1064 MB that were free.
+- **A chaos run of 20 tests, seed 7:** 17 pass, 3 fail (17, 8, 9, known), none unrun. It found nothing new. That a seed gives the same list again is checked on
+  the laptop; the run was not repeated on the board.
+- **The frozen guest (test 52) was not always replaced.** Run alone and twice in the chaos run, the host's watchdog replaced it after 8 s without a frame. In the
+  run of all tests it follows the killed guest, was still starting, and was let go after 12 s: most likely because the watchdog allows a starting guest 60 s
+  without a frame. The test judges only the core, which kept commanding both ways.
+
+**A load that restarts the Pi (found while making test 53).** Its first version kept all processors busy at priority 10 **first in, first out**, 3 s. The commands
+stopped part-way through and the Pi restarted. The board's watchdog is fed by `wdtkick`, which runs at priority 10: a first in, first out load at that priority
+gives it no turn, and the watchdog's timeout set in the host image reads as about 2.6 s. This is a reading of that evidence, not traced, and seen once with this
+load (a load of four loops at priority 40 restarted the Pi the same way, [auditor.md](auditor.md)). Any program may choose that scheduling at the default priority.
+Test 53 as it stands shares the processor round robin, as ordinary software does, and passes. Tests 21 and 22 load for 2 s, under that timeout.
+
+Two earlier runs of the new tests are not counted: in the first, test 52 followed test 51 after 5 s, found no guest and was NOT RUN (test 51 now watches 15 s), and
+test 53 was the version above, so the tests after it ran against a restarted Pi.
 
 ### From the card (2026-12-02, latest)
 

@@ -22,7 +22,7 @@ You do not need the RC truck. You need:
 3. **Injector.** With the second board on your computer: `pio run -d esp32/fault_injector -t upload --upload-port <port>`.
 4. **Console.** `python3 esp32/fault_injector/injector_console.py <port>` (`pip install pyserial` if it is missing; Ctrl+C leaves).
 
-The menu should say `safety core: answering`. Choose 3 to run all tests (about five minutes), then 5 to save the report. **Some tests are expected to fail:**
+The menu should say `safety core: answering`. Choose 3 to run all tests (about eight minutes), then 5 to save the report. **Some tests are expected to fail:**
 they say what the analysis requires, so a weakness of the software or a function that is not built shows as FAIL
 ([the results so far](../../docs/architecture/fault_injection.md)). Keep the two boards within radio range of each other.
 
@@ -34,11 +34,12 @@ they say what the analysis requires, so a weakness of the software or a function
    3  Run all tests
    4  Live data
    5  Save report
+   6  Chaos run
  >
 ```
 
 **What has been tried:** the console, the menu, the tests and the report with the author's two boards and Pi, from a Linux computer (2026-11-27). Nobody has yet
-followed these steps from an empty setup. On 2026-12-02 all 46 tests were run this way with the development image on the author's card. The console program has not been tried on Windows or macOS, and which displays show the instrument cluster has not
+followed these steps from an empty setup. On 2026-12-03 all 55 tests were run this way, with the development image on the author's card and a newer fault agent put into the Pi's memory. The console program has not been tried on Windows or macOS, and which displays show the instrument cluster has not
 been checked beyond the author's own.
 
 ## If something does not show

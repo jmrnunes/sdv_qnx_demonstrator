@@ -78,14 +78,16 @@ void disturb(const sdv::injection::Inputs& inputs, const Motion& healthy, float 
     }
 }
 
-/* What the vehicle state reports during a test: the corners, and the speed if the test makes it wrong (the layout is in sim_signals.hpp). */
-void report(const sdv::injection::Inputs& inputs, sdv::link::Frame& state)
+/* What the vehicle state reports during a test: the corners, and the speed if the test makes it wrong (the layout is in sim_signals.hpp). `reading` counts the
+ * vehicle's periods, for what is wrong in single frames. */
+void report(const sdv::injection::Inputs& inputs, uint32_t reading, sdv::link::Frame& state)
 {
     namespace inject = sdv::injection;
     for (size_t corner = 0; corner < 4U; ++corner) {
         const bool rear = corner >= 2U;
         const bool flicker = !rear && (inputs.sensor == inject::Sensor::ObstacleFlicker) && !inputs.secondPulse;
-        const bool obstacle = (inputs.sensor == inject::Sensor::ObstacleClose) || flicker || (rear && (inputs.sensor == inject::Sensor::ObstacleBehind));
+        const bool blip = !rear && (inputs.sensor == inject::Sensor::ObstacleBlips) && ((reading % inject::kBlipEveryFrames) == 0U);
+        const bool obstacle = (inputs.sensor == inject::Sensor::ObstacleClose) || flicker || blip || (rear && (inputs.sensor == inject::Sensor::ObstacleBehind));
         sdv::link::putLe16(state.payload.data() + (2U * corner), obstacle ? inject::kObstacleMm : kClearMm);
     }
     if ((inputs.sensor == inject::Sensor::SpeedStuckAtZero) || (inputs.motion == inject::Motion::WheelLock)) {
@@ -149,7 +151,7 @@ SimNode::Due SimNode::poll(uint32_t nowMs)
 
     sdv::link::Frame state = vehicle_.state(nowMs);
     if (scripted) {
-        report(inputs, state);
+        report(inputs, periodCount_, state);
     }
     state.counter = vehicleCounter_++;   // the counters go on even when the injector holds a frame back: the receiver then sees what is missing
     add(state, nowMs, due);

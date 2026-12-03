@@ -1,4 +1,4 @@
-/* Runs a selection of tests one after the other at the sending end (docs/architecture/fault_injection.md; C++17, no operating system, no heap). For each it
+/* Runs a selection of tests one after the other, or tests picked at random (a chaos run), at the sending end (docs/architecture/fault_injection.md; C++17, no operating system, no heap). For each it
  * has the injector set up the situation, waits for it, starts the test and hands the safety core's drive commands to the judge (judge.hpp).
  *
  * What it can see is those commands as they arrive and the true speed of the simulated vehicle. So a verdict is about the core's commands only. That the core
@@ -9,7 +9,10 @@
  * out; if its rule is met without that, it is reported as not run.
  *
  * A test starts when its situation has been set for kPrepareMs, the core has been in normal mode for kSettleMs and, if the test needs it, the simulated
- * vehicle is moving; it is given up after kReadyTimeoutMs without that. It is watched for its duration and kObserveMs more. It passes if the injector changed
+ * vehicle is moving; it is given up after kReadyTimeoutMs without that.
+ *
+ * A chaos run picks its tests, and a pause of up to kChaosPauseMs before each, from a seed: the same seed gives the same list again, so a run that found
+ * something can be repeated. The timing on a real link is not repeated, and one test runs at a time: faults are not laid over each other. It is watched for its duration and kObserveMs more. It passes if the injector changed
  * frames (for a test that does so), the commands never stopped (unless that is what its rule measures) and the judge finds its rule met. */
 #ifndef SDV_INJECTION_RUNNER_HPP
 #define SDV_INJECTION_RUNNER_HPP
@@ -50,6 +53,7 @@ struct Event {
     std::uint8_t passed = 0U;
     std::uint8_t failed = 0U;
     std::uint8_t notRun = 0U;
+    std::uint32_t seed = 0U;               // of the chaos run this belongs to, 0 for none
 };
 
 class Runner {
@@ -60,9 +64,14 @@ public:
     static constexpr std::uint32_t kObserveMs = 1500U;         // watched this long after the test is over
     static constexpr std::uint32_t kCommandGapMs = 500U;       // no command for this long: the commands have stopped
     static constexpr std::uint16_t kMovingMmPerS = 200U;       // at least this fast counts as moving
+    static constexpr std::uint32_t kChaosPauseMs = 3000U;      // a chaos run waits up to this much longer before a test
+    static constexpr std::uint8_t kChaosMost = 200U;           // tests in one chaos run
 
     /* Takes a selection of tests to run. False if it is empty or a run is going on. */
     bool begin(Selection selection, std::uint32_t nowMs) noexcept;
+
+    /* Starts a chaos run of `tests` tests. False if the seed is 0, the number is 0 or above kChaosMost, or a run is going on. */
+    bool beginChaos(std::uint32_t seed, std::uint8_t tests, std::uint32_t nowMs) noexcept;
 
     bool busy() const noexcept { return state_ != State::Idle; }
 
@@ -75,12 +84,18 @@ public:
 private:
     enum class State : std::uint8_t { Idle, Waiting, Running, Finishing };
 
-    const Test* next() noexcept;   // takes the first test left out of the selection, nullptr if none
+    const Test* next() noexcept;   // the next test of the selection or of the chaos run, nullptr if none is left
+    std::uint32_t draw() noexcept;   // the next number of the chaos run's sequence
+    void start(std::uint32_t nowMs) noexcept;
     void wait(std::uint32_t nowMs) noexcept;
     Event finish(const Injector& injector, std::uint32_t nowMs) noexcept;
 
     State state_ = State::Idle;
     Selection left_ = 0U;
+    std::uint32_t seed_ = 0U;        // 0: no chaos run
+    std::uint32_t random_ = 0U;
+    std::uint32_t pauseMs_ = 0U;
+    std::uint8_t chaosLeft_ = 0U;
     const Test* test_ = nullptr;
     std::uint32_t waitingSinceMs_ = 0U;
     std::uint32_t startedMs_ = 0U;

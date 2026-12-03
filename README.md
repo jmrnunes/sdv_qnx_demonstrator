@@ -6,7 +6,7 @@ from safety requirements and built for the
 
 > **Status on 2026-12-02: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
 > stability control, an auditor, an instrument cluster and a Linux infotainment under the QNX Hypervisor. A second ESP32 board stands in for the vehicle and the
-> remote and runs **46 fault injection tests: 38 pass, 8 fail**. **The vehicle and the remote firmware are not written**, so the safety functions have only seen
+> remote and runs **55 fault injection tests: 47 pass, 8 fail**. **The vehicle and the remote firmware are not written**, so the safety functions have only seen
 > made-up data. Nothing here is certified or safe for use on a vehicle.
 
 **On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
@@ -49,11 +49,11 @@ decided for the submission.
 | **Rear-steering stability** ([note](docs/architecture/stability_control.md)) | corrects oversteer with the rear wheels, understeer with the brake, on the truck | built; injected data only; every threshold is a guess |
 | **Auditor** ([note](docs/architecture/auditor.md)) | an independent record of what the core did, kept on the card | built, limited, run on the Pi |
 | **Partition guardian** ([note](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | not started |
-| **Link** ([frame](docs/architecture/link_frame.md), [interface](docs/architecture/vehicle_api.md)) | authenticated messages; limp modes in which the vehicle obeys the remote | frames with counter, time and check value over radio and USB; no authentication, no limp mode |
+| **Link** ([frame](docs/architecture/link_frame.md), [interface](docs/architecture/vehicle_api.md)) | limp modes in which the vehicle obeys the remote | frames with counter, time and check value over radio and USB; no limp mode |
 | **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio |
 | **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | boards made, lights tested on the bench; **no firmware** |
 | **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | pin plan; **not assembled, no firmware** |
-| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **46 tests from the injector board: 38 pass, 8 fail** |
+| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **55 tests from the injector board, and a seeded chaos run: 47 pass, 8 fail** |
 | **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis (69 events) and failure analysis (53 modes) as unreviewed drafts; no safety plan, item definition document or requirements register |
 | **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | scale, wheelbase and track measured; the rest guessed |
 | **Submission** | video under three minutes, this repository reproducible from a clone | the soundtrack; build checked from a clean clone, card writing not verified |
@@ -61,6 +61,10 @@ decided for the submission.
 **What the failing tests show:** old frames replayed and frames delivered late are used as current; a flickering remote link makes the steering swing; Park is
 commanded to a moving vehicle whose reported speed is stuck; the commands stop for too long when the safety core is killed or the processor is loaded; and a
 demand written into the shared state by another program is commanded.
+
+**What holds:** the safety core goes on commanding while the auditor crashes or runs away, the cluster or the Linux guest is killed or frozen, ordinary software
+loads every processor, or the free memory is used up. One load does not hold: first in, first out at the default priority starves the board's watchdog feeder and
+restarts the Pi ([results](docs/architecture/fault_injection.md#5-results)).
 
 **If time runs short** ([plan](docs/plan/three_week_plan.md)): the extra infotainment applications go first, then the lidar and the remaining scenarios. The minimum
 for the video is the cluster and the infotainment on the Pi 4, and then the vehicle, the safety core and the auditor working together. Parts that are not built by

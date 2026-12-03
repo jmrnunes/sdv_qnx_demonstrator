@@ -2,11 +2,12 @@
  * menu, runs the tests and keeps their results for the report. Reading the port, the radio and the clock are the firmware's, so all of this is also tested
  * on the laptop (console_selftest.cpp).
  *
- * The menu: 1 one test, 2 a group, 3 all tests, 4 live data, 5 save report; an empty line shows it again. These commands work in any place of the menu:
+ * The menu: 1 one test, 2 a group, 3 all tests, 4 live data, 5 save report, 6 chaos run; an empty line shows it again. These commands work in any place of the menu:
  *   run -l            list the tests and the groups
  *   run -t <id>       run one test
  *   run -g <group>    run the tests of one group
- *   run -a            run all tests */
+ *   run -a            run all tests
+ *   run -c <seed> [n] a chaos run: n tests (kChaosTests if not given) picked from the seed, 1 to 65535 */
 #ifndef SDV_INJECTION_CONSOLE_HPP
 #define SDV_INJECTION_CONSOLE_HPP
 #include <array>
@@ -20,11 +21,15 @@
 
 namespace sdv::injection {
 
-enum class Action : std::uint8_t { Nothing, List, Run, Invalid };
+enum class Action : std::uint8_t { Nothing, List, Run, Chaos, Invalid };
+
+constexpr std::uint8_t kChaosTests = 20U;
 
 struct Command {
     Action action = Action::Invalid;
     Selection selection = 0U;   // for Action::Run: never empty
+    std::uint16_t seed = 0U;    // for Action::Chaos: never 0
+    std::uint8_t tests = 0U;    // for Action::Chaos: 1 to Runner::kChaosMost
 };
 
 /* What a typed command (not a menu choice) asks for, from a line without its line ending. An empty line is Nothing. */
@@ -53,7 +58,7 @@ public:
     bool live() const noexcept { return place_ == Place::Live; }
 
 private:
-    enum class Place : std::uint8_t { Menu, PickTest, PickGroup, Live };
+    enum class Place : std::uint8_t { Menu, PickTest, PickGroup, PickSeed, Live };
     enum class Escape : std::uint8_t { None, Started, Sequence };   // inside a key such as an arrow, which is ignored
 
     bool coreAnswering(std::uint32_t nowMs) const noexcept;
@@ -61,6 +66,8 @@ private:
     void entered(const char* line, std::uint32_t nowMs) noexcept;
     void chosen(const char* line, std::uint32_t nowMs) noexcept;   // a line that is no command: a choice at the present place
     void run(Selection selection, std::uint32_t nowMs) noexcept;
+    void chaos(std::uint16_t seed, std::uint8_t tests, std::uint32_t nowMs) noexcept;
+    void running() noexcept;   // a run has begun
 
     Output& out_;
     Runner runner_;

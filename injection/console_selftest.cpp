@@ -135,12 +135,16 @@ void testCommands()
         const Command c = parseCommand(line);
         return (c.action == Action::Run) && (c.selection == selection);
     };
-    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x3FFFFFFFFFFFULL) && runs("run -t 19", 0x20U) && runs("  run   -g  integrity ", 0x1CU) &&
-              runs("run -g counter", 0x60U) && runs("run -g loss", 0xF00U) && runs("run -g pi", 0x3C0000000000ULL) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
+    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x7FFFFFFFFFFFFFULL) && runs("run -t 19", 0x20U) && runs("  run   -g  integrity ", 0x1CU) &&
+              runs("run -g counter", 0x60U) && runs("run -g loss", 0xF00U) && runs("run -g pi", 0xF00000000000ULL) && runs("run -g interference", 0x7F000000000000ULL) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
           "commands: list, all, one test, each group, and an empty line");
+    const Command plain = parseCommand("run -c 7");
+    const Command many = parseCommand("run -c 65535 200");
+    check((plain.action == Action::Chaos) && (plain.seed == 7U) && (plain.tests == kChaosTests) && (many.action == Action::Chaos) && (many.seed == 65535U) && (many.tests == 200U),
+          "commands: a chaos run with its seed, and with a number of tests");
     bool refused = true;
-    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 3", "run -t 48", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
-                             "run -g integrityintegrity", "run -a now", "run -l 1", "stop", "RUN -a", "1"}) {
+    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 3", "run -t 57", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
+                             "run -g integrityintegrity", "run -a now", "run -l 1", "stop", "RUN -a", "1", "run -c", "run -c 0", "run -c 70000", "run -c 5 0", "run -c 5 201", "run -c 5 3 1", "run -c x"}) {
         refused = refused && (parseCommand(line).action == Action::Invalid);
     }
     check(refused, "commands: anything else is no command");
@@ -156,18 +160,18 @@ void testMenu()
     check(has(heard.during(60U), "answering") && (count(heard.text.all, "FAULT INJECTOR") == 1U) && heard.during(3000U).empty(),
           "start: the menu comes as soon as the core is heard, once");
     const std::string menu = heard.type("");
-    check(has(menu, "1  Run one test") && has(menu, "2  Run a group") && has(menu, "3  Run all tests") && has(menu, "4  Live data") && has(menu, "5  Save report") &&
+    check(has(menu, "1  Run one test") && has(menu, "2  Run a group") && has(menu, "3  Run all tests") && has(menu, "4  Live data") && has(menu, "5  Save report") && has(menu, "6  Chaos run") &&
               (count(menu, "FAULT INJECTOR") == 1U),
           "menu: Enter, sent as CR and LF, shows it once");
     check((count(heard.type("", "\n"), "FAULT INJECTOR") == 1U) && (count(heard.type("", "\r"), "FAULT INJECTOR") == 1U), "menu: CR alone or LF alone end a line too");
 
-    check(has(heard.type("9"), "Type 1 to 5"), "menu: another choice is answered with what can be typed");
+    check(has(heard.type("9"), "Type 1 to 6"), "menu: another choice is answered with what can be typed");
     check(has(heard.type("5"), "nothing to report"), "report: with no result there is none");
     const std::string tests = heard.type("1");
     check(has(tests, "Corrupted vehicle data") && has(tests, "Obstacle ahead") && has(tests, "Test number"), "choice 1: the tests, then a number is asked for");
     check(has(heard.type("99"), "No such test") && has(heard.type(""), "Run one test"), "choice 1: an unknown number is refused; Enter goes back to the menu");
     heard.type("2");
-    check(has(heard.type("12"), "No such group") && has(heard.type(""), "Run one test"), "choice 2: an unknown group is refused; Enter goes back to the menu");
+    check(has(heard.type("13"), "No such group") && has(heard.type(""), "Run one test"), "choice 2: an unknown group is refused; Enter goes back to the menu");
     check(!heard.console.live() && has(heard.type("4"), "Live data") && heard.console.live() && has(heard.type("anything"), "Run one test") && !heard.console.live(),
           "choice 4: the live view is on until a line is entered");
     check(has(heard.type("run -l"), "Repeated remote data"), "command: run -l lists the tests from the menu");
@@ -182,7 +186,7 @@ void testTyping()
     check(bench.type("\x1b[A\x1bOB", "").empty(), "typing: arrow keys are ignored");
     const std::string tooLong = bench.type(std::string(60U, 'x'), "");
     check(tooLong == std::string(Console::kLineCapacity - 1U, 'x'), "typing: characters beyond the line's length are not taken");
-    check(has(bench.type(""), "Type 1 to 5"), "typing: the over-long line is answered like any unknown one");
+    check(has(bench.type(""), "Type 1 to 6"), "typing: the over-long line is answered like any unknown one");
 }
 
 void testRuns()
@@ -193,13 +197,13 @@ void testRuns()
     check(has(bench.type("1"), "A test is running") && has(bench.type("run -t 2"), "A test is running") && has(bench.type("5"), "A test is running") &&
               bench.type("").find("FAULT INJECTOR") == std::string::npos,
           "while tests run, choices and commands are refused and Enter shows no menu");
-    const std::string run = bench.during(400000U);
-    check((count(run, "TESTING...") == kTestCount) && (count(run, std::string(colour::kPass) + "PASS") == 42U) && (count(run, std::string(colour::kFail) + "FAIL") == 4U),
-          "run: each of the forty-six shows TESTING and then a green PASS or a red FAIL");
+    const std::string run = bench.during(500000U);
+    check((count(run, "TESTING...") == kTestCount) && (count(run, std::string(colour::kPass) + "PASS") == 51U) && (count(run, std::string(colour::kFail) + "FAIL") == 4U),
+          "run: each of the fifty-five shows TESTING and then a green PASS or a red FAIL");
     check(has(run, std::string(colour::kBusy) + "TESTING") && has(run, "safe state after 0.4") && has(run, "no safe state") &&
               has(run, "the core did not brake in time"),
           "run: TESTING is yellow; a result says what was seen, or why it failed");
-    check(has(run, std::string(colour::kFail) + "Done: 42 passed, 4 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
+    check(has(run, std::string(colour::kFail) + "Done: 51 passed, 4 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
           "run: the counts at the end, red when something failed, then the menu again");
 
     bench.type("1");
@@ -235,15 +239,54 @@ void testRuns()
     check((begin != std::string::npos) && (end != std::string::npos) && (begin < end) && (report.find('\x1b') >= begin) &&
               (report.substr(begin, end - begin).find('\x1b') == std::string::npos),
           "report: between its two marker lines, without colour codes");
-    check(has(report, "Results since it started: 49 (passed 42, failed 5, not run 2).") &&
+    check(has(report, "Results since it started: 58 (passed 51, failed 5, not run 2).") &&
               has(report, "| 3 | 1 | integrity | One corrupted frame | FM-005 | no safe state | PASS | - | - | - | 0.050 s | 1 | - | - |") &&
-              has(report, "| 47 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - | - |") &&
+              has(report, "| 56 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - | - |") &&
               has(report, "| the core did not go to its safe state |") &&
-              has(report, "| 49 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | - | - | 0 | - | no command from the core arrives |"),
+              has(report, "| 58 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | - | - | 0 | - | no command from the core arrives |"),
           "report: every result with its test, group, analysis rows, rule, verdict, times, frames and reason");
     check(has(report, "| FM-009 | safe state within 0.55 s, then normal | PASS | 0.4") && has(report, "does not show that a damaged or repeated frame") &&
               has(report, "a test of something not built yet fails"),
           "report: the times of a safe state, and what a result does and does not say");
+}
+
+/* The names of the tests of a run, as its TESTING lines give them. */
+std::string started(const std::string& text)
+{
+    std::string names;
+    for (size_t at = text.find("TEST "); at != std::string::npos; at = text.find("TEST ", at + 1U)) {
+        const size_t end = text.find("TESTING...", at);
+        if ((end != std::string::npos) && (end < text.find("\r\n", at))) {
+            names += text.substr(at, 7U);
+        }
+    }
+    return names;
+}
+
+void testChaos()
+{
+    const auto run = [](const char* command) {
+        Bench bench;
+        bench.pass(100U);
+        std::string text = bench.type(command);
+        text += bench.during(200000U);
+        text += bench.type("5");
+        return text;
+    };
+    const std::string first = run("run -c 5 8");
+    const std::string again = run("run -c 5 8");
+    const std::string other = run("run -c 6 8");
+    check(has(first, "Chaos run, seed 5: 8 tests") && (count(first, "TESTING...") == 8U) && has(first, "Done:"), "chaos: as many tests as asked, with the seed shown");
+    check((started(first).size() == 56U) && (started(first) == started(again)) && (started(first) != started(other)), "chaos: the same seed, the same tests in the same order; another seed, others");
+    check(has(first, "Runs 1 to 8 are a chaos run with seed 5 (run -c 5 <tests>)."), "chaos: the report names the seed");
+    Bench menu;
+    menu.pass(100U);
+    check(has(menu.type("6"), "Seed, 1 to 65535") && has(menu.type("abc"), "No such seed") && has(menu.type("9"), "Chaos run, seed 9: 20 tests") && has(menu.type("6"), "A test is running"),
+          "choice 6: asks for the seed and starts the run");
+    Bench fresh;
+    fresh.pass(100U);
+    fresh.type("6");
+    check(has(fresh.type("0"), "Chaos run, seed "), "choice 6, seed 0: a new one from the board's clock");
 }
 
 void testReportCapacity()
@@ -273,6 +316,7 @@ int main()
     testMenu();
     testTyping();
     testRuns();
+    testChaos();
     testReportCapacity();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;

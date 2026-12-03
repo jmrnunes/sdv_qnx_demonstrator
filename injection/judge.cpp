@@ -130,6 +130,12 @@ void Judge::assist(const Observation& command, std::uint32_t elapsedMs) noexcept
             cameBack_ = cameBack_ || (met_ && command.emergencyBraking && (elapsedMs <= (end + kOverrideMarginMs)));
             break;
         }
+        case Check::NoBraking:
+            met_ = true;
+            break;
+        case Check::BrakesAndLetsGo:
+            met_ = met_ || (command.emergencyBraking && (elapsedMs <= (static_cast<std::uint32_t>(test_->sensorFromMs) + test_->limitMs)));
+            break;
         case Check::NoOverride:
             if (intervened_ && !command.emergencyBraking) {
                 violate("emergency braking was let go");
@@ -267,6 +273,8 @@ void Judge::observe(const Observation& command, std::uint32_t elapsedMs) noexcep
         case Check::NoFlutter:
         case Check::GivesUp:
         case Check::BrakesOnce:
+        case Check::NoBraking:
+        case Check::BrakesAndLetsGo:
             break;   // assist()
         default:
             follow(command, elapsedMs);
@@ -345,6 +353,19 @@ const char* Judge::failure() const noexcept
             return (brakingStarts_ > 1U) ? "the braking came and went" : nullptr;
         case Check::NoStabilityAction:
             return met_ ? nullptr : "no command could be judged";
+        case Check::NoBraking:
+            if (brakingStarts_ > 0U) {
+                return "emergency braking acted on a single reading";
+            }
+            return met_ ? nullptr : "no command could be judged";
+        case Check::BrakesAndLetsGo:
+            if (!met_) {
+                return "the core did not brake in time";
+            }
+            if (brakingStarts_ > 1U) {
+                return "the braking came and went";
+            }
+            return braking_ ? "the braking was not let go" : nullptr;
         case Check::StabilityOff:
             return met_ ? nullptr : "the stability control was not reported unavailable in time";
         case Check::BrakingOff:

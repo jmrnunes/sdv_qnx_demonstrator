@@ -2,11 +2,13 @@
  * development build: it is not part of the item and is not in a production image.
  *   fault_agent [seconds]      seconds: stop after this long (0 or missing: run until stopped)
  * It reads the test code from the safety core's shared region and, for a test with a fault inside the Pi (injection/catalogue.hpp), kills the core, keeps the
- * processors busy or writes a false demand into the region. While it does, it notes the test's number in its own region (fault_report.hpp). It runs above the
+ * processors busy or writes a false demand into the region; or it makes other software fail beside the core: the auditor, the cluster, the Linux guest, or the
+ * free memory. The faults are in other_faults.hpp. While it does, it notes the test's number in its own region (fault_report.hpp). It runs above the
  * safety core, so that it keeps control while the processors are busy; every load ends by itself after the test's duration. */
 #include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -25,6 +27,7 @@
 
 #include "agent_logic.hpp"
 #include "fault_report.hpp"
+#include "other_faults.hpp"
 #include "vehicle_state.hpp"
 
 namespace {
@@ -48,11 +51,11 @@ uint64_t monotonicMs() noexcept
     return (static_cast<uint64_t>(now.tv_sec) * 1000U) + (static_cast<uint64_t>(now.tv_nsec) / 1000000U);
 }
 
-bool setPriority(int priority) noexcept
+bool setPriority(int priority, int policy = SCHED_FIFO) noexcept
 {
     sched_param param{};
     param.sched_priority = priority;
-    return pthread_setschedparam(pthread_self(), SCHED_FIFO, &param) == 0;
+    return pthread_setschedparam(pthread_self(), policy, &param) == 0;
 }
 
 /* The safety core's region, for reading or for writing; nullptr until the core has made it. */
@@ -108,20 +111,27 @@ void killCore() noexcept
     static_cast<void>(waitpid(child, &status, 0));
 }
 
-void* busy(void* priority)
+struct Load {
+    int priority = 0;
+    int policy = SCHED_FIFO;
+};
+
+void* busy(void* argument)
 {
-    if (setPriority(*static_cast<const int*>(priority))) {
+    const Load& load = *static_cast<const Load*>(argument);
+    if (setPriority(load.priority, load.policy)) {
         while (monotonicMs() < loadEndsMs.load(std::memory_order_relaxed)) {
         }
     }
     return nullptr;
 }
 
-/* One busy thread per processor at `priority`, until the load's end. */
-void load(int priority, uint32_t durationMs) noexcept
+/* One busy thread per processor at `priority`, until the load's end. First in, first out: a thread of the same priority gets no turn. Round robin: it shares,
+ * as ordinary software does; this matters at the default priority, where the board's watchdog is fed (docs/architecture/fault_injection.md). */
+void load(int priority, uint32_t durationMs, int policy = SCHED_FIFO) noexcept
 {
-    static int level = 0;
-    level = priority;
+    static Load level;
+    level = Load{priority, policy};
     loadEndsMs.store(monotonicMs() + ((durationMs < kLongestLoadMs) ? durationMs : kLongestLoadMs));
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
@@ -212,6 +222,20 @@ const char* nameOf(PiFault fault) noexcept
             return "loading every processor above the core's priority";
         case PiFault::WriteDemand:
             return "writing a false demand into the shared region";
+        case PiFault::KillAuditor:
+            return "ending the auditor with a memory fault signal";
+        case PiFault::RunawayAuditor:
+            return "making the auditor run away";
+        case PiFault::KillCluster:
+            return "killing the instrument cluster";
+        case PiFault::KillGuest:
+            return "killing the Linux guest";
+        case PiFault::FreezeGuest:
+            return "freezing the Linux guest";
+        case PiFault::LoadOrdinary:
+            return "loading every processor at the priority of ordinary software";
+        case PiFault::UseUpMemory:
+            return "using up the free memory";
         case PiFault::None:
             break;
     }
@@ -237,6 +261,7 @@ int main(int argc, char** argv)
 
     sdv::fault::AgentLogic logic;
     FalseDemand falseDemand;
+    sdv::fault::FrozenGuest frozen;
     const Region* region = nullptr;
     const uint64_t startMs = monotonicMs();
     for (;;) {
@@ -247,12 +272,12 @@ int main(int argc, char** argv)
         const bool readable = (region != nullptr) && sdv::core::looksValid(*region);
         const uint16_t code = readable ? sdv::core::activeTestCode(*region, nowMs, kCodeMaxAgeMs) : static_cast<uint16_t>(0U);
         const sdv::fault::AgentLogic::Step step = logic.poll(code, nowMs);
-        if (step.report != 0U) {
+        if ((step.report != 0U) && ((step.start == PiFault::None) || (step.start == PiFault::KillCore))) {
             sdv::fault::note(*report, step.report, nowMs);   // before a fault that stops the core
         }
         if (step.start != PiFault::None) {
             std::printf("fault_agent: %llu ms: test %u: %s\n", static_cast<unsigned long long>(nowMs), static_cast<unsigned>(code), nameOf(step.start));
-            std::fflush(stdout);
+            bool done = true;
             switch (step.start) {
                 case PiFault::KillCore:
                     killCore();
@@ -263,13 +288,42 @@ int main(int argc, char** argv)
                 case PiFault::LoadAbove:
                     load(kCorePriority + 1, step.durationMs);
                     break;
+                case PiFault::LoadOrdinary:
+                    load(sdv::injection::kOrdinaryPriority, step.durationMs, SCHED_RR);
+                    break;
                 case PiFault::WriteDemand:
                     falseDemand.start(nowMs + step.durationMs);
+                    break;
+                case PiFault::KillAuditor:
+                    done = sdv::fault::signalProcess("auditor", nullptr, SIGSEGV);
+                    break;
+                case PiFault::RunawayAuditor:
+                    done = sdv::fault::signalProcess("auditor", nullptr, SIGUSR1);
+                    break;
+                case PiFault::KillCluster:
+                    done = sdv::fault::signalProcess("cluster_app", nullptr, SIGKILL);
+                    break;
+                case PiFault::KillGuest:
+                    done = sdv::fault::signalProcess("qvm", sdv::fault::kGuestMark, SIGKILL);
+                    break;
+                case PiFault::FreezeGuest:
+                    done = frozen.start(nowMs + step.durationMs);
+                    break;
+                case PiFault::UseUpMemory:
+                    done = sdv::fault::useUpMemory(step.durationMs);
                     break;
                 case PiFault::None:
                     break;
             }
+            if (!done) {
+                std::printf("fault_agent: that could not be done: nothing is reported\n");
+                logic.abandon();
+            } else if (step.start != PiFault::KillCore) {
+                sdv::fault::note(*report, step.report, monotonicMs());
+            }
+            std::fflush(stdout);
         }
+        frozen.poll(monotonicMs());
         falseDemand.poll(monotonicMs());
         if ((seconds > 0) && (nowMs >= (startMs + (static_cast<uint64_t>(seconds) * 1000U)))) {
             break;

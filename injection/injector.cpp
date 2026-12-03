@@ -91,8 +91,9 @@ bool Injector::inputs(std::uint32_t nowMs, Inputs& out) const noexcept
                 out.demands.throttlePct = test->pumpPct;
             }
         }
-        out.sensor = test->sensor;
         const std::uint32_t elapsed = nowMs - startedMs_;
+        const bool wrong = (elapsed >= test->sensorFromMs) && ((test->sensorForMs == 0U) || (elapsed < (static_cast<std::uint32_t>(test->sensorFromMs) + test->sensorForMs)));
+        out.sensor = wrong ? test->sensor : Sensor::AsModelled;
         const bool changing = (elapsed >= test->motionFromMs) && ((test->motionForMs == 0U) || (elapsed < (static_cast<std::uint32_t>(test->motionFromMs) + test->motionForMs)));
         out.motion = changing ? test->motion : Motion::AsModelled;
         out.elapsedMs = changing ? (elapsed - test->motionFromMs) : 0U;

@@ -100,8 +100,8 @@ How the document is used:
 Status: **a draft for the author's review. Nothing of it is implemented.** The software and the firmware still use the made-up messages of
 [link_frame.md](link_frame.md) (types 1 to 4 and 16). Decided so far (2026-11-27): the limp mode in which the vehicle obeys the remote when the gateway tells it to,
 no driving before the safety core has been heard since the vehicle's power-up (section 5.7, with its five rules), the motor speed sent by the vehicle, front and rear
-steering commanded separately with the rear never moved by the remote, the times of 5.2 and 5.7, error flags that change no command yet, and an authentication tag on the
-messages (5.11). What is still a proposal is listed in section 5.10.
+steering commanded separately with the rear never moved by the remote, the times of 5.2 and 5.7, and error flags that change no command yet. An authentication tag, decided the same day, was
+removed on 2026-12-03 ([decision log](../decisions.md)). What is still a proposal is listed in section 5.10.
 
 ### 5.1 Common rules
 
@@ -116,8 +116,8 @@ messages (5.11). What is still a proposal is listed in section 5.10.
 - **Test tag:** the identifier of the test, from the test catalogue, while an injection is active at the sender; zero otherwise. It is only logged. No decision reads
   it, and a scenario with the tag masked must give the same reaction (A-039).
 
-**Unit field:** as today, the sender's role alone: 0 gateway, 1 vehicle, 2 remote, 3 safety core. It carries no number of the vehicle set: each set has its own
-authentication key (5.11), so a neighbour's messages are refused by their tag (decided 2026-11-27).
+**Unit field:** as today, the sender's role alone: 0 gateway, 1 vehicle, 2 remote, 3 safety core. It carries no number of the vehicle set: telling one set from a
+neighbour's is left to the vehicle's own interface (A-043).
 
 ### 5.2 The messages
 
@@ -266,34 +266,20 @@ The assignment of the bits is a proposal.
 To confirm:
 
 - that a valid core command without the fault flag is what arms the vehicle (rule 5);
-- the assignment of the error flag bits (5.9);
-- the details of the authentication tag (5.11).
+- the assignment of the error flag bits (5.9).
 
 Open:
 
 - the limits while obeying the remote (to be discussed);
 - which joystick direction is the left blinker;
 - a rate of 20 per second for four ultrasonic sensors read in turn is not measured;
-- radio and cable load: about 230 frames a second on the radio, not measured; about 5.7 kB/s to the Pi and 1.5 kB/s from it without the
-  authentication tag, about 7.1 and 1.9 with it, of the 11.5 kB/s that 115200 baud carries;
+- radio and cable load: about 230 frames a second on the radio, not measured; about 5.7 kB/s to the Pi and 1.5 kB/s from it, of the
+  11.5 kB/s that 115200 baud carries;
 - not carried: a motor temperature (the simulation sends one, the truck has no sensor; the temperature on the cluster is that of the Pi's own processor, read on the
   Pi), the anti-lock, obstacle and general warnings of the simulation (the core can derive an obstacle warning), the cabin RGB light, the lidar;
 - the new rows need identifiers in the assumptions register (error flags, command source), and A-044 says the gateway only relays, which no longer covers it;
 - the analyses were brought up to this limp mode on 2026-12-02 (FM-022 to FM-026, the takeover row of the FMEA's Realisation sheet, HE-066, HE-069, A-045, A-080); the
   safety goals' wording has not been reviewed against it.
-
-### 5.11 Authentication tag
-
-Decided on 2026-11-27: messages carry an authentication tag, so that a receiver can tell a message of its own vehicle set from a forged one. It has nothing to do with
-the **test tag**, which only marks injections. How, as proposed:
-
-- HMAC with SHA-256 (RFC 2104), cut to 8 bytes, over the header and the payload, placed before the check value; the frame version becomes 2. The libraries exist on both
-  sides (the SDP's libcrypto for QNX, mbedTLS in the ESP32's framework); using them there is not yet tried.
-- One key per vehicle set (decided), in every board that sends or acts on a message, the gateway included (it acts on the core's command). The key is never in the repository.
-- A receiver drops a message with a wrong tag and counts it.
-- **What the tag does not stop:** a recorded message sent again. The counter and the timestamp catch most repeats, but the rule that accepts a restarted sender lets old
-  frames through (FM-007); that rule has to change for the tag to mean much. Open.
-- Open: where the Pi keeps its key (the card's boot partition can be written by anyone on the Pi), and how a key is changed.
 
 ## 6. Open points
 

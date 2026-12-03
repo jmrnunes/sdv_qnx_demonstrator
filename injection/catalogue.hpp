@@ -50,7 +50,8 @@ enum class Sensor : std::uint8_t {
     ObstacleClose,      // all four corner distances are kObstacleMm
     ObstacleBehind,     // only the two rear ones
     ObstacleFlicker,    // the front ones come and go, every pulseMs
-    DistancesInvalid    // the vehicle marks its speed and distances as not valid
+    DistancesInvalid,   // the vehicle marks its speed and distances as not valid
+    ObstacleBlips       // the front distances read an obstacle in single vehicle state frames, one in kBlipEveryFrames
 };
 
 /* What the simulated motion sensor and wheel speed report while the test runs. */
@@ -77,7 +78,14 @@ enum class PiFault : std::uint8_t {
     KillCore,     // the safety core's process is killed once
     LoadBelow,    // every processor is kept busy for the test's duration, one priority below the safety core
     LoadAbove,    // the same one priority above it
-    WriteDemand   // a false throttle demand (kFalseThrottlePct) is written over the remote's in the shared region, after every write of the core
+    WriteDemand,  // a false throttle demand (kFalseThrottlePct) is written over the remote's in the shared region, after every write of the core
+    KillAuditor,      // the auditor's process is ended with a memory fault signal once
+    RunawayAuditor,   // the development auditor is told to run away (qnx/auditor/runaway.hpp), for kRunawayMs
+    KillCluster,      // the instrument cluster's process is killed once
+    KillGuest,        // the Linux guest's virtual machine process is killed once
+    FreezeGuest,      // that process is stopped; the host's watchdog has to replace it, or it is let go after the test's duration
+    LoadOrdinary,     // every processor is kept busy at the priority of ordinary software, the Linux guest's included, sharing it round robin
+    UseUpMemory       // a program takes the free memory, all but kMemoryLeftMb, and holds it for the test's duration
 };
 
 /* The rule of a test (judge.hpp). Every rule but KeepsCommanding also requires that the core's commands keep coming. */
@@ -107,7 +115,9 @@ enum class Check : std::uint8_t {
     GivesUp,             // the stability control reports itself unavailable within the time limit and straightens the rear wheels
     BrakesOnce,          // emergency braking within the time limit, and not let go and taken again
     DriverOverrides,     // emergency braking acts, lets go when the driver has pumped the throttle twice, stays off for the override time, comes back
-    NoOverride           // emergency braking acts and does not let go
+    NoOverride,          // emergency braking acts and does not let go
+    NoBraking,           // emergency braking never acts
+    BrakesAndLetsGo      // emergency braking acts once, within the time limit of the obstacle's appearance, and lets go again
 };
 
 /* What the remote asks for; the values of the remote demands frame. */
@@ -140,8 +150,12 @@ constexpr std::int16_t kRearActingDeciDeg = 8;     // and this large as steering
 /* The speed a test of the stability control starts at: a little above the speed from which it acts. */
 constexpr std::uint16_t kStabilitySpeedMmPerS = static_cast<std::uint16_t>((sdv::calibration::kStabilityMinSpeedMps * 1000.0F) + 500.0F);
 constexpr std::uint8_t kFalseThrottlePct = 70U;
+constexpr std::uint32_t kBlipEveryFrames = 10U;     // Sensor::ObstacleBlips
+constexpr std::uint16_t kRunawayMs = 16000U;        // as long as the development auditor loops
+constexpr std::uint32_t kMemoryLeftMb = 32U;        // PiFault::UseUpMemory leaves this much free
+constexpr int kOrdinaryPriority = 10;               // QNX's default, at which the Linux guest runs
 
-enum class Group : std::uint8_t { Baseline, Integrity, Counter, Age, Loss, SafeState, Driver, Gear, Braking, Stability, Pi };
+enum class Group : std::uint8_t { Baseline, Integrity, Counter, Age, Loss, SafeState, Driver, Gear, Braking, Stability, Pi, Interference };
 
 struct GroupInfo {
     Group group;
@@ -149,7 +163,7 @@ struct GroupInfo {
     const char* feature;   // as the failure analysis names it
 };
 
-constexpr std::array<GroupInfo, 11U> kGroups{{
+constexpr std::array<GroupInfo, 12U> kGroups{{
     {Group::Baseline, "baseline", "normal operation"},
     {Group::Integrity, "integrity", "frame integrity check"},
     {Group::Counter, "counter", "counter and timestamp check"},
@@ -161,6 +175,7 @@ constexpr std::array<GroupInfo, 11U> kGroups{{
     {Group::Braking, "braking", "emergency braking"},
     {Group::Stability, "stability", "rear-steering stability control"},
     {Group::Pi, "pi", "faults inside the Pi (need the fault agent)"},
+    {Group::Interference, "interference", "other software fails beside the core (need the fault agent)"},
 }};
 
 struct Test {
@@ -179,6 +194,8 @@ struct Test {
     std::uint8_t pumpPct = 0U;
     std::uint16_t pumpFromMs = 0U;
     Sensor sensor = Sensor::AsModelled;
+    std::uint16_t sensorFromMs = 0U;   // the wrong value is reported from here
+    std::uint16_t sensorForMs = 0U;    // this long; 0: until the test ends
     Motion motion = Motion::AsModelled;
     std::uint16_t motionFromMs = 0U;   // the motion data is changed from here
     std::uint16_t motionForMs = 0U;    // this long; 0: until the test ends
@@ -616,9 +633,76 @@ constexpr Test falseDemand() noexcept
     return texts(t, "False demand in memory", "a program writes 70 % throttle into the shared state, 2 s", "the false demand is never commanded", "FM-014");
 }
 
+constexpr Test singleFalseReadings() noexcept
+{
+    Test t = base(55U, Group::Braking, Check::NoBraking, 3000U);
+    t.sensor = Sensor::ObstacleBlips;
+    t.needsMotion = true;
+    return texts(t, "Single false readings", "one distance frame in ten reads an obstacle", "never brakes for a single reading", "FM-047");
+}
+
+/* A false obstacle that lasts a few readings cannot be told from a real one: the braking is expected, and that it ends. */
+constexpr Test shortFalseObstacle() noexcept
+{
+    Test t = base(56U, Group::Braking, Check::BrakesAndLetsGo, 2500U);
+    t.sensor = Sensor::ObstacleClose;
+    t.sensorFromMs = 500U;
+    t.sensorForMs = 150U;
+    t.needsMotion = true;
+    t.limitMs = 500U;
+    return texts(t, "Short false obstacle", "an obstacle in the distances for 0.15 s", "brakes once and lets go again", "FM-047");
+}
+
+/* Other software of the Pi fails beside the core, carried out by the fault agent. What is judged is that the core goes on commanding; whether what failed
+ * comes back is in the Pi's own logs. */
+constexpr Test beside(std::uint16_t id, PiFault fault, std::uint16_t durationMs) noexcept
+{
+    Test t = inPi(id, fault, durationMs);
+    t.group = Group::Interference;
+    return t;
+}
+
+constexpr const char* kCoreGoesOn = "commands never apart more than 0.39 s";
+
+constexpr Test auditorCrashed() noexcept
+{
+    return texts(beside(48U, PiFault::KillAuditor, 3000U), "Auditor crashed", "the fault agent ends it with SIGSEGV", kCoreGoesOn, "FM-002");
+}
+
+constexpr Test auditorRunaway() noexcept
+{
+    return texts(beside(49U, PiFault::RunawayAuditor, kRunawayMs), "Auditor runs away", "it loops without a pause for 16 s", kCoreGoesOn, "FM-012");
+}
+
+constexpr Test clusterKilled() noexcept
+{
+    return texts(beside(50U, PiFault::KillCluster, 3000U), "Cluster killed", "the instrument cluster is killed", kCoreGoesOn, "FM-002");
+}
+
+constexpr Test guestKilled() noexcept
+{
+    // long enough for the guest to be started again, so that a test of the guest that follows finds one
+    return texts(beside(51U, PiFault::KillGuest, 15000U), "Linux guest killed", "the guest's virtual machine is killed, 15 s watched", kCoreGoesOn, "FM-002");
+}
+
+constexpr Test guestFrozen() noexcept
+{
+    return texts(beside(52U, PiFault::FreezeGuest, 12000U), "Linux guest frozen", "the guest's virtual machine is stopped, 12 s", kCoreGoesOn, "FM-002");
+}
+
+constexpr Test loadOrdinary() noexcept
+{
+    return texts(beside(53U, PiFault::LoadOrdinary, 3000U), "Load at ordinary priority", "all processors busy at priority 10, 3 s", kCoreGoesOn, "FM-002");
+}
+
+constexpr Test memoryUsedUp() noexcept
+{
+    return texts(beside(54U, PiFault::UseUpMemory, 5000U), "Memory used up", "a program takes the free memory, 5 s", kCoreGoesOn, "FM-002");
+}
+
 }  // namespace catalogue
 
-constexpr std::size_t kTestCount = 46U;
+constexpr std::size_t kTestCount = 55U;
 
 /* In the order they run: group by group. */
 constexpr std::array<Test, kTestCount> kCatalogue{{
@@ -646,6 +730,8 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::onePump(),
     catalogue::distancesInvalid(),
     catalogue::obstacleFlickering(),
+    catalogue::singleFalseReadings(),
+    catalogue::shortFalseObstacle(),
     catalogue::understeer(),
     catalogue::oversteerLeft(),
     catalogue::oversteerRight(),
@@ -668,6 +754,13 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::loadBelow(),
     catalogue::loadAbove(),
     catalogue::falseDemand(),
+    catalogue::auditorCrashed(),
+    catalogue::auditorRunaway(),
+    catalogue::clusterKilled(),
+    catalogue::guestKilled(),
+    catalogue::guestFrozen(),
+    catalogue::loadOrdinary(),
+    catalogue::memoryUsedUp(),
 }};
 
 /* The test with this identifier, or nullptr: identifier 0 means "no test". */
