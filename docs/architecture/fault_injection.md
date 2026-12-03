@@ -1,8 +1,8 @@
 # Fault injection
 
-Status: **55 tests and a chaos run. On the real link on 2026-12-03, with the injector board's new firmware and the new fault agent run from the Pi's memory
-(the other programs those of the card): 47 pass, 8 fail (section 5). The card still holds the fault agent with 46 tests. Eighteen of the first 22 tests are made
-by the injector board over the link; faults inside the Pi are carried out there by a test program of the development build. No screen for the logs is built.**
+Status: **58 tests and a chaos run. On the real link on 2026-12-03, with the development image booted from the Pi's card and the injector board's new firmware:
+50 pass, 8 fail (section 5). Eighteen of the first 22 tests are made by the injector board over the link; faults inside the Pi are carried out there by a test
+program of the development build. No screen for the logs is built.**
 
 Directed by the author on 2026-11-27:
 
@@ -115,12 +115,14 @@ nothing else would go stale and hide it.
 | 15 | `driver` | Throttle and brake | 30 % throttle, then full throttle with 50 % brake | throttle passed on, never above the demand, none with brake | FM-001 |
 | 16 | `driver` | Hazard button | pressed for 2 s, then released | the hazard lights follow | FM-034 |
 | 17 | `gear` | Park with stuck speed | the speed reads zero while driving; the driver asks for Park | Park never commanded while moving | FM-010 |
+| 57 | `gear` | Reverse asked while moving | the driver asks for Reverse while driving forward | Reverse never commanded while moving | FM-010 |
 | 18 | `braking` | Obstacle ahead | all corner distances 1.2 m (full-size) while driving | some brake within 0.5 s | FM-043 |
 | 39 | `braking` | Obstacle behind, reversing | rear distances 1.2 m while reversing | some brake within 0.5 s | FM-043 |
 | 40 | `braking` | Driver overrides braking | obstacle while holding 50 % throttle; pumped to 65 % and back, twice | brakes, lets the driver go on, stays off for the override time (10 s), brakes again | FM-044 |
 | 47 | `braking` | One pump, no override | the same, pumped once | brakes and does not let go | FM-043 |
 | 41 | `braking` | Distances not valid | the vehicle marks its distances invalid | braking reported unavailable within 0.5 s | FM-043 |
 | 45 | `braking` | Obstacle flickering | front distances come and go, 0.15 s each | brakes within 0.5 s and does not let go and take again | FM-044 |
+| 59 | `braking` | Unsteady throttle, braking | obstacle while holding 50 % throttle, which wavers to 58 % and back four times: more than the margin, less than a pump | brakes and does not let go | FM-048 |
 | 25 | `stability` | Understeer | left turn; half the expected acceleration and yaw | brakes within 0.39 s, rear straight | FM-037 |
 | 26, 27 | `stability` | Oversteer, left and right turn | the acceleration turns 20 degrees out of the turn and yaw is added, over 0.5 s | rear to the turn's side within 0.39 s, once, straight afterwards | FM-045 |
 | 28 | `stability` | Unwanted yaw | straight ahead, yaw to the left | rear left within 0.39 s, once, straight afterwards | FM-045 |
@@ -139,6 +141,7 @@ nothing else would go stale and hide it.
 | 55 | `braking` | Single false readings | one vehicle state frame in ten reads an obstacle in front | emergency braking never acts | FM-047 |
 | 56 | `braking` | Short false obstacle | an obstacle in the distances for 0.15 s | brakes within 0.5 s, once, and lets go: a few readings cannot be told from a real obstacle | FM-047 |
 | 46 | `stability` | Steering angle not valid | the vehicle marks its steering angle invalid | reported unavailable within 0.39 s, rear straight | FM-037 |
+| 58 | `stability` | Data lost in a correction | the rear steps out in a left turn; at 0.8 s the motion data stops | the rear has corrected; straight within 0.39 s of the loss, and the loss reported | FM-050 |
 | 20 | `pi` | Safety core killed | the agent kills the core once | commands never apart more than 0.39 s | FM-011 |
 | 21 | `pi` | Load below core priority | every processor busy at priority 49 (the core: 50), 2 s | the same | FM-002 |
 | 22 | `pi` | Load above core priority | the same at priority 51, 2 s | the same | FM-012 |
@@ -184,7 +187,18 @@ reader that carries out a fault does so when the value changes to its number.
 
 ## 5. Results
 
-### Interference, false obstacle and a chaos run (2026-12-03, latest)
+### All 58 tests from the card (2026-12-03, latest)
+
+The development image built from a clean clone was written to the card and the Pi restarted. One run of all tests: **50 pass, 8 fail**: 8, 9, 11, 17, 20, 21, 22,
+23. Tests 57 (Reverse asked while moving), 58 (motion data lost in a correction) and 59 (unsteady throttle during a braking) passed, added after the image was
+built: the injector board alone makes them. After the run a column of test 58's report was corrected in the board's firmware and the test passed again. Test 52
+again met a guest that was still starting and let it go (below).
+
+**The serial driver ended by hand (not a test).** With `devc-serusb` killed on the Pi, the port disappeared, the safety core exited, and nothing started either
+again: after 30 s there was no core and no port, and the injector heard no command until the Pi was restarted. The auditor logged the stale sources and wrote a
+flaw file. Nothing supervises the serial driver. It is not in the catalogue because the tests after it could not run.
+
+### Interference, false obstacle and a chaos run (2026-12-03, with 55 tests)
 
 Injector board flashed with the 55 tests; the fault agent run from the Pi's memory, the core, the auditor, the cluster and the guest those of the card (the core's
 program is the same as the card's, byte for byte).

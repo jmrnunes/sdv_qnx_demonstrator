@@ -158,6 +158,10 @@ void testRules()
     broken(56U, "the core did not brake in time", [](Observation& o, uint32_t) { o.emergencyBraking = false; });
     broken(56U, "the braking was not let go", [](Observation& o, uint32_t t) { if (t > 900U) { o.emergencyBraking = true; } });
     broken(56U, "the braking came and went", [](Observation& o, uint32_t t) { if (t > 2000U && t < 2100U) { o.emergencyBraking = true; } });
+    broken(57U, "Reverse was commanded while the vehicle moved forward", [](Observation& o, uint32_t t) { if (t > 500U && t < 600U) { o.gear = 'R'; o.speedMmPerS = 1000U; } });
+    broken(58U, "the rear wheels did not correct before the data was lost", [](Observation& o, uint32_t t) { if (t < 800U) { o.rearDeciDeg = 0; } });
+    broken(58U, "the rear wheels stayed steered without data", [](Observation& o, uint32_t t) { if (t > 1300U && t < 1400U) { o.rearDeciDeg = 100; } });
+    broken(58U, "the loss of the data was not reported", [](Observation& o, uint32_t) { o.stabilityUnavailable = false; });
     Judge silent;
     silent.begin(*findTest(12U));
     check(std::string(silent.failure()) == "no command could be judged", "a rule that never saw a command does not pass");

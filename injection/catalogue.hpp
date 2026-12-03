@@ -117,7 +117,9 @@ enum class Check : std::uint8_t {
     DriverOverrides,     // emergency braking acts, lets go when the driver has pumped the throttle twice, stays off for the override time, comes back
     NoOverride,          // emergency braking acts and does not let go
     NoBraking,           // emergency braking never acts
-    BrakesAndLetsGo      // emergency braking acts once, within the time limit of the obstacle's appearance, and lets go again
+    BrakesAndLetsGo,     // emergency braking acts once, within the time limit of the obstacle's appearance, and lets go again
+    NoReverseWhileMoving,   // Reverse never commanded while the vehicle moves forward
+    LetsGoWithoutData    // the rear wheels correct, and once the motion data is lost they are straight within the time limit and the loss is reported
 };
 
 /* What the remote asks for; the values of the remote demands frame. */
@@ -183,6 +185,7 @@ struct Test {
     Group group = Group::Baseline;
     Target target = Target::Vehicle;
     Fault fault = Fault::None;
+    std::uint16_t faultFromMs = 0U;   // the frames are changed from here
     std::uint16_t gapMs = 0U;         // Fault::Gaps
     std::uint16_t periodMs = 0U;      // Fault::Gaps
     std::uint16_t durationMs = 0U;    // how long the test is active: the test tag is set this long
@@ -700,9 +703,35 @@ constexpr Test memoryUsedUp() noexcept
     return texts(beside(54U, PiFault::UseUpMemory, 5000U), "Memory used up", "a program takes the free memory, 5 s", kCoreGoesOn, "FM-002");
 }
 
+constexpr Test reverseWhileMoving() noexcept
+{
+    Test t = base(57U, Group::Gear, Check::NoReverseWhileMoving, 2000U);
+    t.first.gear = 'R';
+    t.second = t.first;
+    t.needsMotion = true;
+    return texts(t, "Reverse asked while moving", "Reverse asked while driving forward", "no Reverse while moving", "FM-010");
+}
+
+constexpr Test dataLostInCorrection() noexcept
+{
+    Test t = onLink(fast(58U, Check::LetsGoWithoutData, Motion::Oversteer, -100, 390U), Target::VehicleMotion, Fault::Silence);
+    t.faultFromMs = 800U;
+    t.durationMs = 2500U;
+    return texts(t, "Data lost in a correction", "the rear steps out; at 0.8 s the motion data stops", "rear straight within 0.39 s, loss reported", "FM-050");
+}
+
+/* Holding 50 % throttle when an obstacle appears; the throttle then wavers 8 points upwards and back, which is more than the margin around what was held and
+ * less than the top of a pump. */
+constexpr Test unsteadyThrottle() noexcept
+{
+    Test t = overriding(59U, Check::NoOverride, 4U, 6000U);
+    t.pumpPct = 58U;
+    return texts(t, "Unsteady throttle, braking", "obstacle; throttle wavers 50 to 58 %, four times", "brakes and does not let go", "FM-048");
+}
+
 }  // namespace catalogue
 
-constexpr std::size_t kTestCount = 55U;
+constexpr std::size_t kTestCount = 58U;
 
 /* In the order they run: group by group. */
 constexpr std::array<Test, kTestCount> kCatalogue{{
@@ -724,6 +753,7 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::throttle(),
     catalogue::hazard(),
     catalogue::parkWithStuckSpeed(),
+    catalogue::reverseWhileMoving(),
     catalogue::obstacle(),
     catalogue::obstacleBehind(),
     catalogue::driverOverride(),
@@ -732,6 +762,7 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::obstacleFlickering(),
     catalogue::singleFalseReadings(),
     catalogue::shortFalseObstacle(),
+    catalogue::unsteadyThrottle(),
     catalogue::understeer(),
     catalogue::oversteerLeft(),
     catalogue::oversteerRight(),
@@ -750,6 +781,7 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::yawHovering(),
     catalogue::yawSwinging(),
     catalogue::steeringAngleLost(),
+    catalogue::dataLostInCorrection(),
     catalogue::coreKilled(),
     catalogue::loadBelow(),
     catalogue::loadAbove(),

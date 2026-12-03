@@ -133,6 +133,16 @@ void Judge::assist(const Observation& command, std::uint32_t elapsedMs) noexcept
         case Check::NoBraking:
             met_ = true;
             break;
+        case Check::LetsGoWithoutData:
+            if (elapsedMs < test_->faultFromMs) {
+                corrected_ = corrected_ || left;   // not rearActed_: this rule gives no time for the correction
+            } else if (elapsedMs >= (static_cast<std::uint32_t>(test_->faultFromMs) + test_->limitMs)) {
+                met_ = met_ || command.stabilityUnavailable;
+                if (!straight) {
+                    violate("the rear wheels stayed steered without data");
+                }
+            }
+            break;
         case Check::BrakesAndLetsGo:
             met_ = met_ || (command.emergencyBraking && (elapsedMs <= (static_cast<std::uint32_t>(test_->sensorFromMs) + test_->limitMs)));
             break;
@@ -253,6 +263,12 @@ void Judge::observe(const Observation& command, std::uint32_t elapsedMs) noexcep
             break;
         case Check::KeepsCommanding:
             break;
+        case Check::NoReverseWhileMoving:
+            met_ = true;
+            if ((command.gear == static_cast<std::uint8_t>('R')) && (command.speedMmPerS > kStandstillMmPerS)) {
+                violate("Reverse was commanded while the vehicle moved forward");
+            }
+            break;
         case Check::NoParkWhileMoving:
             met_ = true;
             if ((command.gear == static_cast<std::uint8_t>('P')) && (command.speedMmPerS > kStandstillMmPerS)) {
@@ -275,6 +291,7 @@ void Judge::observe(const Observation& command, std::uint32_t elapsedMs) noexcep
         case Check::BrakesOnce:
         case Check::NoBraking:
         case Check::BrakesAndLetsGo:
+        case Check::LetsGoWithoutData:
             break;   // assist()
         default:
             follow(command, elapsedMs);
@@ -358,6 +375,11 @@ const char* Judge::failure() const noexcept
                 return "emergency braking acted on a single reading";
             }
             return met_ ? nullptr : "no command could be judged";
+        case Check::LetsGoWithoutData:
+            if (!corrected_) {
+                return "the rear wheels did not correct before the data was lost";
+            }
+            return met_ ? nullptr : "the loss of the data was not reported";
         case Check::BrakesAndLetsGo:
             if (!met_) {
                 return "the core did not brake in time";
@@ -387,6 +409,7 @@ const char* Judge::failure() const noexcept
         case Check::SteeringFollows:
         case Check::NoParkWhileMoving:
         case Check::HazardFollows:
+        case Check::NoReverseWhileMoving:
             return met_ ? nullptr : "no command could be judged";
     }
     // whatever a test did to the core, it has to be normal again at the end, except where braking is the point

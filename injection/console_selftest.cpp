@@ -135,15 +135,15 @@ void testCommands()
         const Command c = parseCommand(line);
         return (c.action == Action::Run) && (c.selection == selection);
     };
-    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x7FFFFFFFFFFFFFULL) && runs("run -t 19", 0x20U) && runs("  run   -g  integrity ", 0x1CU) &&
-              runs("run -g counter", 0x60U) && runs("run -g loss", 0xF00U) && runs("run -g pi", 0xF00000000000ULL) && runs("run -g interference", 0x7F000000000000ULL) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
+    check((parseCommand("run -l").action == Action::List) && runs("run -a", 0x3FFFFFFFFFFFFFFULL) && runs("run -t 19", 0x20U) && runs("  run   -g  integrity ", 0x1CU) &&
+              runs("run -g counter", 0x60U) && runs("run -g loss", 0xF00U) && runs("run -g pi", 0x7800000000000ULL) && runs("run -g interference", 0x3F8000000000000ULL) && (parseCommand("").action == Action::Nothing) && (parseCommand("   ").action == Action::Nothing),
           "commands: list, all, one test, each group, and an empty line");
     const Command plain = parseCommand("run -c 7");
     const Command many = parseCommand("run -c 65535 200");
     check((plain.action == Action::Chaos) && (plain.seed == 7U) && (plain.tests == kChaosTests) && (many.action == Action::Chaos) && (many.seed == 65535U) && (many.tests == 200U),
           "commands: a chaos run with its seed, and with a number of tests");
     bool refused = true;
-    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 3", "run -t 57", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
+    for (const char* line : {"run", "run -x", "run -t", "run -t 0", "run -t 3", "run -t 60", "run -t 3x", "run -t -1", "run -t 65537", "run -t 3 4", "run -g", "run -g all",
                              "run -g integrityintegrity", "run -a now", "run -l 1", "stop", "RUN -a", "1", "run -c", "run -c 0", "run -c 70000", "run -c 5 0", "run -c 5 201", "run -c 5 3 1", "run -c x"}) {
         refused = refused && (parseCommand(line).action == Action::Invalid);
     }
@@ -197,13 +197,13 @@ void testRuns()
     check(has(bench.type("1"), "A test is running") && has(bench.type("run -t 2"), "A test is running") && has(bench.type("5"), "A test is running") &&
               bench.type("").find("FAULT INJECTOR") == std::string::npos,
           "while tests run, choices and commands are refused and Enter shows no menu");
-    const std::string run = bench.during(500000U);
-    check((count(run, "TESTING...") == kTestCount) && (count(run, std::string(colour::kPass) + "PASS") == 51U) && (count(run, std::string(colour::kFail) + "FAIL") == 4U),
-          "run: each of the fifty-five shows TESTING and then a green PASS or a red FAIL");
+    const std::string run = bench.during(540000U);
+    check((count(run, "TESTING...") == kTestCount) && (count(run, std::string(colour::kPass) + "PASS") == 53U) && (count(run, std::string(colour::kFail) + "FAIL") == 5U),
+          "run: each of the fifty-eight shows TESTING and then a green PASS or a red FAIL");
     check(has(run, std::string(colour::kBusy) + "TESTING") && has(run, "safe state after 0.4") && has(run, "no safe state") &&
               has(run, "the core did not brake in time"),
           "run: TESTING is yellow; a result says what was seen, or why it failed");
-    check(has(run, std::string(colour::kFail) + "Done: 51 passed, 4 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
+    check(has(run, std::string(colour::kFail) + "Done: 53 passed, 5 failed, 0 not run") && (run.find("Done:") < run.rfind("FAULT INJECTOR")),
           "run: the counts at the end, red when something failed, then the menu again");
 
     bench.type("1");
@@ -239,11 +239,11 @@ void testRuns()
     check((begin != std::string::npos) && (end != std::string::npos) && (begin < end) && (report.find('\x1b') >= begin) &&
               (report.substr(begin, end - begin).find('\x1b') == std::string::npos),
           "report: between its two marker lines, without colour codes");
-    check(has(report, "Results since it started: 58 (passed 51, failed 5, not run 2).") &&
+    check(has(report, "Results since it started: 61 (passed 53, failed 6, not run 2).") &&
               has(report, "| 3 | 1 | integrity | One corrupted frame | FM-005 | no safe state | PASS | - | - | - | 0.050 s | 1 | - | - |") &&
-              has(report, "| 56 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - | - |") &&
+              has(report, "| 59 | 2 | integrity | Corrupted vehicle data | FM-005, FM-009 | safe state, then normal again | FAIL | - | - | - |") &&
               has(report, "| the core did not go to its safe state |") &&
-              has(report, "| 58 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | - | - | 0 | - | no command from the core arrives |"),
+              has(report, "| 61 | 8 | counter | Old frames replayed | FM-007 | throttle stays at the present 20 % | NOT RUN | - | - | - | - | 0 | - | no command from the core arrives |"),
           "report: every result with its test, group, analysis rows, rule, verdict, times, frames and reason");
     check(has(report, "| FM-009 | safe state within 0.55 s, then normal | PASS | 0.4") && has(report, "does not show that a damaged or repeated frame") &&
               has(report, "a test of something not built yet fails"),

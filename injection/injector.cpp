@@ -137,7 +137,7 @@ bool Injector::apply(sdv::link::Frame frame, std::uint32_t nowMs, Packet& out) n
 {
     const Test* const test = running(nowMs);
     frame.testTag = activeTest(nowMs);
-    const bool targeted = (test != nullptr) && matches(test->target, frame);
+    const bool targeted = (test != nullptr) && matches(test->target, frame) && ((nowMs - startedMs_) >= test->faultFromMs);
     const Fault fault = targeted ? test->fault : Fault::None;
     Packet* const lastGood = ((frame.unit >= 1U) && (frame.unit <= kUnits)) ? &lastGood_[frame.unit - 1U] : nullptr;
 

@@ -6,7 +6,7 @@ from safety requirements and built for the
 
 > **Status on 2026-12-02: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
 > stability control, an auditor, an instrument cluster and a Linux infotainment under the QNX Hypervisor. A second ESP32 board stands in for the vehicle and the
-> remote and runs **55 fault injection tests: 47 pass, 8 fail**. **The vehicle and the remote firmware are not written**, so the safety functions have only seen
+> remote and runs **58 fault injection tests: 50 pass, 8 fail**. **The vehicle and the remote firmware are not written**, so the safety functions have only seen
 > made-up data. Nothing here is certified or safe for use on a vehicle.
 
 **On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
@@ -53,7 +53,7 @@ decided for the submission.
 | **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio |
 | **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | boards made, lights tested on the bench; **no firmware** |
 | **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | pin plan; **not assembled, no firmware** |
-| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **55 tests from the injector board, and a seeded chaos run: 47 pass, 8 fail** |
+| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **58 tests from the injector board, and a seeded chaos run: 50 pass, 8 fail** |
 | **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis (69 events) and failure analysis (53 modes) as unreviewed drafts; no safety plan, item definition document or requirements register |
 | **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | scale, wheelbase and track measured; the rest guessed |
 | **Submission** | video under three minutes, this repository reproducible from a clone | the soundtrack; build checked from a clean clone, card writing not verified |
@@ -63,7 +63,8 @@ commanded to a moving vehicle whose reported speed is stuck; the commands stop f
 demand written into the shared state by another program is commanded.
 
 **What holds:** the safety core goes on commanding while the auditor crashes or runs away, the cluster or the Linux guest is killed or frozen, ordinary software
-loads every processor, or the free memory is used up. One load does not hold: first in, first out at the default priority starves the board's watchdog feeder and
+loads every processor, or the free memory is used up. If the serial driver of the gateway ends, nothing starts it again and the link is gone until a restart.
+One load does not hold: first in, first out at the default priority starves the board's watchdog feeder and
 restarts the Pi ([results](docs/architecture/fault_injection.md#5-results)).
 
 **If time runs short** ([plan](docs/plan/three_week_plan.md)): the extra infotainment applications go first, then the lidar and the remaining scenarios. The minimum

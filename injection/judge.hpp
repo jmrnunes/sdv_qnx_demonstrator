@@ -72,7 +72,7 @@ private:
     bool cameBack_ = false;             // and again after an override had ended
     bool rearActed_ = false;
     std::uint32_t rearAfterMs_ = 0U;
-    bool corrected_ = false;            // the slide of Check::AsIntended was corrected in time
+    bool corrected_ = false;            // a slide was corrected when the rule asks it (AsIntended, LetsGoWithoutData)
     std::int8_t rear_ = 0;              // the side the rear wheels last steered to
     std::uint8_t rearStarts_ = 0U;      // how often the rear wheels began to steer
     std::int8_t rearSide_ = 0;          // the side they steer to, 0 straight

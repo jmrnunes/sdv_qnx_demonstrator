@@ -5,7 +5,7 @@ process on the QNX host (decision of 2026-11-21, [S14](../../docs/studies/S14_pl
 every frame, publishes the accepted state into a shared region, counts every refusal and **answers back** with a drive command, at once on new motion data and
 otherwise every 30 ms (every 50 ms until 2026-12-02; `CommandTiming`). The base answer ("Answering back") is the smallest rule set that closes the loop;
 [emergency braking and the stability control](#safety-functions-assisthpp-2026-12-02) work on top of it. The receive path does not check values against ranges (the
-stability control does for the motion data). Of the fault injection's 55 tests, 47 pass and 8 fail ([fault_injection.md](../../docs/architecture/fault_injection.md)).
+stability control does for the motion data). Of the fault injection's 58 tests, 50 pass and 8 fail ([fault_injection.md](../../docs/architecture/fault_injection.md)).
 Not built: cruise control, steering trim, blinkers and horn, the request gate.
 
 ## What it does
@@ -96,7 +96,7 @@ The gateway's count of frames it could not send over the radio was 313 and staye
 
 ## Build and test
 
-- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 179 checks: every rule above, the published values, the
+- `build_selftest.sh`: builds `core_selftest` on the laptop with the strict flags (as errors) and runs 182 checks: every rule above, the published values, the
   counters, 1000 repeated frames (the driver overflow seen on the Pi), a flipped bit, 3000 bytes of noise, the restart, and a reader refusing a slot being
   written, 480 frames of each simulated type through the wire into the region, the command rules (limits, brake priority, gear only at standstill, every stale case, the gear and the driver in the safe state), the command
 frame, the gateway's frame assembler, the simulated vehicle's response, and the whole loop in one process for 30 s (nothing refused, no frame missing, the vehicle's speed follows the commands, it is

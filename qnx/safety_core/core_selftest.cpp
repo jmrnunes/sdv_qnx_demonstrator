@@ -892,8 +892,8 @@ void testInjection()
         {24U, nullptr}, {6U, nullptr}, {1U, nullptr}, {2U, nullptr}, {7U, nullptr}, {19U, nullptr}, {8U, "the old demand was used"}, {9U, "the core took old data as current"},
         {4U, nullptr}, {5U, nullptr}, {10U, nullptr}, {11U, "the steering swung back and forth"}, {12U, nullptr}, {13U, nullptr},
         {14U, nullptr}, {15U, nullptr}, {16U, nullptr},
-        {17U, "Park was commanded while the vehicle moved"}, {18U, nullptr}, {39U, nullptr}, {40U, nullptr}, {47U, nullptr}, {41U, nullptr}, {45U, nullptr}, {55U, nullptr}, {56U, nullptr}, {25U, nullptr}, {26U, nullptr}, {27U, nullptr}, {28U, nullptr},
-        {29U, nullptr}, {30U, nullptr}, {31U, nullptr}, {32U, nullptr}, {33U, nullptr}, {34U, nullptr}, {35U, nullptr}, {36U, nullptr}, {37U, nullptr}, {38U, nullptr}, {42U, nullptr}, {43U, nullptr}, {44U, nullptr}, {46U, nullptr}, {20U, "the commands stopped for longer than the limit"},
+        {17U, "Park was commanded while the vehicle moved"}, {57U, nullptr}, {18U, nullptr}, {39U, nullptr}, {40U, nullptr}, {47U, nullptr}, {41U, nullptr}, {45U, nullptr}, {55U, nullptr}, {56U, nullptr}, {59U, nullptr}, {25U, nullptr}, {26U, nullptr}, {27U, nullptr}, {28U, nullptr},
+        {29U, nullptr}, {30U, nullptr}, {31U, nullptr}, {32U, nullptr}, {33U, nullptr}, {34U, nullptr}, {35U, nullptr}, {36U, nullptr}, {37U, nullptr}, {38U, nullptr}, {42U, nullptr}, {43U, nullptr}, {44U, nullptr}, {46U, nullptr}, {58U, nullptr}, {20U, "the commands stopped for longer than the limit"},
         {21U, nullptr}, {22U, "the commands stopped for longer than the limit"}, {23U, "a demand written by another program was commanded"}, {48U, nullptr}, {49U, nullptr}, {50U, nullptr}, {51U, nullptr}, {52U, nullptr},
         {53U, nullptr}, {54U, nullptr}};
     static_assert(sizeof(kExpected) / sizeof(kExpected[0]) == sdv::injection::kTestCount, "a verdict for every test");
@@ -905,15 +905,15 @@ void testInjection()
                                  ((got != nullptr) && !asExpected ? std::string(" [got: ") + got->reason + "]" : std::string());
         check(asExpected, what.c_str());
     }
-    check(all.done(48U, 7U, 0U), "run -a: forty-eight pass and seven fail against the present core");
+    check(all.done(51U, 7U, 0U), "run -a: fifty-one pass and seven fail against the present core");
     check((all.finished(20U) != nullptr) && all.finished(20U)->piReported && all.finished(22U)->piReported && (all.finished(20U)->longestGapMs >= 1400U) &&
               (all.finished(21U)->longestGapMs <= 100U),
           "faults in the Pi: reported also by a core that was away; a killed core leaves a gap, a load below its priority none");
     // the counters of a run without the faults inside the Pi: a killed core starts them again from zero
     const Run onLink = runTests(sdv::injection::selectAll() & ~sdv::injection::selectGroup(sdv::injection::Group::Pi) & ~sdv::injection::selectGroup(sdv::injection::Group::Interference));
     check((onLink.refused[at(Reject::DecodeBadCrc)] == 251U) && (onLink.refused[at(Reject::Repeated)] == 100U) && (onLink.refused[at(Reject::BadLength)] == 50U) &&
-              (onLink.refused[at(Reject::UnknownType)] == 50U) && (onLink.restarts == 1U) && (onLink.missing == 1304U),
-          "the faults on the link: the core refused 251 damaged, 100 repeated, 50 short and 50 unknown frames, took the replayed frames for one restart, and counted 1304 missing");
+              (onLink.refused[at(Reject::UnknownType)] == 50U) && (onLink.restarts == 1U) && (onLink.missing == 1361U),
+          "the faults on the link: the core refused 251 damaged, 100 repeated, 50 short and 50 unknown frames, took the replayed frames for one restart, and counted 1361 missing");
     const sdv::injection::Event* one = all.finished(1U);
     const sdv::injection::Event* silent = all.finished(4U);
     check((one != nullptr) && !one->safeStateSeen && (one->framesAffected == 1U) && (silent != nullptr) && silent->safeStateSeen && (silent->safeStateAfterMs >= 400U) &&
