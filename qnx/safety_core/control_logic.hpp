@@ -8,13 +8,17 @@
  * Inputs: the last accepted state in the region and how old it is (the host's clock, `publishedAtMs`). Output: a command, and why.
  *   remote demands and vehicle state both current  -> the demands, limited: throttle at most kMaxThrottlePct, never throttle while braking, steering within
  *                                                      -100..100, and always a gear: the lever's, taken over only at a standstill (the vehicle's own speed
- *                                                      is at most kStandstillMmPerS) and held while the vehicle moves (GearGuard)
+ *                                                      is at most kStandstillMmPerS and its motor does not turn faster than kStandstillRpm,
+ *                                                      so that a speed stuck at zero is not enough) and held while the vehicle moves (GearGuard)
  *   the remote stale or never seen                 -> safe state: no throttle, kSafeStateBrakePct brake, steering centred, hazard lights, the gear unchanged
  *   the vehicle's state stale or never seen        -> safe state (the core cannot judge what it cannot see): no throttle, hazard lights, the gear unchanged;
  *                                                      while the remote's demands are current, the driver's steering and the larger of their brake and
  *                                                      kSafeStateBrakePct; otherwise as for a stale remote
  * The vehicle's state is two states here, the speed and the drive state (which carries the gear). In a safe state the current gear is repeated; when the gear is
  * not current, Park is commanded only if a current speed shows a standstill, and otherwise the gear byte is kGearKeep (no gear commanded).
+ * A source that was lost is not taken back with its first frame: it has to be current without a break (never older than kReturnGapMs) for kReturnAfterMs, or a
+ * link that comes and goes would switch the command back and forth (SourceReturn). Until then it counts as lost, with one exception: the brake of a remote that
+ * is heard again is taken at once if it is larger than the safe state's, because braking harder cannot swing anything.
  * "Stale" is a state older than kStaleAfterMs on the host's clock. When to send is CommandTiming's: at once on new motion data, otherwise on a timer, so the
  * command is also the gateway's heartbeat. */
 #ifndef SDV_CORE_CONTROL_LOGIC_HPP
@@ -34,9 +38,12 @@ constexpr uint64_t kCommandPeriodMs = 30U;      // without motion data
 constexpr uint64_t kCommandMinGapMs = 10U;      // commands are never closer, however fast motion data comes
 constexpr uint64_t kMotionLateMs = 15U;         // while motion data flows, the timer waits this much longer than a period for the next reading
 constexpr uint64_t kStaleAfterMs = 500U;
+constexpr uint64_t kReturnAfterMs = 1000U;      // a lost source has to be good for this long before the safe state is left
+constexpr uint64_t kReturnGapMs = 200U;         // and "good" is never older than this: a few periods of the senders, which send every 30 to 60 ms
 constexpr uint8_t kMaxThrottlePct = 80U;
 constexpr uint8_t kSafeStateBrakePct = 30U;
 constexpr uint16_t kStandstillMmPerS = 50U;
+constexpr uint16_t kStandstillRpm = 20U;   // about what the motor turns at kStandstillMmPerS in the simulated vehicle
 constexpr uint8_t kGearKeep = 0U;   // the command's gear byte when the core commands no gear: the vehicle leaves the engaged one
 
 enum class CommandMode : uint32_t { Normal = 0U, RemoteStale = 1U, VehicleStale = 2U };
@@ -96,8 +103,28 @@ private:
     uint8_t accepted_ = kGearKeep;
 };
 
-/* The command for the region contents at `nowMs` (the host's monotonic clock). No I/O; the only thing remembered from before is the gear. */
-Decision decide(const Region& region, uint64_t nowMs, GearGuard& gear);
+/* Whether a source is trusted. One that has never been seen to be lost is trusted as long as it is current; after a loss, only once it has been good again
+ * without a break for kReturnAfterMs. */
+class SourceReturn {
+public:
+    /* Call with every decision: `current` is whether the source is not stale, `ageMs` how old it is (looked at only if current). */
+    bool trusted(bool current, uint64_t ageMs, uint64_t nowMs) noexcept;
+
+private:
+    bool lost_ = false;
+    bool counting_ = false;
+    uint64_t goodSinceMs_ = 0U;
+};
+
+/* All that a decision remembers from the decisions before it. The vehicle's two states are one source here. */
+struct DecisionMemory {
+    GearGuard gear{};
+    SourceReturn remote{};
+    SourceReturn vehicle{};
+};
+
+/* The command for the region contents at `nowMs` (the host's monotonic clock). No I/O. */
+Decision decide(const Region& region, uint64_t nowMs, DecisionMemory& memory);
 
 /* The wire bytes of a drive command frame (COBS and the delimiter) with the core's counter and the time `timestampMs` since it started. Returns the size,
  * or 0 if it does not fit. `testTag` is the frame's test tag (A-039): zero, except in a development build while the fault agent reports a fault (fault_echo.hpp);

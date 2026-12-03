@@ -42,7 +42,7 @@ bool fresh(bool haveState, uint64_t publishedAtMs, uint64_t nowMs) noexcept
 
 }  // namespace
 
-ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, double dtS, const ClusterState& previous, std::string& messageStorage)
+ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, double dtS, const ClusterState& previous, std::string& messageStorage, bool infotainmentOff)
 {
     VehicleState vehicle;
     DriveState drive;
@@ -58,8 +58,23 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
     const bool remoteFresh = fresh(haveRemote, remoteAtMs, nowMs);
 
     ClusterState s = previous;
+    s.liveData = true;
     s.linkOk = vehicleFresh && driveFresh;
     ++s.frame;
+    sdv::core::AssistReport assist;
+    uint64_t assistAtMs = 0U;
+    const bool haveAssist = sdv::core::readConsistent(region.assist, assist, assistAtMs) && fresh(true, assistAtMs, nowMs);
+    const auto told = [haveAssist](uint8_t acting, uint8_t unavailable) {
+        if (!haveAssist) {
+            return sdv::cluster::Telltale::Quiet;
+        }
+        if (acting != 0U) {
+            return sdv::cluster::Telltale::Acting;
+        }
+        return (unavailable != 0U) ? sdv::cluster::Telltale::Unavailable : sdv::cluster::Telltale::Quiet;
+    };
+    s.emergencyBraking = told(assist.emergencyBraking, assist.emergencyUnavailable);
+    s.stability = told(assist.stabilityActing, assist.stabilityUnavailable);
     if (!s.linkOk) {   // stale or missing: show that, do not keep drawing the last values as current
         s.speedKmh = 0.0;
         s.rpm = 0.0;
@@ -86,12 +101,22 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
     s.faultOn = (drive.warnings & kWarnFault) != 0U;
     s.batteryWarn = (drive.warnings & kWarnBattery) != 0U;
 
-    if (s.obstacleOn) {
+    if (s.emergencyBraking == sdv::cluster::Telltale::Acting) {
+        messageStorage = "AEB BRAKING";
+    } else if (s.obstacleOn) {
         messageStorage = "OBSTACLE AHEAD";
     } else if (s.brakeOn) {
         messageStorage = "BRAKING";
+    } else if (s.stability == sdv::cluster::Telltale::Acting) {
+        messageStorage = "STABILITY ACT";
     } else if (s.faultOn) {
         messageStorage = "CHECK SYSTEM";
+    } else if (s.emergencyBraking == sdv::cluster::Telltale::Unavailable) {
+        messageStorage = "AEB OFF";
+    } else if (s.stability == sdv::cluster::Telltale::Unavailable) {
+        messageStorage = "ESC OFF";
+    } else if (infotainmentOff) {
+        messageStorage = "INFOTAINM. OFF";
     } else if (remoteFresh && ((remote.throttlePct > 0U) || (remote.brakePct > 0U))) {   // what the driver asks for, from the remote
         char text[24];
         std::snprintf(text, sizeof(text), "T%u B%u S%+d", static_cast<unsigned>(remote.throttlePct), static_cast<unsigned>(remote.brakePct),
@@ -138,6 +163,27 @@ bool LiveSource::attach()
     return true;
 }
 
+bool LiveSource::infotainmentOff()
+{
+    if (guardian_ == nullptr) {
+        const int fd = shm_open(sdv::guardian::kStateName, O_RDONLY, 0);
+        if (fd < 0) {
+            return false;
+        }
+        struct stat info{};
+        void* mapped = MAP_FAILED;
+        if ((fstat(fd, &info) == 0) && (info.st_size >= static_cast<off_t>(sizeof(sdv::guardian::State)))) {
+            mapped = mmap(nullptr, sizeof(sdv::guardian::State), PROT_READ, MAP_SHARED, fd, 0);
+        }
+        close(fd);
+        if (mapped == MAP_FAILED) {
+            return false;
+        }
+        guardian_ = static_cast<const sdv::guardian::State*>(mapped);
+    }
+    return (guardian_->magic.load(std::memory_order_acquire) == sdv::guardian::kStateMagic) && (guardian_->off.load(std::memory_order_relaxed) != 0U);
+}
+
 sdv::cluster::ClusterState LiveSource::update(double dtS, double socTempC)
 {
     const uint64_t nowMs = monotonicMs();
@@ -151,8 +197,9 @@ sdv::cluster::ClusterState LiveSource::update(double dtS, double socTempC)
         }
     }
     if (region_ != nullptr) {
-        state_ = toClusterState(*region_, nowMs, dtS, state_, message_);
+        state_ = toClusterState(*region_, nowMs, dtS, state_, message_, infotainmentOff());
     } else {
+        state_.liveData = true;
         state_.linkOk = false;
         state_.gear = 'P';
         state_.message = "NO LINK";

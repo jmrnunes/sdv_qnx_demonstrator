@@ -22,8 +22,8 @@ author's.
 - **Cannot see** (distances or speed old or marked invalid): it says so in the command; a braking under way goes on while the vehicle was last seen moving.
 - It does not act at a standstill, in Park or in Neutral, and it never adds throttle or takes brake away.
 
-Not covered: obstacles to the side, a blind distance sensor that reports "nothing there", and any behaviour of a real sensor. The cluster does not show
-"unavailable" yet.
+Not covered: obstacles to the side, a blind distance sensor that reports "nothing there", and any behaviour of a real sensor. The cluster shows its telltale and a message since 2026-12-03, struck through with
+"AEB OFF" while the function cannot act.
 
-**Open:** the driver's warning messages and icons, for "cannot see", for the braking itself and for the 10 s without it (the command does not report the
+**Open:** the warning sound, and the telling of the 10 s without braking (the command does not report the
 function as unavailable during them).

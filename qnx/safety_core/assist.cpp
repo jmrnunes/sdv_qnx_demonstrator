@@ -71,6 +71,17 @@ Inputs readInputs(const Region& region, uint64_t nowMs) noexcept
 
 }  // namespace
 
+AssistReport reportOf(const DriveCommand& command) noexcept
+{
+    const auto state = static_cast<StabilityState>(command.assistState);
+    AssistReport report;
+    report.emergencyBraking = ((command.flags & kFlagEmergencyBraking) != 0U) ? 1U : 0U;
+    report.emergencyUnavailable = ((command.flags & kFlagEmergencyUnavailable) != 0U) ? 1U : 0U;
+    report.stabilityActing = ((state == StabilityState::Oversteer) || (state == StabilityState::Understeer)) ? 1U : 0U;
+    report.stabilityUnavailable = ((command.flags & kFlagStabilityUnavailable) != 0U) ? 1U : 0U;
+    return report;
+}
+
 void Assist::apply(const Region& region, uint64_t nowMs, DriveCommand& command) noexcept
 {
     const Inputs in = readInputs(region, nowMs);

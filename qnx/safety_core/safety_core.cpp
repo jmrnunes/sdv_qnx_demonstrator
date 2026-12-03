@@ -30,7 +30,7 @@ Reject fromDecode(sdv::link::DecodeStatus status) noexcept
 
 void SafetyCore::count(Reject reason) noexcept
 {
-    increment(region_.counters.rejected[static_cast<size_t>(reason)]);
+    increment(shared_.counters.rejected[static_cast<size_t>(reason)]);
 }
 
 void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noexcept
@@ -44,7 +44,7 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         }
         state.speedMmPerS = sdv::link::getLe16(&frame.payload[8]);
         state.flags = frame.payload[10];
-        publish(region_.vehicle, state, nowMs);
+        put(&Region::vehicle, state, nowMs);
     } else if (frame.type == kTypeVehicleDrive) {
         DriveState drive;
         drive.counter = frame.counter;
@@ -55,7 +55,7 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         drive.motorTempC = frame.payload[4];
         drive.lights = frame.payload[5];
         drive.warnings = frame.payload[6];
-        publish(region_.drive, drive, nowMs);
+        put(&Region::drive, drive, nowMs);
     } else if (frame.type == kTypeVehicleMotion) {
         MotionState motion;
         motion.counter = frame.counter;
@@ -68,7 +68,7 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         motion.rollDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[13]));
         motion.pitchDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[15]));
         motion.frontSteerDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[17]));
-        publish(region_.motion, motion, nowMs);
+        put(&Region::motion, motion, nowMs);
     } else if (frame.type == kTypeRemoteDemands) {
         RemoteDemands demands;
         demands.counter = frame.counter;
@@ -78,7 +78,7 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         demands.steeringPct = static_cast<int8_t>(frame.payload[2]);
         demands.gearRequest = frame.payload[3];
         demands.buttons = frame.payload[4];
-        publish(region_.remote, demands, nowMs);
+        put(&Region::remote, demands, nowMs);
     } else {   // kTypeGatewayStatus: the checker lets nothing else through
         GatewayStatus status;
         status.counter = frame.counter;
@@ -90,13 +90,13 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         status.framesToRadio = sdv::link::getLe32(&frame.payload[16]);
         status.droppedFromPi = sdv::link::getLe32(&frame.payload[20]);
         status.msSinceFromPi = sdv::link::getLe32(&frame.payload[24]);
-        publish(region_.gateway, status, nowMs);
+        put(&Region::gateway, status, nowMs);
     }
 }
 
 void SafetyCore::feed(uint8_t uncheckedByte, uint64_t nowMs) noexcept
 {
-    increment(region_.counters.bytesRead);
+    increment(shared_.counters.bytesRead);
     sdv::link::Frame frame;
     const sdv::link::FeedResult result = decoder_.feed(uncheckedByte, frame);
     if (result == sdv::link::FeedResult::Pending) {
@@ -106,15 +106,15 @@ void SafetyCore::feed(uint8_t uncheckedByte, uint64_t nowMs) noexcept
         count(fromDecode(decoder_.lastRejection()));
         return;
     }
-    const CheckResult check = checker_.check(frame);
+    const CheckResult check = checker_.check(frame, nowMs);
     if (check.verdict == Verdict::Refused) {
         count(check.reason);
         return;
     }
     if (check.verdict == Verdict::AcceptedAfterGap) {
-        increment(region_.counters.framesMissing, check.framesMissing);
+        increment(shared_.counters.framesMissing, check.framesMissing);
     } else if (check.verdict == Verdict::AcceptedAfterRestart) {
-        increment(region_.counters.senderRestarts);
+        increment(shared_.counters.senderRestarts);
     }
     publishFrame(frame, nowMs);
     LastFrame last;
@@ -123,13 +123,13 @@ void SafetyCore::feed(uint8_t uncheckedByte, uint64_t nowMs) noexcept
     last.testTag = frame.testTag;
     last.unit = frame.unit;
     last.type = frame.type;
-    publish(region_.lastFrame, last, nowMs);
+    put(&Region::lastFrame, last, nowMs);
 #ifdef SDV_FAULT_INJECTION   // development builds only: no test code goes into the production item
     if ((frame.unit == kUnitVehicle) || (frame.unit == kUnitRemote)) {
-        publish(region_.testCode[frame.unit - kUnitVehicle], TestCode{frame.testTag, 0U}, nowMs);
+        publish(shared_.testCode[frame.unit - kUnitVehicle], TestCode{frame.testTag, 0U}, nowMs);
     }
 #endif
-    increment(region_.counters.accepted);
+    increment(shared_.counters.accepted);
 }
 
 }  // namespace sdv::core

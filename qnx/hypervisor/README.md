@@ -99,11 +99,29 @@ cd /boot/guests/qnx-guest && nohup qvm @guest_shm_show.qvmconf > /tmp/guest.log 
 If no frame arrives for 0.5 s the viewer shows a dark red picture with a white cross, and it opens the region again by
 name every 0.5 s until a new guest's frames appear. Stop a guest with `slay -f qvm` (without `-f` it asks).
 
+## What Linux is told of the vehicle (since 2026-12-03)
+
+The guest has no way to the safety core's data. `host/vehicle_view.cpp` reads it, read-only, and copies the vehicle's accelerations, pitch and roll into a region
+the guest made (`tests/shm_vehicle.h`), 30 times a second; data older than 0.5 s is not passed on, and the attitude screen then says there is none. The vehicle
+sends no heading, so the screen shows none. The signs of roll and pitch are not decided; today roll is drawn positive right side down and pitch positive nose up ([link_frame.md](../../docs/architecture/link_frame.md));
+the injector board's simulated vehicle makes both up with a simple body that leans under its accelerations. The cluster shows what the safety functions do: an AEB and an ESC telltale, lit while the function acts and struck through while it
+cannot, with a message.
+
+## The safety path's processor (since 2026-12-03)
+
+Processor 3 is the safety path's: the safety core, the gateway's serial driver and the USB stack run there. The screens, the cluster, the guest, the sound, the
+auditor and the fault agent are kept to processors 0 to 2, a cluster declared to the start-up program (`-c others:0x7`; QNX 8 binds a program to one processor,
+to all, or to a declared cluster). The USB stack and the serial driver run at priority 52, above the core: below it, a program busy just under the core stopped
+the gateway's data for as long as it ran. `make_host_ifs.sh` and `host/vehicle_chain.sh` set all of this. What it does not cover: a program that moves itself to
+processor 3, the system services that the BSP starts and anything started from a remote login, which are not restricted, and a driver on processor 3 that runs
+away. Measured effects: [fault_injection.md](../../docs/architecture/fault_injection.md).
+
 ## The vehicle chain at boot (`host/vehicle_chain.sh`)
 
 `build.sh` puts `safety_core`, `state_dump`, `auditor` and `devc-serusb` into the host image, and the startup script runs `host/vehicle_chain.sh` as soon as the SD card is
-mounted, before the screens and independently of them. It starts the serial driver for the radio gateway, the safety core whenever `/dev/serusb1` exists, and the
-auditor, and starts the core and the auditor again a second after they exit (in a development image also the fault agent). The cluster starts in live mode: it shows what the core publishes, and NO LINK until there is
+mounted, before the screens and independently of them. It starts the serial driver for the radio gateway and starts it again if its process is gone (since 2026-12-03), the safety core whenever `/dev/serusb1` exists, and the
+auditor; it starts the core again as soon as it exits (after a second if it had run for less than 5 s) and the auditor a second after it exits (in a development
+image also the fault agent). The cluster starts in live mode: it shows what the core publishes, and NO LINK until there is
 something to show.
 
 | What | Where |
@@ -113,8 +131,10 @@ something to show.
 | The auditor's record, its errors | `/tmp/auditor.log`, `/tmp/auditor.out` |
 | The fault agent's record (development image) | `/tmp/fault_agent.log` |
 | Flaw files, one directory per boot | `/boot/flaws/boot_<n>/` on the card |
-| Priorities | safety core 50, auditor 40, cluster 25 |
-| The auditor's limits | locked to processor 3, user and group 60 ([auditor.md](../../docs/architecture/auditor.md)) |
+| Priorities | core watch 53, serial driver and USB stack 52, safety core 50, auditor 40, cluster 25 |
+| The core watch's record | `/tmp/core_watch.log` ([core_watch](../core_watch/README.md)) |
+| The partition guardian's record | `/tmp/guardian.log`; it replaced the scene script's watchdog on 2026-12-03 ([guardian](../guardian/README.md)) |
+| The auditor's limits | locked to processor 2, user and group 60 ([auditor.md](../../docs/architecture/auditor.md)) |
 
 Switches: a file `/boot/no-vehicle` on the card turns the chain off; `cluster_MODE=` (empty) in `/boot/demo.local` gives the cluster random data that needs no
 vehicle; `/tmp/chain.stop` stops the supervisors once their processes exit. Everything the chain starts runs as root except the auditor.
@@ -122,7 +142,7 @@ vehicle; `/tmp/chain.stop` stops the supervisors once their processes exit. Ever
 Programs put into `/tmp/dev` are used before the image's, but a shell remembers where it found a program: to use them in a running system, start the script
 again (a copy without its `devc-serusb` line, after `/tmp/chain.stop` has stopped the running one), as was done for the development programs on 2026-11-28.
 
-Automatic restart is a convenience of this demonstrator: a restarted core begins with an empty region and so in its safe state until the inputs arrive. It is not the
+Automatic restart is a convenience of this demonstrator: a restarted core begins with an empty state, and is in its safe state for 1 s if any input is not yet there at its first decision. It is not the
 reaction of the safety concept to a lost core, in which the gateway tells the vehicle to follow the remote; that is not built.
 
 Tried on the Pi:

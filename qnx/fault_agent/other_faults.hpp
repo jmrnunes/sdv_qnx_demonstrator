@@ -16,13 +16,29 @@ constexpr const char* kGuestMark = "run.qvmconf";
  * signal could not be sent. */
 bool signalProcess(const char* program, const char* argument, int signal) noexcept;
 
-/* The Linux guest stopped, and let go again if nothing has replaced it by then. */
-class FrozenGuest {
+/* A process stopped as if it hung (or, with `stops` false, only watched), looked at again at a given time: has something replaced it? A stopped one that
+ * nothing replaced is let go. The strings must outlive the object. */
+class Frozen {
 public:
-    bool start(std::uint64_t untilMs) noexcept;   // false if the guest was not found
-    void poll(std::uint64_t nowMs) noexcept;      // call often
+    enum class Outcome : std::uint8_t { Pending, Replaced, Left };
+
+    /* `program` and `argument` as for signalProcess(); `what` names it in the agent's record. */
+    constexpr Frozen(const char* program, const char* argument, const char* what, bool stops = true) noexcept
+        : program_(program), argument_(argument), what_(what), stops_(stops) {}
+
+    bool start(std::uint64_t untilMs) noexcept;   // false if the process was not found
+    void poll(std::uint64_t nowMs) noexcept;      // call often; a watched one is judged as soon as it is gone
+
+    /* What to report in place of `code` for a test whose pass is that the process was replaced: nothing while that is open, then the code, with
+     * sdv::injection::kBreachBit if it was not. */
+    std::uint16_t report(std::uint16_t code) const noexcept;
 
 private:
+    const char* program_;
+    const char* argument_;
+    const char* what_;
+    bool stops_;
+    Outcome outcome_ = Outcome::Pending;
     pid_t pid_ = 0;   // 0: nothing is frozen
     std::uint64_t untilMs_ = 0U;
 };

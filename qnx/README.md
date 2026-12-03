@@ -4,9 +4,11 @@ Everything that builds the QNX side of the demonstrator from the SDP, so it can 
 machine that has a QNX SDP 8.0 and a licence. Nothing from the SDP or its BSPs is copied into this
 repository: the scripts patch or use the builder's own installation.
 
-| Folder | What it builds | State on 2026-12-02 |
+| Folder | What it builds | State on 2026-12-03 |
 |---|---|---|
 | [safety_core/](safety_core/README.md) | the safety core: link input, frame rules, shared vehicle-state region, drive command, emergency braking, rear-steering stability control; a reader and a laptop test | starts at boot on the Pi; safety functions tried on injected data only |
+| [core_watch/](core_watch/README.md) | the core watch: ends a safety core that has stopped commanding without ending | built 2026-12-03, starts at boot |
+| [guardian/](guardian/README.md) | the partition guardian: restarts, and after too many switches off, a Linux guest that stops drawing or exceeds its processor budget | built 2026-12-03, started with the scene |
 | [auditor/](auditor/README.md) | the auditor: a read-only observer of the core's region that records refusals, stale sources, mode changes and flaws | starts at boot, locked to one processor and not as root |
 | [fault_agent/](fault_agent/README.md) | the test program that carries out the faults inside the Pi | development builds only |
 | [hypervisor/](hypervisor/README.md) | the Pi 4 hypervisor host image, the guests, the cluster and the infotainment, the SD card | boots into cluster and infotainment; the host image of the other three is built here |

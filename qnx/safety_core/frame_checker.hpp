@@ -2,18 +2,28 @@
  * The link layer has checked size, length field, CRC, version and channel (sdv_common_components/link/frame.hpp). What is checked here is what the
  * link layer cannot know: which unit and type are expected, and whether the counter and the timestamp fit the frames before.
  *
- * Rules (per paired unit; the sender's counter goes up by one for every frame and its timestamp does not go back):
+ * Rules (per paired unit; the sender's counter goes up by one for every frame and its timestamp does not go back; the host's time is that of the read
+ * that delivered the frame):
  *   unit not paired (the paired units are the gateway 0, the vehicle 1, the remote 2), test channel, type not known for the unit, payload length wrong for the type   -> refused
  *   first frame of a unit                                                                            -> accepted
  *   counter = last + 1, timestamp not earlier                                                        -> accepted
  *   counter > last + 1, timestamp not earlier                                                        -> accepted after a gap (frames missing, counted)
  *   counter = last                                                                                   -> refused: repeated
  *   counter > last, timestamp earlier                                                                -> refused: timestamp backwards
- *   counter < last, timestamp earlier too                                                            -> accepted as a restart of the sender (tracking starts again)
- *   counter < last, timestamp not earlier                                                            -> refused: old (a replayed or reordered frame)
- * A restart is accepted because a real sender that reboots starts both counters from zero; the cost is that an old frame with both fields lower
- * looks like one. Restarts are counted and a later step of the core must treat each as a change of state. The counter is 32 bits and is not
- * expected to wrap (link_frame.md); wrapping is not handled. Whether a gap is acceptable is a decision for the safety functions, not for this check. */
+ *   counter < last, timestamp earlier too, and the restart is believable                             -> accepted as a restart of the sender (tracking starts again)
+ *   counter < last, otherwise                                                                        -> refused: old (a replayed or reordered frame)
+ *   in order, but more than kMaxExtraDelayMs longer on the way than the quickest frames of the unit  -> refused: late
+ * A restart is accepted because a real sender that reboots starts both counters from zero. An old frame has both fields lower too, so a restart is believed
+ * only if the unit has been silent: for kRestartSilenceMs if the sender's clock says it has just started (at most kRestartClockMs), otherwise for
+ * kRestartLongSilenceMs. What remains: frames recorded just after a sender started, replayed during a silence, are accepted.
+ *
+ * Late: the sender's clock and the host's are not synchronised, so what is compared is their difference. The smallest difference seen for a unit stands for
+ * the quickest way from sender to core; a frame whose difference is larger by more than kMaxExtraDelayMs was held back. The reference may grow by 1 ms per
+ * kDriftPeriodMs, for the drift between the two clocks. What remains: a delay present from the first frame on is not seen, and one that grows more slowly
+ * than the drift allowance is not either.
+ *
+ * Restarts are counted and a later step of the core must treat each as a change of state. The counter is 32 bits and is not expected to wrap
+ * (link_frame.md); wrapping is not handled. Whether a gap is acceptable is a decision for the safety functions, not for this check. */
 #ifndef SDV_CORE_FRAME_CHECKER_HPP
 #define SDV_CORE_FRAME_CHECKER_HPP
 
@@ -43,6 +53,12 @@ constexpr size_t kVehicleMotionLength = 19U;
 constexpr uint8_t kTypeGatewayStatus = 16U;
 constexpr size_t kGatewayStatusLength = 28U;
 
+constexpr uint64_t kRestartSilenceMs = 500U;        // as long as the control logic's kStaleAfterMs: the unit was already lost
+constexpr uint32_t kRestartClockMs = 3000U;         // a sender whose clock reads at most this has just started
+constexpr uint64_t kRestartLongSilenceMs = 3000U;   // after this long a lower counter is taken for a restart whatever the sender's clock reads
+constexpr int64_t kMaxExtraDelayMs = 300;           // chosen, not derived: well above the link's jitter, below the stale limit
+constexpr uint64_t kDriftPeriodMs = 1000U;          // 1 ms per second is far more than two crystal clocks drift apart
+
 enum class Verdict : uint8_t { Accepted, AcceptedAfterGap, AcceptedAfterRestart, Refused };
 
 struct CheckResult {
@@ -53,14 +69,18 @@ struct CheckResult {
 
 class FrameChecker {
 public:
-    /* Checks the frame and, if it is accepted, makes it the new last frame of its unit. A refused frame changes nothing. */
-    CheckResult check(const sdv::link::Frame& frame);
+    /* Checks the frame, which arrived at `nowMs` on the host's monotonic clock, and, if it is accepted, makes it the new last frame of its unit. A refused
+     * frame changes nothing but the reference for lateness, which only ever follows a quicker frame or the drift allowance. */
+    CheckResult check(const sdv::link::Frame& frame, uint64_t nowMs);
 
 private:
     struct UnitTrack {
         bool seen = false;
         uint32_t lastCounter = 0U;
         uint32_t lastTimestampMs = 0U;
+        uint64_t lastAtMs = 0U;       // host time of the last accepted frame
+        int64_t quickestMs = 0;       // the reference: host time minus sender time of the quickest frames
+        uint64_t driftFromMs = 0U;    // host time up to which the drift allowance has been given
     };
     static constexpr size_t kTrackedUnits = 3U;   // the gateway (0), the vehicle (1) and the remote (2)
     std::array<UnitTrack, kTrackedUnits> tracks_{};

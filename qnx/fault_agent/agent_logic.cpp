@@ -14,7 +14,9 @@ AgentLogic::Step AgentLogic::poll(uint16_t testCode, uint64_t nowMs) noexcept
             code_ = testCode;
             step.start = test->piFault;
             step.durationMs = test->durationMs;
-            reportUntilMs_ = nowMs + ((test->piFault == PiFault::KillCore) ? kKillTailMs : (static_cast<uint64_t>(test->durationMs) + kTailMs));
+            const bool takesTheCore = (test->piFault == PiFault::KillCore) || (test->piFault == PiFault::HangCore) ||
+                                       (test->piFault == PiFault::KillSerialDriver);   // it ends with its port
+            reportUntilMs_ = nowMs + (takesTheCore ? kKillTailMs : (static_cast<uint64_t>(test->durationMs) + kTailMs));
         }
         seenMs_ = nowMs;
     }

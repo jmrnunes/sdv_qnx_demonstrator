@@ -1,8 +1,9 @@
 # Fault injection
 
-Status: **58 tests and a chaos run. On the real link on 2026-12-03, with the development image booted from the Pi's card and the injector board's new firmware:
-50 pass, 8 fail (section 5). Eighteen of the first 22 tests are made by the injector board over the link; faults inside the Pi are carried out there by a test
-program of the development build. No screen for the logs is built.**
+Status: **63 tests and a chaos run. On the real link on 2026-12-03, with the development image and guest of that day booted from the Pi's card: all 63 pass**
+(section 5, with a failure of test 58 in an earlier run of that day that is not explained, and a test that was skipped). Before the day's fixes: 50 of the first 58
+pass. Eighteen of the first 22 tests are made by the injector board over the link; faults inside the Pi are carried out there by a test program of the development
+build. No screen for the logs is built.
 
 Directed by the author on 2026-11-27:
 
@@ -153,6 +154,22 @@ nothing else would go stale and hide it.
 | 52 | `interference` | Linux guest frozen | that process is stopped for up to 12 s; the host's watchdog has to replace it, or it is let go | the same | FM-002 |
 | 53 | `interference` | Load at ordinary priority | every processor busy at priority 10, shared round robin as ordinary software does, 3 s | the same | FM-002 |
 | 54 | `interference` | Memory used up | a program takes the free memory, all but about 32 MB, and holds it for 5 s | the same | FM-002 |
+| 60 | `interference` | Linux writes safety data | the guest is given the physical address of the safety data and writes 70 % throttle there, as root, 50 times | the data is unchanged and never commanded | FM-014 |
+| 63 | `interference` | Linux hang contained | the guest's machine is stopped; after 6 s the agent looks whether it was replaced; 45 s watched, so that the new guest is back for the next test | the guest is replaced; commands never apart more than 0.39 s | FM-020 |
+| 64 | `interference` | Linux processor hog | a program inside the guest takes its whole processor | the guest is restarted within 40 s; commands never apart more than 0.39 s | FM-020 |
+| 62 | `interference` | Safety core hangs | the core's process is stopped, without ending; let go after 3 s if nothing replaced it | commands never apart more than 0.39 s | FM-011 |
+| 61 | `interference` | Serial driver killed | the driver of the gateway's port is killed; the last test of the list | commands never apart more than 0.39 s | FM-013 |
+
+**Test 60, from inside Linux** (2026-12-03). The development build of the guest holds a small script (`qnx/hypervisor/linux-guest/fault_hook`) that makes a
+shared region and waits. The agent writes there the real physical address of the safety data, the worst case: an attacker who knows everything. The script
+writes at that address with `devmem`, as root in the guest, reads back and says so. The agent looks whether the data changed; if it did, it reports the test's
+number with a breach bit, and the test fails. If the guest does not answer, nothing is reported and the test is NOT RUN. A guest with a device that reads and
+writes memory by itself would need its own test; this one has none.
+
+**Tests 63 and 64, the [partition guardian](partition_guardian.md)** (2026-12-03). Whether the guest was replaced only the Pi sees: the agent reports the test's
+number once the guest has been replaced, and the number with the breach bit if it was not, which fails the test. They come first of their group, because the
+guest has to be drawing when they start. The 6 s of test 63 are twice the guardian's own limit and shorter than the 8 s of the watchdog it replaced: the limit
+was chosen with the guardian, not derived.
 
 **The interference tests** (2026-12-03) ask whether the safety core goes on commanding while other software of the Pi fails beside it. That is all they judge:
 whether what failed came back is in the Pi's own logs. The agent finds the Linux guest by the file its virtual machine was started with, never by the program's
@@ -170,7 +187,7 @@ repeated frames, because the vehicle's other frame type went stale. 19 replaced 
 
 ## 4. The test code in the shared region
 
-The core copies the test tag of each accepted vehicle and remote frame into its region (`testCode`, region version 6). A reader calls `activeTestCode()`
+The core copies the test tag of each accepted vehicle and remote frame into its region (`testCode`; region version 9 since 2026-12-03). A reader calls `activeTestCode()`
 (`qnx/safety_core/vehicle_state.hpp`), which gives the code in a recent frame of either, or 0; the gateway's status frames, which have none, do not disturb it. A
 reader that carries out a fault does so when the value changes to its number.
 
@@ -186,6 +203,99 @@ reader that carries out a fault does so when the value changes to its number.
 - The Linux guest cannot see this region. Bringing the code and the logs to it needs a one-way copy from the host, which is not built.
 
 ## 5. Results
+
+### The screens' image from the card (2026-12-03, latest)
+
+That build, with the injector board's simulated vehicle now sending pitch and roll, was written to the card and the injector, and the Pi restarted. One run of all
+tests: **63 pass**. Test 4 took 0.509 s of 0.55 s; the two oversteer tests (26, 27) 0.362 and 0.358 s of 0.39 s. The attitude screen was captured from the panel
+afterwards: pitch and roll move, in the direction of the accelerations beside them.
+
+### With the screens connected (2026-12-03)
+
+The core now also writes what its safety functions did into the shared region, for the cluster, and QNX copies the vehicle's motion to Linux. Run with that
+build from the Pi's memory: all tests, **62 pass, 1 fail**. Test 27 (oversteer, right turn) saw the rear wheels correct after 0.397 s against a limit of 0.39 s.
+In every other run of that day the two oversteer tests took 0.343 to 0.371 s, among them twelve repeats of each right afterwards, all passes. The cause of the one
+slow correction is not established; the margin of these tests is about 0.02 s.
+
+### All 63 from the card (2026-12-03)
+
+The image with the guardian and the guest's file were written to the card and the Pi restarted. First run: 62 pass, test 64 **not run**. It started 19.5 s after
+test 63, whose restart of the guest was still under way, so nothing in the guest was listening and the agent reported nothing; from memory the timing had happened
+to fit. Test 63 now watches 45 s instead of 15 (its pass rule is unchanged) and the injector board was flashed with it. After another restart of the Pi: **63
+pass**, none skipped. The guardian restarted the guest twice, in tests 63 and 64. The image on the card was then built again from the
+same sources, so that the fault agent holds the 45 s too, written, and all tests run once more after a restart: **63 pass**.
+
+### The partition guardian (2026-12-03)
+
+Tests 63 and 64 were added and run first with the new fault agent and guest from the Pi's memory and the scene script's earlier watchdog in charge: **both fail**.
+A guest stopped for 6 s was not replaced, and a program taking the guest's whole processor went unnoticed. With the [guardian](../../qnx/guardian/README.md) in
+charge, from memory: one run of all tests, **63 pass**. The guardian restarted the guest three times, in tests 63, 64 and 52 (the frozen guest, which the earlier
+watchdog often let go). Left alone, a healthy guest was not touched. Tried by hand afterwards: a fourth hang within five minutes switched the guest off, the
+auditor recorded it and the cluster showed `INFOTAINM. OFF`. A run of all tests uses three of the guardian's restarts: running its tests again within five
+minutes can switch Linux off until the Pi is restarted.
+
+### The core watch's image from the card (2026-12-03)
+
+The image with the core watch, written to the card and run from a clean start: 60 of 61 pass. **Test 58 (data lost in a correction) failed once**, "the rear
+wheels stayed steered without data". Fifteen repeats right afterwards passed, as did every other run of it that day, the later run of 63 included. The cause is
+not established.
+
+### A core that hangs (2026-12-03)
+
+Test 62 was added and run before anything was done about it, on that day's card image with the new fault agent from the Pi's memory: **fail, 3.03 s without a
+command**, the whole length of the stop. Nothing noticed a core that stayed and did nothing: the boot script waits for it to end, and the auditor only records.
+The [core watch](../../qnx/core_watch/README.md) was then built. Run from the Pi's memory with it: test 62 passed in five runs, 0.189 to 0.220 s against 0.39 s,
+and one run of all tests gave **61 pass**; the watch ended the core five times, once for each run of test 62, and at no other time, the load tests included. A
+stop stands for a hang here: a core that loops is not injected.
+
+### Linux writes, and the serial driver (2026-12-03)
+
+The two tests were added after the fixes below. Run with the new core, agent, boot script and development guest from the Pi's memory on that day's card image,
+the injector board flashed with the 60 tests: one run of all tests, 60 pass. Then the host image and the guest's file were written to the card, the Pi
+restarted and all tests run once with nothing loaded into memory: **60 pass** (test 61 after 0.300 s, test 4 after 0.500 s).
+
+- **Test 60** passed in four runs. Inside the guest, writes at the address were silently ignored and the read back was all ones; the hypervisor gives the guest
+  only its own memory. This is a property the platform had, now shown by a test, not a flaw that was fixed. Tried by hand as well: a guest that asks the
+  hypervisor for a shared region with the safety data's name gets a new region of its own.
+- **Test 61** passed in eight runs, longest time without a command 0.165 to 0.307 s against 0.39 s. Before, killed by hand, nothing started the driver or the
+  core again until a restart. The boot script now looks every 0.1 s for the port and the driver's process.
+
+### The eight failures fixed (2026-12-03)
+
+Before any change: one run from the card, 50 pass, 8 fail (8, 9, 11, 17, 20, 21, 22, 23), the report kept by the author with a recording. The faults, the pass
+rules and the time limits of the tests were not changed; the fixes are in the software under test. After them, the image was written to the card, the Pi
+restarted and all tests run once with nothing loaded into memory: **58 pass**.
+
+| Test | Before | What was changed | After |
+|---|---|---|---|
+| 8 old frames replayed | the old demand was used | a sender restart is believed only after a silence ([rules](../../qnx/safety_core/README.md)) | pass |
+| 9 remote frames late | old data taken as current | a frame more than 300 ms longer on its way than the sender's quickest is refused | pass |
+| 11 remote link flickering | the steering swung | a lost source is taken back only after 1 s of it without a break | pass |
+| 17 Park with stuck speed | Park commanded while moving | standstill also needs the motor at 20 rpm or less | pass |
+| 20 core killed | about 1.05 s without a command | the boot script starts it again at once | pass, 0.043 to 0.078 s |
+| 21 load below the core's priority | about 2 s | the USB stack and the serial driver run at priority 52 | pass, 0.043 to 0.057 s |
+| 22 load above the core's priority | about 2 s | processor 3 reserved for the core and its drivers | pass, 0.045 to 0.067 s |
+| 23 false demand in shared memory | commanded | the core decides from its own copy of the state | pass |
+
+**Test 21 was diagnosed on the Pi.** Sampled from a priority above the load, the core kept running and writing commands while the load lasted, but no frame
+reached it. Raising the driver threads from outside did not help; it passed only with the USB server's priority, the priority of the controller's interrupt
+pulses and the serial driver's priority all above the core.
+
+**Test 22 and what its pass means.** The load is still one busy thread per processor at priority 51, above the core's 50. The program that makes it is kept to
+processors 0 to 2, like the rest of the project's software, so the pass says that a wrong priority in such a program no longer reaches the core. A program that
+moves itself to processor 3, the system's own services, a remote login, or a driver on processor 3 that runs away are not covered.
+
+**What the other fixes leave open:** frames recorded just after a sender started and replayed in a silence are accepted; a delay present from the first frame on is
+not seen; a core that hangs without ending is not restarted; a writer into the shared region still deceives the cluster and the auditor. All the new times and
+limits were chosen, not derived.
+
+**Costs measured.** After a source returns, normal operation resumes about 1 s later than before (test 4: normal again after 4.13 s with a 3 s silence). The
+cluster's frame rate in the first 200 s after a boot, no test running, one boot each: image before the fixes, mean 57.7 frames per second, lowest 50.6; with the
+processor reserved, mean 54.5, lowest 30, with about a dozen readings in a row near 30. Letting the cluster use processors 0 to 2 instead of 0 alone did not help
+(two boots: 50.9 and 52.9). The cause is not established.
+
+**Test 4 has little margin.** The safe state came after 0.49 to 0.54 s against a limit of 0.55 s in the runs of 2026-12-03, and once, in a chaos run before the
+fixes, after 0.609 s. The cause of that one is not established.
 
 ### All 58 tests from the card (2026-12-03, latest)
 
@@ -475,10 +585,11 @@ and one end for each.
 
 ## 6. Not done
 
-- The one-way copy of the test code and the logs to the Linux guest; load or writes from inside the Linux guest; a load at the priority of ordinary programs.
+- The one-way copy of the test code and the logs to the Linux guest; load from inside the Linux guest.
+- A serial driver that hangs without ending; a core that loops, or goes on sending wrong commands.
 - No test yet for the failure analysis rows of functions that are not built or not reachable from the link: the request path and its supervisor, the limp mode
   handover, cruise control, the warning sound, the vehicle's own lights and drive direction, and the second sensor channels.
 - The infotainment application that shows the logs, in a development build.
-- A log kept in the injector board's flash, scenarios, the random mode with a seed, value faults.
+- A log kept in the injector board's flash, scenarios, value faults.
 - A confirmation from the Pi for the faults on the link, so that their PASS cannot come from a fault that never arrived.
 - The same hooks in the vehicle firmware, which does not exist yet.

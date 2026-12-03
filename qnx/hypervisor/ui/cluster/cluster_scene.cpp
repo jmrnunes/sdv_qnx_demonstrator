@@ -137,6 +137,19 @@ void iconHighBeam(const Canvas& f, int cx, int cy, Colour c)
     }
 }
 
+/* A safety function's telltale: its short name in a frame; struck through while it cannot act. */
+void telltale(const Canvas& f, const sdv::ui::Font& font, int cx, int cy, const char* name, Colour c, bool struck)
+{
+    f.frame(cx - 28, cy - 14, 56, 28, 2, c);
+    font.drawCentered(f, static_cast<float>(cx), static_cast<float>(cy), c, name);
+    if (struck) {
+        f.line(static_cast<float>(cx - 32), static_cast<float>(cy + 17), static_cast<float>(cx + 32), static_cast<float>(cy - 17), 3.0F, c);
+    }
+}
+
+constexpr int kEmergencyX = 474;
+constexpr int kStabilityX = 550;
+
 constexpr std::array<char, 4> kGears{{'P', 'R', 'N', 'D'}};
 
 float gearX(std::size_t i) noexcept { return 512.0F + ((static_cast<float>(i) - 1.5F) * 34.0F); }
@@ -233,6 +246,23 @@ void ClusterScene::drawIcons(const Canvas& f, const ClusterState* s, bool litOnl
         }
         ic.draw(f, icon_, ic.x, 540, litOnly ? ic.colour : kFaint);
     }
+    struct Function {
+        int x{0};
+        const char* name{""};
+        Telltale state{Telltale::Quiet};
+        Colour acting{0U};
+    };
+    const std::array<Function, 2> functions{{{kEmergencyX, "AEB", (s != nullptr) ? s->emergencyBraking : Telltale::Quiet, kRed},
+                                             {kStabilityX, "ESC", (s != nullptr) ? s->stability : Telltale::Quiet, kAmber}}};
+    for (const Function& function : functions) {
+        if (!litOnly) {
+            telltale(f, icon_, function.x, 540, function.name, kFaint, false);
+        } else if (function.state == Telltale::Acting) {
+            telltale(f, icon_, function.x, 540, function.name, function.acting, false);
+        } else if (function.state == Telltale::Unavailable) {
+            telltale(f, icon_, function.x, 540, function.name, kAmber, true);
+        }
+    }
 }
 
 void ClusterScene::drawBackground(const Canvas& f) const
@@ -319,13 +349,13 @@ void ClusterScene::draw(const Canvas& f, const ClusterState& s) const
     info_.drawCentered(f, static_cast<float>(kRightCx), 425.0F, kWhite, trip.c_str());
     sub_.drawCentered(f, static_cast<float>(kRightCx), 449.0F, kLabel, "TRIP");
     /* Information area: the message. */
-    msg_.drawCentered(f, 512.0F, 170.0F, (s.obstacleOn || s.brakeOn) ? kAmber : kWhite, (s.message != nullptr) ? s.message : "");
+    msg_.drawCentered(f, 512.0F, 170.0F, (s.obstacleOn || s.brakeOn || (s.emergencyBraking != Telltale::Quiet) || (s.stability != Telltale::Quiet)) ? kAmber : kWhite, (s.message != nullptr) ? s.message : "");
     /* Turn signals and warning lights. */
     f.triangle(304.0F, 40.0F, 336.0F, 24.0F, 336.0F, 56.0F, s.turnLeft ? kGreen : kFaint);
     f.triangle(720.0F, 40.0F, 688.0F, 24.0F, 688.0F, 56.0F, s.turnRight ? kGreen : kFaint);
     drawIcons(f, &s, true);
     sdv::ui::TextBuffer<64> footer;
-    footer.append("RANDOM DATA   FRAME ").appendUnsigned(s.frame);
+    footer.append(s.liveData ? "FRAME " : "RANDOM DATA   FRAME ").appendUnsigned(s.frame);
     foot_.drawCentered(f, 512.0F, 587.0F, kFaint, footer.c_str());
 }
 

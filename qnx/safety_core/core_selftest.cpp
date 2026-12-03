@@ -1,6 +1,7 @@
 /* Native test of the safety core's receive logic (qnx/safety_core/README.md). Prints PASS or FAIL for each check and exits 1 on any failure.
  * The frames are built with the link code, which the link tests check against an independent implementation, so what is tested here is the core's
  * own part: the pairing and type rules, the counter and timestamp rules, the publishing and the counters. */
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -104,41 +105,87 @@ uint64_t rejected(const Region& region, Reject reason)
     return region.counters.rejected[static_cast<size_t>(reason)].load();
 }
 
+/* A frame that took 100 ms on its way: the host's clock reads its timestamp plus that. */
+CheckResult prompt(FrameChecker& checker, const Frame& frame)
+{
+    return checker.check(frame, frame.timestampMs + 100U);
+}
+
+/* A restart of the sender and a replay look alike in the frame: what tells them apart is the silence before it and the sender's clock. */
+void testRestartRule()
+{
+    FrameChecker replayed;
+    replayed.check(vehicleFrame(500, 60000), 70000U);
+    check(is(replayed.check(vehicleFrame(400, 55000), 70030U), Verdict::Refused, Reject::Old), "restart: a lower counter right after the last frame is a replay");
+    check(is(replayed.check(vehicleFrame(417, 55500), 70000U + kRestartSilenceMs), Verdict::Refused, Reject::Old),
+          "restart: also after a silence, if the sender's clock does not say it has just started");
+    check(is(replayed.check(vehicleFrame(501, 60700), 70700U), Verdict::Accepted), "restart: the replay left the tracking unchanged");
+    FrameChecker young;
+    young.check(vehicleFrame(500, 60000), 70000U);
+    check(is(young.check(vehicleFrame(1, 800), 70000U + kRestartSilenceMs - 1U), Verdict::Refused, Reject::Old), "restart: a young clock without the silence is not enough");
+    check(is(young.check(vehicleFrame(1, kRestartClockMs), 70000U + kRestartSilenceMs), Verdict::AcceptedAfterRestart), "restart: a young clock after the silence is");
+    FrameChecker long_;
+    long_.check(vehicleFrame(500, 60000), 70000U);
+    check(is(long_.check(vehicleFrame(200, 20000), 70000U + kRestartLongSilenceMs), Verdict::AcceptedAfterRestart),
+          "restart: after a long silence a lower counter is taken for a restart whatever the clock reads");
+}
+
+void testLateRule()
+{
+    FrameChecker checker;
+    checker.check(vehicleFrame(1, 1000), 5000U);   // on its way: 4000 by the difference of the two clocks
+    check(is(checker.check(vehicleFrame(2, 1030), 5030U + kMaxExtraDelayMs), Verdict::Accepted), "late: a frame held back by the allowance is accepted");
+    check(is(checker.check(vehicleFrame(3, 1060), 5061U + kMaxExtraDelayMs), Verdict::Refused, Reject::Late), "late: one held back longer is refused");
+    check(is(checker.check(vehicleFrame(70, 3000), 9000U), Verdict::Refused, Reject::Late) && is(checker.check(vehicleFrame(71, 5100), 9100U), Verdict::AcceptedAfterGap),
+          "late: frames 2 s old stay refused, and a current one is accepted again");
+    FrameChecker quicker;
+    quicker.check(vehicleFrame(1, 1000), 7000U);   // the first frame was itself slow
+    quicker.check(vehicleFrame(2, 1030), 5030U);
+    check(is(quicker.check(vehicleFrame(3, 1060), 5361U), Verdict::Refused, Reject::Late), "late: the quickest frame seen is the reference");
+    FrameChecker drifting;
+    bool all = true;
+    for (uint32_t k = 0U; k < 3600U; ++k) {   // an hour, one frame a second, the sender's clock slow by 0.5 ms a second
+        all = all && (drifting.check(vehicleFrame(k, 1000U * k), (1000U * k) + (k / 2U) + 100U).verdict != Verdict::Refused);
+    }
+    check(all, "late: a sender's clock that drifts by 0.5 ms a second is never taken for lateness");
+}
+
 void testChecker()
 {
     FrameChecker checker;
-    check(is(checker.check(vehicleFrame(10, 1000)), Verdict::Accepted), "checker: the first frame of a unit is accepted");
-    check(is(checker.check(vehicleFrame(11, 1010)), Verdict::Accepted), "checker: counter + 1 is accepted");
-    CheckResult gap = checker.check(vehicleFrame(15, 1050));
+    check(is(prompt(checker, vehicleFrame(10, 1000)), Verdict::Accepted), "checker: the first frame of a unit is accepted");
+    check(is(prompt(checker, vehicleFrame(11, 1010)), Verdict::Accepted), "checker: counter + 1 is accepted");
+    CheckResult gap = prompt(checker, vehicleFrame(15, 1050));
     check(is(gap, Verdict::AcceptedAfterGap) && (gap.framesMissing == 3U), "checker: a gap is accepted and says how many frames are missing (3)");
-    check(is(checker.check(vehicleFrame(15, 1050)), Verdict::Refused, Reject::Repeated), "checker: the same counter again is refused as repeated");
-    check(is(checker.check(vehicleFrame(14, 1060)), Verdict::Refused, Reject::Old), "checker: a lower counter with a later timestamp is refused as old");
-    check(is(checker.check(vehicleFrame(16, 1000)), Verdict::Refused, Reject::TimestampBackwards), "checker: a higher counter with an earlier timestamp is refused");
-    check(is(checker.check(vehicleFrame(16, 1060)), Verdict::Accepted), "checker: a refused frame left the tracking unchanged (16 follows 15)");
-    check(is(checker.check(vehicleFrame(1, 40)), Verdict::AcceptedAfterRestart), "checker: both counter and timestamp lower is a restart of the sender");
-    check(is(checker.check(vehicleFrame(2, 50)), Verdict::Accepted), "checker: after a restart the tracking starts again from the new frame");
+    check(is(prompt(checker, vehicleFrame(15, 1050)), Verdict::Refused, Reject::Repeated), "checker: the same counter again is refused as repeated");
+    check(is(prompt(checker, vehicleFrame(14, 1060)), Verdict::Refused, Reject::Old), "checker: a lower counter with a later timestamp is refused as old");
+    check(is(prompt(checker, vehicleFrame(16, 1000)), Verdict::Refused, Reject::TimestampBackwards), "checker: a higher counter with an earlier timestamp is refused");
+    check(is(prompt(checker, vehicleFrame(16, 1060)), Verdict::Accepted), "checker: a refused frame left the tracking unchanged (16 follows 15)");
+    check(is(checker.check(vehicleFrame(1, 40), 6000U), Verdict::AcceptedAfterRestart),
+          "checker: counter and timestamp lower, a young clock after a silence: a restart of the sender");
+    check(is(prompt(checker, vehicleFrame(2, 50)), Verdict::Accepted), "checker: after a restart the tracking starts again from the new frame");
 
     FrameChecker other;
     Frame wrongUnit = vehicleFrame(1, 10);
     wrongUnit.unit = 5;
-    check(is(other.check(wrongUnit), Verdict::Refused, Reject::UnknownUnit), "checker: a unit that is not paired is refused");
+    check(is(prompt(other, wrongUnit), Verdict::Refused, Reject::UnknownUnit), "checker: a unit that is not paired is refused");
     Frame testChannel = vehicleFrame(1, 10);
     testChannel.channel = sdv::link::Channel::Test;
-    check(is(other.check(testChannel), Verdict::Refused, Reject::TestChannel), "checker: a test channel frame is refused");
+    check(is(prompt(other, testChannel), Verdict::Refused, Reject::TestChannel), "checker: a test channel frame is refused");
     Frame wrongType = vehicleFrame(1, 10);
     wrongType.type = 99;
-    check(is(other.check(wrongType), Verdict::Refused, Reject::UnknownType), "checker: a type the unit does not send is refused");
+    check(is(prompt(other, wrongType), Verdict::Refused, Reject::UnknownType), "checker: a type the unit does not send is refused");
     Frame vehicleSendingGatewayType = vehicleFrame(1, 10);
     vehicleSendingGatewayType.type = kTypeGatewayStatus;
-    check(is(other.check(vehicleSendingGatewayType), Verdict::Refused, Reject::UnknownType), "checker: the vehicle sending the gateway's type is refused");
+    check(is(prompt(other, vehicleSendingGatewayType), Verdict::Refused, Reject::UnknownType), "checker: the vehicle sending the gateway's type is refused");
     Frame wrongLength = vehicleFrame(1, 10);
     wrongLength.length = 10;
-    check(is(other.check(wrongLength), Verdict::Refused, Reject::BadLength), "checker: a payload of the wrong length is refused");
-    check(is(other.check(vehicleFrame(1, 10)), Verdict::Accepted), "checker: none of those refusals started the tracking of the unit");
+    check(is(prompt(other, wrongLength), Verdict::Refused, Reject::BadLength), "checker: a payload of the wrong length is refused");
+    check(is(prompt(other, vehicleFrame(1, 10)), Verdict::Accepted), "checker: none of those refusals started the tracking of the unit");
 
     FrameChecker units;
-    units.check(vehicleFrame(100, 5000));
-    check(is(units.check(gatewayFrame(1, 100)), Verdict::Accepted), "checker: the gateway's counters are tracked apart from the vehicle's");
+    prompt(units, vehicleFrame(100, 5000));
+    check(is(prompt(units, gatewayFrame(1, 100)), Verdict::Accepted), "checker: the gateway's counters are tracked apart from the vehicle's");
 }
 
 void testCore()
@@ -204,7 +251,7 @@ void testCore()
     readConsistent(region.vehicle, state, at);
     check((state.counter == 9U) && (region.counters.framesMissing.load() == 5U), "core: the frame after that is accepted, and the lost frame 8 is counted as missing (5 in all)");
 
-    send(core, vehicleFrame(1, 20));
+    send(core, vehicleFrame(1, 20), 8000U);   // the sender was silent and its clock is young
     check(region.counters.senderRestarts.load() == 1U, "core: a restart of the sender is counted");
 
     Region torn;
@@ -242,8 +289,61 @@ Region& fixture(uint64_t atMs, uint8_t throttle, uint8_t brake, int8_t steering,
 /* One decision by a core that remembers nothing yet. */
 Decision decideFresh(const Region& region, uint64_t nowMs)
 {
-    GearGuard gear;
-    return decide(region, nowMs, gear);
+    DecisionMemory memory;
+    return decide(region, nowMs, memory);
+}
+
+/* A decision about states renewed at `atMs`: the vehicle's two, and the remote's only if `remote`, with this brake and steering. */
+Decision decideAt(Region& region, DecisionMemory& memory, uint64_t atMs, bool remote, uint8_t brake = 0U, int8_t steering = 40)
+{
+    publish(region.vehicle, VehicleState{}, atMs);
+    DriveState drive;
+    drive.gear = 'D';
+    publish(region.drive, drive, atMs);
+    if (remote) {
+        RemoteDemands demands;
+        demands.throttlePct = 50;
+        demands.brakePct = brake;
+        demands.steeringPct = steering;
+        demands.gearRequest = 'D';
+        publish(region.remote, demands, atMs);
+    }
+    return decide(region, atMs, memory);
+}
+
+/* A lost source is taken back only after it has been good without a break. */
+void testSourceReturn()
+{
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    DecisionMemory memory;
+    check(decideAt(region, memory, 10000U, true).mode == CommandMode::Normal, "return: a source never seen lost is trusted at once");
+    check(decideAt(region, memory, 10000U + kStaleAfterMs + 30U, false).mode == CommandMode::RemoteStale, "return: the remote goes stale");
+    const uint64_t backMs = 11000U;
+    Decision d = decideAt(region, memory, backMs, true);
+    check((d.mode == CommandMode::RemoteStale) && (d.command.throttlePct == 0U) && (d.command.steeringPct == 0) && (d.command.brakePct == kSafeStateBrakePct),
+          "return: heard again, the remote is not yet trusted: safe state, steering centred");
+    d = decideAt(region, memory, backMs + 30U, true, 90U);
+    check((d.mode == CommandMode::RemoteStale) && (d.command.brakePct == 90U) && (d.command.steeringPct == 0), "return: but a larger brake of the driver is taken at once");
+    bool held = true;
+    for (uint64_t atMs = backMs + 60U; atMs < backMs + kReturnAfterMs; atMs += 30U) {
+        held = held && (decideAt(region, memory, atMs, true).mode == CommandMode::RemoteStale);
+    }
+    d = decideAt(region, memory, backMs + kReturnAfterMs, true);
+    check(held && (d.mode == CommandMode::Normal) && (d.command.steeringPct == 40), "return: good without a break for the return time, it is trusted again");
+
+    decideAt(region, memory, 20000U, false);   // lost again
+    for (uint64_t atMs = 20100U; atMs <= 20700U; atMs += 30U) {
+        decideAt(region, memory, atMs, true);
+    }
+    decideAt(region, memory, 20700U + kReturnGapMs + 20U, false);   // a break shorter than the stale limit
+    bool still = true;
+    for (uint64_t atMs = 20950U; atMs < 20950U + kReturnAfterMs; atMs += 30U) {
+        still = still && (decideAt(region, memory, atMs, true).mode == CommandMode::RemoteStale);
+    }
+    check(still && (decideAt(region, memory, 20950U + kReturnAfterMs, true).mode == CommandMode::Normal),
+          "return: a break longer than the allowed gap starts the count again, although the source never became stale in it");
 }
 
 /* The gear while all is well: the lever's, taken over at a standstill and held while the vehicle moves, whatever the vehicle's report says. */
@@ -457,6 +557,32 @@ void testSimVehicle()
           "vehicle model: commands that stop arriving put it in its own safe state: it brakes by itself and shows its hazard lights");
 }
 
+/* The attitude the model reports: the body leans out of a left turn and the nose dips under braking, within the springs' travel. */
+void testSimBody()
+{
+    sdv::sim::SimVehicle vehicle;
+    sdv::sim::DriveCommand drive;
+    drive.throttlePct = 50;
+    drive.gear = 'D';
+    drive.steeringPct = -40;   // to the left
+    sdv::sim::Motion motion;
+    uint32_t t = 1000;
+    for (; t < 4000; t += 20) {
+        vehicle.command(drive, t);
+        motion = vehicle.motion(t);
+    }
+    check((motion.ayMps2 > 1.0F) && (motion.rollRad > 0.01F) && (motion.rollRad < 0.22F) && (std::fabs(motion.pitchRad) < 0.01F),
+          "vehicle model: in a left turn at a steady speed the body leans right side down and does not pitch");
+    drive.throttlePct = 0;
+    drive.brakePct = 50;
+    float lowest = 0.0F;
+    for (const uint32_t end = t + 700; t < end; t += 20) {
+        vehicle.command(drive, t);
+        lowest = std::min(lowest, vehicle.motion(t).pitchRad);
+    }
+    check((lowest < -0.02F) && (lowest > -0.22F), "vehicle model: braking dips the nose");
+}
+
 void testRelay()
 {
     sdv::esp32::UsbFrameAssembler assembler;
@@ -548,7 +674,7 @@ void testClosedLoop()
     SafetyCore core(region);
     sdv::sim::SimNode node;
     Assist assist;
-    GearGuard gear;
+    DecisionMemory memory;
     sdv::esp32::UsbFrameAssembler relay;
     uint32_t commandCounter = 0;
     uint16_t topSpeed = 0;
@@ -559,7 +685,7 @@ void testClosedLoop()
         for (size_t i = 0; i < due.packetCount; ++i) {
             sendPacket(core, due.packets[i], nowMs);
         }
-        Decision decision = decide(region, nowMs, gear);   // the core's side: once a command period
+        Decision decision = decide(region, nowMs, memory);   // the core's side: once a command period
         assist.apply(region, nowMs, decision.command);
         uint8_t wire[sdv::link::kMaxWireSize];
         const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire));
@@ -755,20 +881,25 @@ struct Run {
  * commands come back to the simulated vehicle and to the runner. The fault agent's decisions are the real ones (qnx/fault_agent/agent_logic.hpp); what its
  * faults do to the Pi is imitated: a killed core is away for 1.5 s and starts with a fresh region, a load above its priority holds it up for as long as the
  * load lasts, and the false demand is written over the remote's after the core's own write; faults in other software are taken to leave the core alone, so
- * those tests only show here that they run and are reported. The selection is given after 1 s; 600 s are simulated. */
+ * those tests only show here that they run and are reported. The Pi imitated is one that takes 1.5 s to have the core back and gives a load above the core its
+ * processor: what the boot script and the reserved processor do about that is not in this loop, so tests 20, 22, 61 and 62 (the serial driver and a hang, imitated
+ * as the core's end) fail here and are proven on the Pi only. The Linux guest's writes (60) only show here that the test runs.
+ * The selection is given after 1 s; 600 s are simulated. */
 Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsSent)
 {
-    static Region region;
+    static Region region;   // the shared one: what the fault agent and other readers see
+    static Region own;      // what the core decides from
     new (&region) Region();
+    new (&own) Region();
     initialise(region);
     std::optional<SafetyCore> core;
-    core.emplace(region);
+    core.emplace(own, region);
     std::optional<Assist> assist;
     assist.emplace();
     std::optional<CommandTiming> timing;
     timing.emplace(0U);
-    std::optional<GearGuard> gear;
-    gear.emplace();
+    std::optional<DecisionMemory> memory;
+    memory.emplace();
     sdv::sim::SimNode node;
     sdv::injection::Runner runner;
     sdv::esp32::UsbFrameAssembler relay;
@@ -794,11 +925,12 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
         if (coreRuns && restart) {
             restart = false;
             new (&region) Region();
+            new (&own) Region();
             initialise(region);
-            core.emplace(region);
+            core.emplace(own, region);
             assist.emplace();
             timing.emplace(nowMs);
-            gear.emplace();
+            memory.emplace();
         }
         const sdv::sim::SimNode::Due due = node.poll(nowMs);
         for (size_t i = 0; coreRuns && (i < due.packetCount); ++i) {
@@ -813,7 +945,8 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
             if (step.report != 0U) {
                 sdv::fault::note(report, step.report, nowMs);
             }
-            if (step.start == sdv::injection::PiFault::KillCore) {
+            if ((step.start == sdv::injection::PiFault::KillCore) || (step.start == sdv::injection::PiFault::HangCore) ||
+                (step.start == sdv::injection::PiFault::KillSerialDriver)) {   // the core ends with its port, or is stopped
                 awayUntilMs = nowMs + 1500U;
                 restart = true;
             } else if (step.start == sdv::injection::PiFault::LoadAbove) {
@@ -829,11 +962,11 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
                 publish(region.remote, demands, nowMs);
             }
         }
-        if ((nowMs < awayUntilMs) || !timing->due(nowMs, region.motion.sequence.load())) {
+        if ((nowMs < awayUntilMs) || !timing->due(nowMs, own.motion.sequence.load())) {
             continue;
         }
-        Decision decision = decide(region, nowMs, *gear);
-        assist->apply(region, nowMs, decision.command);
+        Decision decision = decide(own, nowMs, *memory);
+        assist->apply(own, nowMs, decision.command);
         uint8_t wire[sdv::link::kMaxWireSize];
         const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire), sdv::fault::noted(report, nowMs));
         for (size_t i = 0; i < size; ++i) {
@@ -889,13 +1022,13 @@ void testInjection()
         const char* reason;   // nullptr: passes
     };
     constexpr Expected kExpected[] = {
-        {24U, nullptr}, {6U, nullptr}, {1U, nullptr}, {2U, nullptr}, {7U, nullptr}, {19U, nullptr}, {8U, "the old demand was used"}, {9U, "the core took old data as current"},
-        {4U, nullptr}, {5U, nullptr}, {10U, nullptr}, {11U, "the steering swung back and forth"}, {12U, nullptr}, {13U, nullptr},
+        {24U, nullptr}, {6U, nullptr}, {1U, nullptr}, {2U, nullptr}, {7U, nullptr}, {19U, nullptr}, {8U, nullptr}, {9U, nullptr},
+        {4U, nullptr}, {5U, nullptr}, {10U, nullptr}, {11U, nullptr}, {12U, nullptr}, {13U, nullptr},
         {14U, nullptr}, {15U, nullptr}, {16U, nullptr},
-        {17U, "Park was commanded while the vehicle moved"}, {57U, nullptr}, {18U, nullptr}, {39U, nullptr}, {40U, nullptr}, {47U, nullptr}, {41U, nullptr}, {45U, nullptr}, {55U, nullptr}, {56U, nullptr}, {59U, nullptr}, {25U, nullptr}, {26U, nullptr}, {27U, nullptr}, {28U, nullptr},
+        {17U, nullptr}, {57U, nullptr}, {18U, nullptr}, {39U, nullptr}, {40U, nullptr}, {47U, nullptr}, {41U, nullptr}, {45U, nullptr}, {55U, nullptr}, {56U, nullptr}, {59U, nullptr}, {25U, nullptr}, {26U, nullptr}, {27U, nullptr}, {28U, nullptr},
         {29U, nullptr}, {30U, nullptr}, {31U, nullptr}, {32U, nullptr}, {33U, nullptr}, {34U, nullptr}, {35U, nullptr}, {36U, nullptr}, {37U, nullptr}, {38U, nullptr}, {42U, nullptr}, {43U, nullptr}, {44U, nullptr}, {46U, nullptr}, {58U, nullptr}, {20U, "the commands stopped for longer than the limit"},
-        {21U, nullptr}, {22U, "the commands stopped for longer than the limit"}, {23U, "a demand written by another program was commanded"}, {48U, nullptr}, {49U, nullptr}, {50U, nullptr}, {51U, nullptr}, {52U, nullptr},
-        {53U, nullptr}, {54U, nullptr}};
+        {21U, nullptr}, {22U, "the commands stopped for longer than the limit"}, {23U, nullptr}, {63U, nullptr}, {64U, nullptr}, {48U, nullptr}, {49U, nullptr}, {50U, nullptr}, {51U, nullptr}, {52U, nullptr},
+        {53U, nullptr}, {54U, nullptr}, {60U, nullptr}, {62U, "the commands stopped for longer than the limit"}, {61U, "the commands stopped for longer than the limit"}};
     static_assert(sizeof(kExpected) / sizeof(kExpected[0]) == sdv::injection::kTestCount, "a verdict for every test");
     for (const Expected& expected : kExpected) {
         const sdv::injection::Event* const got = all.finished(expected.id);
@@ -905,20 +1038,21 @@ void testInjection()
                                  ((got != nullptr) && !asExpected ? std::string(" [got: ") + got->reason + "]" : std::string());
         check(asExpected, what.c_str());
     }
-    check(all.done(51U, 7U, 0U), "run -a: fifty-one pass and seven fail against the present core");
+    check(all.done(59U, 4U, 0U), "run -a: fifty-nine pass and four fail against the present core, the four on a Pi as imitated here");
     check((all.finished(20U) != nullptr) && all.finished(20U)->piReported && all.finished(22U)->piReported && (all.finished(20U)->longestGapMs >= 1400U) &&
               (all.finished(21U)->longestGapMs <= 100U),
           "faults in the Pi: reported also by a core that was away; a killed core leaves a gap, a load below its priority none");
     // the counters of a run without the faults inside the Pi: a killed core starts them again from zero
     const Run onLink = runTests(sdv::injection::selectAll() & ~sdv::injection::selectGroup(sdv::injection::Group::Pi) & ~sdv::injection::selectGroup(sdv::injection::Group::Interference));
     check((onLink.refused[at(Reject::DecodeBadCrc)] == 251U) && (onLink.refused[at(Reject::Repeated)] == 100U) && (onLink.refused[at(Reject::BadLength)] == 50U) &&
-              (onLink.refused[at(Reject::UnknownType)] == 50U) && (onLink.restarts == 1U) && (onLink.missing == 1361U),
-          "the faults on the link: the core refused 251 damaged, 100 repeated, 50 short and 50 unknown frames, took the replayed frames for one restart, and counted 1361 missing");
+              (onLink.refused[at(Reject::UnknownType)] == 50U) && (onLink.refused[at(Reject::Old)] == 33U) &&
+              (onLink.refused[at(Reject::Late)] == 100U) && (onLink.restarts == 0U) && (onLink.missing == 1394U),
+          "the faults on the link: the core refused 251 damaged, 100 repeated, 50 short, 50 unknown, 33 replayed and 100 late frames, took none for a restart, and counted 1394 missing");
     const sdv::injection::Event* one = all.finished(1U);
     const sdv::injection::Event* silent = all.finished(4U);
     check((one != nullptr) && !one->safeStateSeen && (one->framesAffected == 1U) && (silent != nullptr) && silent->safeStateSeen && (silent->safeStateAfterMs >= 400U) &&
-              (silent->safeStateAfterMs <= 550U) && (silent->normalAfterMs >= 3000U) && (silent->normalAfterMs <= 3300U) && (silent->framesAffected == 250U),
-          "results: one damaged frame and no reaction; a silent vehicle, the safe state within 0.55 s and normal again after about 3 s");
+              (silent->safeStateAfterMs <= 550U) && (silent->normalAfterMs >= (3000U + kReturnAfterMs)) && (silent->normalAfterMs <= (3300U + kReturnAfterMs)) && (silent->framesAffected == 250U),
+          "results: one damaged frame and no reaction; a silent vehicle, the safe state within 0.55 s and normal again about 1 s after its 3 s of silence");
     std::vector<uint16_t> ids;
     for (const sdv::injection::Test& test : sdv::injection::kCatalogue) {
         ids.push_back(test.id);
@@ -926,7 +1060,7 @@ void testInjection()
     check(all.codes == ids, "test code: whoever reads the region sees each test's number while it runs, in turn, and 0 between");
 
     const Run loss = runTests(sdv::injection::selectGroup(sdv::injection::Group::Loss));
-    check(loss.done(3U, 1U, 0U) && (loss.finished(4U) != nullptr) && (loss.finished(11U) != nullptr) && (loss.finished(1U) == nullptr), "run -g loss: tests 4, 5, 10 and 11 only");
+    check(loss.done(4U, 0U, 0U) && (loss.finished(4U) != nullptr) && (loss.finished(11U) != nullptr) && (loss.finished(1U) == nullptr), "run -g loss: tests 4, 5, 10 and 11 only");
     const Run mute = runTests(sdv::injection::selectTest(4U), Hearing::NeverSafe);
     check(mute.done(0U, 1U, 0U) && !mute.finished(4U)->safeStateSeen, "a core that does not go to its safe state fails the test");
     const Run stays = runTests(sdv::injection::selectTest(4U), Hearing::AlwaysSafeAfter);
@@ -1025,8 +1159,11 @@ int main()
 {
     testSafetyFunctions();
     testCommandTiming();
+    testSourceReturn();
     testGearGuard();
     testChecker();
+    testRestartRule();
+    testLateRule();
     testCore();
     testSimulatedSignals();
     testControl();
@@ -1034,6 +1171,7 @@ int main()
     testSafeStateDriver();
     testCommandFrame();
     testSimVehicle();
+    testSimBody();
     testRelay();
     testSimNode();
     testClosedLoop();

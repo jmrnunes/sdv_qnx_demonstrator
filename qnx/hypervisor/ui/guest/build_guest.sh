@@ -13,7 +13,7 @@ python3 "$TOOLS/font_to_header.py" "$HERE/../third_party/Roboto-Regular.ttf" "$O
 python3 "$TOOLS/font_to_header.py" "$HERE/../third_party/Roboto-Medium.ttf" "$OUT/gen/roboto_medium.h" roboto_medium
 printf '#include "roboto_regular.h"\n#include "roboto_medium.h"\n' > "$OUT/gen/font_data.h"
 STRICT="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wold-style-cast -Werror"
-UI="../common/canvas.cpp ../common/font.cpp fonts.cpp attitude.cpp music.cpp infotainment.cpp"
+UI="../common/canvas.cpp ../common/font.cpp fonts.cpp attitude.cpp vehicle_reader.cpp music.cpp infotainment.cpp"
 AUDIO="audio_player.cpp pcm_source.cpp spectrum.cpp"
 cd "$HERE"
 gcc -O2 -c ../common/stb_impl.c -o "$OUT/stb_native.o"

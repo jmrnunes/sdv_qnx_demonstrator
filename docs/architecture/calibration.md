@@ -28,7 +28,9 @@ not exist yet:
 | steering wheel position to front steering: `steering.wheel_table`, then to the front servo | the vehicle reports the front angle it applied |
 | rear angle from the core to the rear servo | the vehicle's own calibration, not in the table yet. Nothing measures the rear angle; a potentiometer could be added later |
 
-Axes of the motion sensor: x forward, y left, z up. Angles and yaw rate positive to the left.
+Axes of the motion sensor: x forward, y left, z up. Rates follow the right-hand rule about those axes; the yaw rate and the steering angles are positive to the left.
+The signs of the roll and pitch angles are **not decided**. Proposed, and what the injector board and the attitude screen do today: roll positive right side down,
+pitch positive nose up. A pitch rate about y is positive nose down, the opposite sign to that pitch angle.
 
 ## What to measure, in order
 

@@ -33,6 +33,9 @@ dd if=/tmp/pat of=/dev/mem bs=4096 seek=$(((DATA + 0x1000) / 4096)) 2>&1 | tail 
 dd if=/dev/mem of=/tmp/back bs=4096 skip=$(((DATA + 0x1000) / 4096)) count=1 2>&1 | tail -1
 if cmp /tmp/pat /tmp/back; then echo "R2: bulk 4 KB write/read equal"; else echo "R2: bulk 4 KB write/read DIFFER"; fi
 echo "R2: done"
+# development builds of the guest only: the guest's part of fault injection test 60. It makes its shared region here, before the user interface asks the same
+# device for its own.
+[ -x /bin/fault_hook ] && /bin/fault_hook
 if [ -x /bin/lx_ui ]; then
     # bulk access through the /dev/mem mapping (R2): 3 s with the C library's memcpy, then the UI itself, also with memcpy (faster than a loop of 64-bit stores, S09)
     echo "R2: memcpy probe"; /bin/lx_ui 1c050000 lxprobe lxprobet 3 30; echo "R2: memcpy probe exit status $?"

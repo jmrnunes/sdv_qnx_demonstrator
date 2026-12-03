@@ -1,11 +1,11 @@
 # Safety core, version 1
 
-Status on 2026-12-02: **first version, starts at boot on the Pi; none of it is analysed against its safety goals, and no vehicle has been connected.** The core runs as a
+Status on 2026-12-03: **first version, starts at boot on the Pi; none of it is analysed against its safety goals, and no vehicle has been connected.** The core runs as a
 process on the QNX host (decision of 2026-11-21, [S14](../../docs/studies/S14_placement_of_the_safety_core_timing.md)). It reads the gateway's byte stream, checks
 every frame, publishes the accepted state into a shared region, counts every refusal and **answers back** with a drive command, at once on new motion data and
 otherwise every 30 ms (every 50 ms until 2026-12-02; `CommandTiming`). The base answer ("Answering back") is the smallest rule set that closes the loop;
 [emergency braking and the stability control](#safety-functions-assisthpp-2026-12-02) work on top of it. The receive path does not check values against ranges (the
-stability control does for the motion data). Of the fault injection's 58 tests, 50 pass and 8 fail ([fault_injection.md](../../docs/architecture/fault_injection.md)).
+stability control does for the motion data). The fault injection's 63 tests pass on the Pi since the work of 2026-12-03 ([fault_injection.md](../../docs/architecture/fault_injection.md), with what the passes do not cover).
 Not built: cruise control, steering trim, blinkers and horn, the request gate.
 
 ## What it does
@@ -29,12 +29,18 @@ Per paired unit, the sender's counter goes up by one per frame and its timestamp
 | counter > last + 1, timestamp not earlier | accepted, the missing frames are counted |
 | counter = last | refused: repeated |
 | counter > last, timestamp earlier | refused: timestamp went backwards |
-| counter < last and timestamp earlier too | accepted as a restart of the sender; tracking starts again; counted |
-| counter < last, timestamp not earlier | refused: old (replayed or reordered) |
+| counter < last and timestamp earlier too, and the restart is believable | accepted as a restart of the sender; tracking starts again; counted |
+| counter < last, otherwise | refused: old (replayed or reordered) |
+| in order, but more than 300 ms longer on the way than the sender's quickest frames | refused: late |
 
-Known limits: a restart is accepted because a rebooted sender starts both counters from zero, and an old frame with both fields lower looks like
-one, so each restart is counted and a later step must treat it as a change of state. The 32-bit counter is not expected to wrap. Whether a gap is
-acceptable is for the safety functions to decide. The rules were written for this version; they are not yet in `link_frame.md` as a requirement.
+**A restart** (since 2026-12-03). A rebooted sender starts both counters from zero, and an old frame has both lower too. A restart is believed only if the unit
+has been silent: 0.5 s if the sender's clock reads at most 3 s (it has just started), otherwise 3 s. **A late frame** (since 2026-12-03). The two clocks are not
+synchronised, so the core compares their difference with the smallest it has seen for that unit, allowing 1 ms per second of drift. These limits were chosen, not
+derived from the analysis.
+
+Known limits: frames recorded just after a sender started and replayed during a silence are accepted; a delay that is there from the first frame on, or that grows
+more slowly than the drift allowance, is not seen. The 32-bit counter is not expected to wrap. Whether a gap is acceptable is for the safety functions to decide.
+The rules were written for this version; they are not yet in `link_frame.md` as a requirement.
 
 ## Safety functions (`assist.hpp`, 2026-12-02)
 
@@ -46,10 +52,12 @@ the core must not drive a vehicle. The region has a slot for the motion frame (v
 
 ## The shared region (`vehicle_state.hpp`)
 
-One writer (the core), any number of read-only readers. Sequence-locked slots for the last accepted frame of each kind (vehicle state, type 1; the vehicle's drive state,
+One writer (the core), any number of read-only readers. **The core does not decide from it** (since 2026-12-03): it keeps its own copy of the same layout in the
+process's memory and publishes each accepted frame into both, so that a program that gets a writable mapping of the shared one deceives its readers, not the core. Sequence-locked slots for the last accepted frame of each kind (vehicle state, type 1; the vehicle's drive state,
 type 2; the remote's demands, type 3; the gateway's own status, type 16), each with `publishedAtMs`, the host's monotonic clock at the write, which a reader uses to tell a state that stopped updating from a current one.
 A slot with the last accepted frame of any kind (unit, type, counter, sender time and test tag; region version 4) is what [the auditor](../auditor/README.md) joins to an injection record. One slot each for the vehicle's and the remote's latest test tag (`testCode`, region version 5, 2026-11-27; written by a development build only) lets whatever carries out a fault read the test code ([fault_injection.md](../../docs/architecture/fault_injection.md)); the core never reads it. Then the counters: accepted, frames missing, sender restarts, bytes read, and the refusals by reason (link decoding and the core's own checks). The header
-carries a magic, a version and the size, written last. The slot read copies bytes the writer may be writing and retries; this is a data race in the strict
+carries a magic, a version (9 since 2026-12-03, with the refusal reason `late`, the core's process number for the [core watch](../core_watch/README.md) and what the
+safety functions did in the last command, for the cluster) and the size, written last. The slot read copies bytes the writer may be writing and retries; this is a data race in the strict
 C++ sense, accepted as in the S14 test and noted in the header.
 
 ## Answering back (`control_logic.hpp`)
@@ -61,10 +69,15 @@ the gateway reports the time since its last frame from the Pi in its status, whi
 
 | Situation | Command |
 |---|---|
-| remote demands and vehicle state both current | the demands, limited: throttle at most 80 %, no throttle while braking, steering within -100..+100, always a gear: the lever's, taken over only when the vehicle's own speed is at most 50 mm/s and held while it moves (`GearGuard`, 2026-12-02; before, the vehicle's report was repeated), a hazard button passed on |
+| remote demands and vehicle state both current | the demands, limited: throttle at most 80 %, no throttle while braking, steering within -100..+100, always a gear: the lever's, taken over only when the vehicle's own speed is at most 50 mm/s and its motor turns at most 20 rpm (the motor since 2026-12-03, against a speed stuck at zero) and held while it moves (`GearGuard`, 2026-12-02; before, the vehicle's report was repeated), a hazard button passed on |
 | the remote stale or never seen | safe state: no throttle, 30 % brake, steering centred, hazard lights, the gear unchanged (when the gear is not current: see below) |
 | the vehicle's state stale or never seen, the remote current | safe state (the core cannot judge what it cannot see): no throttle, hazard lights, the gear as above; the driver's steering, and the larger of their brake demand and 30 % |
 | both the vehicle's state and the remote stale or never seen | as for a stale remote |
+
+**Leaving the safe state** (since 2026-12-03). A source that was lost, the remote or the vehicle's two states, is taken back only after 1 s of it without a break
+(never older than 200 ms), so that a link that comes and goes does not switch the command, and the steering, back and forth. Until then it counts as lost, except
+that a brake demand of a remote heard again is taken at once if it is larger than 30 %. A core that has just started trusts a source that is current at its first decision; one that is not yet there counts as lost. The cost: after
+every loss the driver gets control back about 1 s later. Both times were chosen, not derived from the analysis.
 
 **The gear in the safe state.** A current gear is repeated, which changes nothing. When the drive state (which carries the gear) is stale or was never received, the core
 commands Park only if a current speed shows a standstill (at most 50 mm/s); otherwise it commands no gear (gear byte 0) and the vehicle keeps the engaged one. A gear that

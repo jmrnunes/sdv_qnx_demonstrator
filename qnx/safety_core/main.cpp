@@ -119,9 +119,11 @@ int main(int argc, char** argv)
         }
     }
 
-    sdv::core::SafetyCore core(*region);
+    region->counters.pid.store(static_cast<uint32_t>(getpid()), std::memory_order_release);
+    static Region own;   // what the core decides from: the process's own memory, which no other program maps
+    sdv::core::SafetyCore core(own, *region);
     sdv::core::Assist assist;
-    sdv::core::GearGuard gear;
+    sdv::core::DecisionMemory memory;
     std::printf("safety_core: calibration: %u of %u parameters are guesses, not measured\n", static_cast<unsigned>(sdv::calibration::kGuessCount),
                 static_cast<unsigned>(sdv::calibration::kParameterCount));
     std::array<uint8_t, kReadSize> chunk{};
@@ -160,9 +162,10 @@ int main(int argc, char** argv)
             }
         }
         const uint64_t nowMs = monotonicMs();
-        if (isDevice && timing.due(nowMs, region->motion.sequence.load(std::memory_order_relaxed))) {
-            sdv::core::Decision decision = sdv::core::decide(*region, nowMs, gear);
-            assist.apply(*region, nowMs, decision.command);
+        if (isDevice && timing.due(nowMs, own.motion.sequence.load(std::memory_order_relaxed))) {
+            sdv::core::Decision decision = sdv::core::decide(own, nowMs, memory);
+            assist.apply(own, nowMs, decision.command);
+            sdv::core::publish(region->assist, sdv::core::reportOf(decision.command), nowMs);
             std::array<uint8_t, sdv::link::kMaxWireSize> wire{};
             uint16_t testTag = 0U;
 #ifdef SDV_FAULT_INJECTION

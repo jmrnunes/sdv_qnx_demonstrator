@@ -80,7 +80,29 @@ uint8_t GearGuard::select(uint8_t lever, uint8_t reported, bool standstill) noex
     return accepted_;
 }
 
-Decision decide(const Region& region, uint64_t nowMs, GearGuard& gear)
+bool SourceReturn::trusted(bool current, uint64_t ageMs, uint64_t nowMs) noexcept
+{
+    if (!current) {
+        lost_ = true;
+        counting_ = false;
+        return false;
+    }
+    if (!lost_) {
+        return true;
+    }
+    if (ageMs > kReturnGapMs) {
+        counting_ = false;
+        return false;
+    }
+    if (!counting_) {
+        counting_ = true;
+        goodSinceMs_ = nowMs;
+    }
+    lost_ = (nowMs - goodSinceMs_) < kReturnAfterMs;
+    return !lost_;
+}
+
+Decision decide(const Region& region, uint64_t nowMs, DecisionMemory& memory)
 {
     RemoteDemands remote;
     DriveState drive;
@@ -96,12 +118,17 @@ Decision decide(const Region& region, uint64_t nowMs, GearGuard& gear)
     const bool driveFresh = fresh(haveDrive, driveAtMs, nowMs);
     const bool vehicleFresh = fresh(haveVehicle, vehicleAtMs, nowMs);
 
-    const bool standstill = vehicleFresh && (vehicle.speedMmPerS <= kStandstillMmPerS);   // an old speed proves nothing
+    const bool motorTurns = driveFresh && (drive.motorRpm > kStandstillRpm);   // a second witness against a speed that is stuck at zero
+    const bool standstill = vehicleFresh && (vehicle.speedMmPerS <= kStandstillMmPerS) && !motorTurns;   // an old speed proves nothing
+
+    const uint64_t vehicleAgeMs = vehicleFresh && driveFresh ? nowMs - std::min(vehicleAtMs, driveAtMs) : 0U;
+    const bool vehicleTrusted = memory.vehicle.trusted(vehicleFresh && driveFresh, vehicleAgeMs, nowMs);
+    const bool remoteTrusted = memory.remote.trusted(remoteFresh, remoteFresh ? nowMs - remoteAtMs : 0U, nowMs);
 
     Decision decision;
-    if (!vehicleFresh || !driveFresh) {
+    if (!vehicleTrusted) {
         decision.mode = CommandMode::VehicleStale;
-    } else if (!remoteFresh) {
+    } else if (!remoteTrusted) {
         decision.mode = CommandMode::RemoteStale;
     } else {
         decision.mode = CommandMode::Normal;
@@ -112,8 +139,10 @@ Decision decide(const Region& region, uint64_t nowMs, GearGuard& gear)
         command.throttlePct = 0U;
         command.brakePct = kSafeStateBrakePct;
         command.steeringPct = 0;
-        if (remoteFresh) {   // the driver is still there: the safe state takes the throttle, not their steering, and never less brake than they ask for
+        if (remoteFresh) {   // the driver is heard: never less brake than they ask for
             command.brakePct = std::max(kSafeStateBrakePct, clampBrake(remote.brakePct));
+        }
+        if (remoteTrusted) {   // the driver is still there: the safe state takes the throttle, not their steering
             command.steeringPct = clampSteering(remote.steeringPct);
         }
         command.gear = safeStateGear(driveFresh, drive.gear, standstill);
@@ -124,7 +153,7 @@ Decision decide(const Region& region, uint64_t nowMs, GearGuard& gear)
     command.brakePct = clampBrake(remote.brakePct);
     command.throttlePct = (command.brakePct > 0U) ? static_cast<uint8_t>(0U) : ((remote.throttlePct > kMaxThrottlePct) ? kMaxThrottlePct : remote.throttlePct);
     command.steeringPct = clampSteering(remote.steeringPct);
-    command.gear = gear.select(remote.gearRequest, drive.gear, standstill);
+    command.gear = memory.gear.select(remote.gearRequest, drive.gear, standstill);
     command.flags = ((remote.buttons & 0x01U) != 0U) ? kFlagHazard : static_cast<uint8_t>(0U);
     return decision;
 }

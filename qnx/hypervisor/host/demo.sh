@@ -5,7 +5,7 @@
 # for the USB dongle and audio_sink, which plays what the guest puts in the audio ring. Everything is logged in /tmp:
 # /tmp/demo.log (starts and exits), /tmp/cluster.log, /tmp/viewer.log, /tmp/linux.log (the guest's console), /tmp/iosnd.log, /tmp/audio.log.
 # Create /boot/no-demo on the card to switch this off (for example to start things by hand). Creating /tmp/demo.stop makes the
-# supervisors and the watchdog stop after the processes they run have exited (remove it again before restarting).
+# supervisors stop after the processes they run have exited (remove it again before restarting).
 export LD_LIBRARY_PATH=/proc/boot:/usr/lib/graphics/drm-rpi5
 # Programs in /tmp/dev (RAM) are used before the ones in the image: tools/push_cluster.sh puts a new cluster_app there.
 export PATH=/tmp/dev:$PATH
@@ -15,13 +15,16 @@ LX=/boot/guests/linux-guest
 [ -f $LX/Image ] || { echo "$(date): no Linux guest in $LX, starting the cluster only" >> $LOG; LX=; }
 # The cluster runs above everything else (QNX default priority is 10) and on CPU 0: this is the configuration that was measured in
 # S07 (what mattered most there was not the CPU but Screen's composition, see make_host_ifs.sh). Pinning the guest and the viewer
-# to CPUs was tried and did not help, so they are not pinned. This QNX accepts a runmask of one CPU or of all of them, nothing in
-# between. /boot/demo.local can override every one of these (<name>_PRIO, <name>_CPU, <name>_RUNMASK).
+# to CPUs was tried and did not help, so they are not pinned. The whole scene runs on CPUs 0 to 2: CPU 3 is the safety path's
+# (make_host_ifs.sh). This QNX accepts a runmask of one CPU, of all of them, or of a cluster declared at start-up (0x7 here).
+# /boot/demo.local can override every one of these (<name>_PRIO, <name>_CPU, <name>_RUNMASK).
 cluster_PRIO=25
 cluster_CPU=0
 # The cluster shows the vehicle state that the safety core publishes (/scripts/vehicle_chain.sh), and NO LINK while there is none. Set cluster_MODE= (empty) in
 # /boot/demo.local for random data that needs no vehicle.
 cluster_MODE=live
+# The partition guardian (qnx/guardian) restarts the Linux guest if it stops drawing or exceeds its processor budget, and switches it off after too many restarts.
+GUARDIAN_PRIO=30       # above the guest and the cluster's helpers, below the safety path
 waitfor /dev/screen/command 20
 rm -f /dev/shmem/QVMSHM-*
 
@@ -32,6 +35,7 @@ supervise() {
     name=$1; shift
     while :; do
         [ -f /tmp/demo.stop ] && return
+        if [ "$name" = linux ] && [ -f /tmp/guest.off ]; then echo "$(date): linux is switched off by the guardian (/tmp/guest.off)" >> $LOG; return; fi
         [ -f /boot/demo.local ] && . /boot/demo.local
         eval prio=\$${name}_PRIO; eval cpu=\$${name}_CPU; eval mask=\$${name}_RUNMASK
         opts=; [ -n "$prio" ] && opts="$opts -p $prio"; [ -n "$cpu" ] && opts="$opts -C $cpu"; [ -n "$mask" ] && opts="$opts -R $mask"
@@ -52,48 +56,6 @@ linux_guest() {
     fdt_gicv2 /tmp/gen.dtb /tmp/gen-v2.dtb || return 1
     sed 's#^load Image$#load Image\nfdt load /tmp/gen-v2.dtb#' linux_guest.qvmconf > /tmp/run.qvmconf
     $PRIOCMD qvm @/tmp/run.qvmconf set fdt-merge-strategy replace < /dev/null
-}
-
-# The process ids of the Linux guest's qvm (the one started with /tmp/run.qvmconf). Any other qvm on the board, for example a
-# guest that runs a safety function, is not the Linux guest and is never touched by the watchdog: `slay qvm` would kill them all
-# (measured in docs/studies/S14, placement B).
-linux_qvm_pids() {
-    pidin -F "%a %N" | grep qvm | while read p n; do grep -q run.qvmconf /proc/$p/cmdline 2>/dev/null && echo $p; done
-}
-
-# Kills the Linux guest's qvm and only that one, so that the supervisor starts it again. Says so in the log if it finds none.
-kill_linux_guest() {
-    pids=$(linux_qvm_pids)
-    if [ -z "$pids" ]; then echo "$(date): watchdog: no qvm of the Linux guest found, nothing killed" >> $LOG; return; fi
-    kill -KILL $pids
-}
-
-# Watchdog for the Linux guest: the supervisor only notices a guest that exits. If the guest hangs or its kernel panics, qvm
-# keeps running but no new frames appear; kill that qvm so that it is started again. WD_STALE seconds without a new frame
-# (default 8) once frames had been seen, or WD_BOOT seconds without any frame since the last start (default 60). Can be set
-# in /boot/demo.local like the priorities.
-watchdog() {
-    last=; age=0; noframes=0
-    while :; do
-        sleep 2
-        [ -f /tmp/demo.stop ] && return
-        [ -f /boot/demo.local ] && . /boot/demo.local
-        cur=$(shm_latest QVMSHM-lxfb 2>/dev/null)
-        if [ -z "$cur" ]; then
-            last=; age=0; noframes=$((noframes + 2))
-            if [ $noframes -ge ${WD_BOOT:-60} ]; then
-                echo "$(date): watchdog: no frame from the Linux guest for $noframes s, restarting it" >> $LOG
-                kill_linux_guest; noframes=0
-            fi
-            continue
-        fi
-        noframes=0
-        if [ "$cur" = "$last" ]; then age=$((age + 2)); else age=0; last=$cur; fi
-        if [ $age -ge ${WD_STALE:-8} ]; then
-            echo "$(date): watchdog: frame counter stuck at $cur for $age s, restarting the Linux guest" >> $LOG
-            kill_linux_guest; age=0; last=
-        fi
-    done
 }
 
 # The processor temperature for the cluster's bar: the cluster app reads /tmp/soc_temp, a line like temp=64.7'C.
@@ -127,5 +89,7 @@ soc_temp &
 supervise cluster cluster_app 1 0 $cluster_MODE &
 [ -n "$LX" ] && supervise viewer shm_show QVMSHM-lxfb 0 0 QVMSHM-lxtouch &
 [ -n "$LX" ] && supervise linux linux_guest &
-[ -n "$LX" ] && watchdog &
+# the vehicle's motion, copied from the safety core's data to the guest's region, for its attitude screen
+[ -n "$LX" ] && command -v vehicle_view > /dev/null && supervise vehicle vehicle_view QVMSHM-lxvehicle &
+[ -n "$LX" ] && command -v guardian > /dev/null && supervise guardian guardian $GUARDIAN_PRIO &
 [ -n "$LX" ] && sound &

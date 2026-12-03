@@ -59,4 +59,4 @@ corrected. No test shows that a spin is corrected in rally mode.
 - No measurement of the rear angle: a rear servo that sticks is not detected.
 - The expected response is the kinematic one with one time constant; the radio delay of the rear command is not modelled.
 - The tests use a simulated vehicle that follows its wheels exactly and faults laid on top of it. They show the logic, not vehicle dynamics.
-- The cluster does not show "unavailable" yet (FM-037 asks that the driver is told); the flag is in the command.
+- The cluster shows it since 2026-12-03 (an ESC telltale struck through, and "ESC OFF"), as FM-037 asks; there is no sound.

@@ -1,7 +1,8 @@
 /* The vehicle state the safety core publishes (qnx/safety_core/README.md; C++17, no operating system calls, so the laptop test uses the same code).
  *
  * One region, one writer (the safety core), any number of readers (the cluster, the auditor, the infotainment through its read-only mapping).
- * A reader never writes into it. The region holds a slot for the last accepted state of each kind of frame and the core's counters.
+ * A reader never writes into it. The core does not decide from it either: it keeps its own copy of the same layout in memory no other program can reach
+ * (safety_core.hpp), so that a program that does write into the shared one deceives its readers but not the core. The region holds a slot for the last accepted state of each kind of frame and the core's counters.
  *
  * A slot is a sequence lock: the writer makes `sequence` odd, writes, makes it even; a reader copies the value and keeps the copy only if the
  * number was even and the same before and after. The copy reads bytes that the writer may be writing, which the C++ memory model calls a data
@@ -22,13 +23,13 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 6U;
+constexpr uint32_t kRegionVersion = 9U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
 enum class Reject : uint8_t {
     DecodeTooShort, DecodeTooLong, DecodeBadEncoding, DecodeBadLength, DecodeBadCrc, DecodeBadVersion, DecodeBadChannel,
-    UnknownUnit, TestChannel, UnknownType, BadLength, Repeated, Old, TimestampBackwards,
+    UnknownUnit, TestChannel, UnknownType, BadLength, Repeated, Old, TimestampBackwards, Late,
     Count
 };
 constexpr size_t kRejectCount = static_cast<size_t>(Reject::Count);
@@ -111,6 +112,14 @@ struct LastFrame {
     uint8_t type = 0U;
 };
 
+/* What the safety functions did in the core's last command, for whatever has to tell the driver (the cluster). Each 0 or 1. */
+struct AssistReport {
+    uint8_t emergencyBraking = 0U;        // braking for an obstacle
+    uint8_t emergencyUnavailable = 0U;    // emergency braking cannot see the path
+    uint8_t stabilityActing = 0U;         // correcting oversteer or understeer
+    uint8_t stabilityUnavailable = 0U;    // the stability control cannot act
+};
+
 /* The fault injection's test code as a sender's last accepted frame carried it (its test tag; docs/architecture/fault_injection.md): the number of the test
  * running at that sender, 0 outside a test. A development build of the core copies it here (a production build leaves the slots unwritten), so that whatever has
  * a fault to carry out can read it without a copy of its own, with activeTestCode(); the core itself never reads it. */
@@ -137,6 +146,7 @@ struct Counters {
     std::atomic<uint64_t> commandsSent{0U};            // drive commands written to the gateway
     std::atomic<uint64_t> commandWriteFailures{0U};    // writes that did not go through (the port would block, or failed)
     std::atomic<uint32_t> commandMode{0U};             // what the last command was: see CommandMode in control_logic.hpp
+    std::atomic<uint32_t> pid{0U};                     // the core's process, for the core watch (qnx/core_watch), which ends it if it stops commanding
     std::array<std::atomic<uint64_t>, kRejectCount> rejected{};
 };
 
@@ -150,6 +160,7 @@ struct Region {
     Slot<RemoteDemands> remote{};
     Slot<MotionState> motion{};
     Slot<GatewayStatus> gateway{};
+    Slot<AssistReport> assist{};
     Slot<LastFrame> lastFrame{};
     std::array<Slot<TestCode>, kTestCodeSenders> testCode{};
     Counters counters{};

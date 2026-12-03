@@ -51,6 +51,13 @@ int main()
     check((killer.poll(0U, 1500U).report == 20U) && (killer.poll(20U, 3000U).start == PiFault::None) && (killer.poll(0U, 5999U).report == 20U) &&
               (killer.poll(0U, 6000U).report == 0U),
           "kill: the code read again from the restarted core does not kill it again; the report lasts 5 s, for the restart");
+    AgentLogic driver;
+    check((driver.poll(61U, 1000U).start == PiFault::KillSerialDriver) && (driver.poll(0U, 5999U).report == 61U) && (driver.poll(0U, 6000U).report == 0U),
+          "the serial driver's death takes the core with it: reported for as long as a killed core");
+    AgentLogic hang;
+    check((hang.poll(62U, 1000U).start == PiFault::HangCore) && (hang.poll(0U, 5999U).report == 62U), "a hanging core: reported as long as a killed one");
+    check((AgentLogic{}.poll(63U, 5U).start == PiFault::HangGuest) && (AgentLogic{}.poll(64U, 5U).start == PiFault::BusyGuest), "the guardian's two tests: their codes");
+    check(AgentLogic{}.poll(60U, 5U).start == PiFault::WriteFromLinux, "the Linux guest's writes: their code");
     check(AgentLogic{}.poll(23U, 5U).start == PiFault::WriteDemand, "the false demand's code");
 
     AgentLogic missing;

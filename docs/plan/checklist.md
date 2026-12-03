@@ -1,0 +1,67 @@
+# V1 checklist
+
+Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
+[three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
+
+`[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
+
+## Pi side
+
+- [x] Hypervisor, Linux guest, two screens
+- [x] Safety core: link checks, safe state, gear guard, emergency braking, rear-steering stability (injected data; most thresholds guessed)
+- [x] Auditor, core watch, restart of the serial driver
+- [~] Partition guardian: first version; floods of the shared rings and its own supervision not covered
+- [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control (on the card; seen on the panel)
+- [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; the injector's pitch and roll are made up)
+- [ ] Warning sounds
+- [ ] Log screen during fault tests
+- [ ] Requests from Linux
+- [ ] Gateway takes over when the core fails
+- [ ] **?** Cruise control
+- [ ] **?** Rear-steering mode
+- [ ] Flood checks in the guardian
+
+## Vehicle side — the biggest gap
+
+- [x] Boards made; lights tested on the bench
+- [~] Printed surround of the screens: nearly ready
+- [ ] Vehicle assembled, firmware written
+- [ ] Remote assembled, firmware written
+- [ ] Calibration measured on the truck
+- [ ] Drive with the safety core in the loop
+
+## Fault injection
+
+- [x] 63 tests from the injector board and a seeded chaos run, on injected data
+- [x] "Before" recorded; branch `before-fixes`
+- [ ] "After" recorded
+- [~] Open points: tests 58 and 27 each failed once, not explained; tests 4, 26 and 27 pass with little margin
+- [ ] Faults on the running vehicle; saved scenarios
+
+## Safety documents
+
+- [~] Hazard analysis and failure analysis: drafts, to be reviewed by the author (ratings changed on 2026-12-03 included)
+- [ ] Item definition, safety plan, requirements register
+- [ ] **?** Any MISRA claim: no MISRA checker has been run
+
+## Submission
+
+- [~] Everything committed and pushed, `main` and `before-fixes`
+- [x] Soundtrack and its ownership record
+- [~] Video under 3 minutes, showing the system on the device
+- [~] Rebuilds from a clean clone (to be repeated after the last commit); the card writing script is not verified
+- [ ] Repository and submodule public, licence visible
+- [ ] Video on YouTube; Devpost form
+
+## Suggested order (2026-12-03)
+
+| When | What |
+|---|---|
+| 3 Dec, evening | commit and push; check from a fresh clone |
+| 4 to 7 Dec | vehicle and remote firmware, enough to drive through the safety core |
+| 8 to 9 Dec | calibration and drive tests |
+| 10 to 11 Dec | filming in sections; item definition and a short safety plan |
+| 12 Dec | freeze |
+| 13 to 15 Dec | edit, repositories public, submit |
+
+If the truck is not ready, the video shows the Pi and the injector, which can be filmed already.

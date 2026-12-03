@@ -1,9 +1,10 @@
-# Partition guardian (draft)
+# Partition guardian
 
-Status: draft, 2026-11-21. This note records a decision: the Pi gets a **partition guardian**, a small
-program whose only job is to keep the non-safety partition (the Linux infotainment
-guest, so far) inside the limits it was given, and to contain it when it goes beyond them. Nothing of
-it is built. Every check below is a plan, marked as such.
+Status: **version 1 built on 2026-12-03** ([qnx/guardian](../../qnx/guardian/README.md)): the guest's frames and processor time, a restart, giving up after too
+many, a message on the cluster and a line in the auditor's record. The rest of this note is the draft of 2026-11-21: it records the decision that the Pi gets a
+**partition guardian**, a small program whose only job is to keep the non-safety partition (the Linux infotainment guest, so far) inside the limits it was given,
+and to contain it when it goes beyond them. Where sections 4, 6 and 8 say that something is not built or open, version 1 changes that only for what is named
+here.
 
 ## 1. Purpose
 

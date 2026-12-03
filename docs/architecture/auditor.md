@@ -38,7 +38,7 @@ locking it to one processor, and a guest would add a feed of the region, boot or
 |---|---|
 | priority below the safety core (40 against 50) | built |
 | read-only mapping of the region | built |
-| **locked to one processor** (processor 3) | built 2026-12-02 in the boot script (`host/vehicle_chain.sh`); tried from the Pi's memory and from the card, where it applies at boot |
+| **locked to one processor** (processor 2) | built 2026-12-02 in the boot script (`host/vehicle_chain.sh`) on processor 3; moved on 2026-12-03, when processor 3 was reserved for the safety core; tried from the card, where it applies at boot |
 | **not run as root** (user and group 60) | the same. It writes its log, and booted from the card it wrote flaw files to the card's flaw folder during a run of all tests |
 
 **The auditor itself made to run away** (development build only, `qnx/auditor/runaway.*`, on SIGUSR1: busy loops for 16 s), with both limits, during test 40 on
@@ -72,7 +72,7 @@ One line per event: host time in ms, a tab, the kind, a tab, the detail. A summa
 | `core_restarted` | the core's counters went down: it started again with a fresh region; the new counters are reported from zero |
 | `counter_backwards` | a source's counter went down with no sender restart counted, within one run of the core |
 | `safe_state_missing` | an input is older than 700 ms and the core's mode is still normal after 300 ms |
-| `safe_state_stuck` | every input is current and the core's mode has been a safe state for 700 ms |
+| `safe_state_stuck` | every input is current and the core's mode has been a safe state for 1.9 s (the core takes a lost source back only after 1 s of it without a break) |
 | `test_tag` | the injection tag in a unit's accepted frames changed, with the unit, counter and sender time (followed per unit since 2026-11-27: a unit without a test, such as the gateway with its status frames, no longer looks like the end of another unit's test) |
 | `summary`, `auditor_started`, `auditor_stopped` | housekeeping |
 

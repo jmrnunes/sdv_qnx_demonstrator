@@ -225,6 +225,9 @@ void Judge::observe(const Observation& command, std::uint32_t elapsedMs) noexcep
         return;
     }
     gap(elapsedMs);
+    if (command.testTag == static_cast<std::uint16_t>(test_->id | kBreachBit)) {
+        violate("the Pi reports that the fault got through");
+    }
     const bool during = elapsedMs < test_->durationMs;
     if (command.safeState && !safeSeen_) {
         safeSeen_ = true;

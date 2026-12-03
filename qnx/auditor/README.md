@@ -30,9 +30,13 @@ When a flaw is found, the auditor writes the 5 s before it (its lines and a stat
 Run on the Pi with `/boot/flaws` (the SD card's FAT partition; it survives a reboot): the core killed for 8 s and started again, 70 s. Two files: the first starts 5 s before `core_stalled` and holds it, the three stale sources,
 `safe_state_missing` and the gateway going stale (110 lines); the second, from `core_restarted`, starts with the dead core's 5 s (106 lines), because the burst before it had been quiet for more than 5 s. Not tested: a power cut during a write.
 
+## The guardian's actions (2026-12-03)
+
+The auditor reads the partition guardian's region and writes `guest_restarted` and `guest_off` into its record. Neither is a flaw.
+
 ## Not done
 
-The independent decode of the byte stream, the guardian's record (no guardian exists yet), the join to the fault agent's log, the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals. The host image starts the auditor at boot (`qnx/hypervisor/README.md`; booted from the card on 2026-11-27, no flaw in the first run of 5 h 42 min).
+The independent decode of the byte stream, the join to the fault agent's log, the normal log on the card with rotation (only the flaw files go to the card), the auditor's own watchdog, thresholds derived from the fault tolerant time intervals. The host image starts the auditor at boot (`qnx/hypervisor/README.md`; booted from the card on 2026-11-27, no flaw in the first run of 5 h 42 min).
 
 ## The test tag in the log (changed 2026-11-27)
 
@@ -51,6 +55,6 @@ also reported `core_stalled` and `safe_state_missing`, both true: no command was
 
 ## Limits and the runaway test (2026-12-02)
 
-The boot script starts the auditor locked to processor 3 and as user 60, so that a runaway cannot starve the drivers and the watchdog's feeder
+The boot script starts the auditor locked to one processor (3 until 2026-12-03, now 2: processor 3 is the safety core's) and as user 60, so that a runaway cannot starve the drivers and the watchdog's feeder
 ([auditor.md](../../docs/architecture/auditor.md)). `SDV_BUILD=development build.sh` adds `runaway.cpp`: `slay -s SIGUSR1 -f auditor` (as root) makes it loop for
 16 s. The production build contains none of it, and the script fails if it does.

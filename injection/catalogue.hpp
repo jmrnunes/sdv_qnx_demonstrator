@@ -85,7 +85,12 @@ enum class PiFault : std::uint8_t {
     KillGuest,        // the Linux guest's virtual machine process is killed once
     FreezeGuest,      // that process is stopped; the host's watchdog has to replace it, or it is let go after the test's duration
     LoadOrdinary,     // every processor is kept busy at the priority of ordinary software, the Linux guest's included, sharing it round robin
-    UseUpMemory       // a program takes the free memory, all but kMemoryLeftMb, and holds it for the test's duration
+    UseUpMemory,      // a program takes the free memory, all but kMemoryLeftMb, and holds it for the test's duration
+    WriteFromLinux,   // the Linux guest is given the physical address of the safety data and writes false values there (qnx/hypervisor/linux-guest/fault_hook)
+    KillSerialDriver, // the process of the serial driver, through which the core hears and commands, is killed once
+    HangCore,         // the safety core's process is stopped, as by a hang that does not end it; if nothing has replaced it, it is let go after the test's duration
+    HangGuest,        // the Linux guest's machine is stopped for kGuestHangMs; the partition guardian has to have replaced it by then
+    BusyGuest         // a program inside the Linux guest takes all of its processor; the partition guardian has to restart the guest within the test
 };
 
 /* The rule of a test (judge.hpp). Every rule but KeepsCommanding also requires that the core's commands keep coming. */
@@ -131,6 +136,12 @@ struct Demands {
     bool hazard = false;
     bool rally = false;
 };
+
+/* How long test 63 holds the guest stopped before it looks whether the guardian has replaced it: twice the guardian's own limit for frames. */
+constexpr std::uint32_t kGuestHangMs = 6000U;
+
+/* Set in the test tag a command reports, beside the test's number, when the Pi found that a fault got through: the safety data was changed. */
+constexpr std::uint16_t kBreachBit = 0x8000U;
 
 constexpr std::uint32_t kReplayCounters = 100U;
 constexpr std::uint32_t kReplayMs = 5000U;
@@ -667,6 +678,21 @@ constexpr Test beside(std::uint16_t id, PiFault fault, std::uint16_t durationMs)
 
 constexpr const char* kCoreGoesOn = "commands never apart more than 0.39 s";
 
+/* The partition guardian's two limits on the Linux guest. The Pi reports a breach (kBreachBit) if the guest was not replaced in time. These two come first of
+ * their group: the guest has to be drawing when they start. */
+constexpr Test guestHangContained() noexcept
+{
+    // long enough for the guest to be back and listening again: the next test needs it (on the Pi the new guest draws about 28 s after the old one is ended)
+    Test t = beside(63U, PiFault::HangGuest, 45000U);
+    return texts(t, "Linux hang contained", "the guest is stopped for 6 s; 45 s watched", "the guest is replaced; commands go on", "FM-020");
+}
+
+constexpr Test guestBusyContained() noexcept
+{
+    Test t = beside(64U, PiFault::BusyGuest, 40000U);
+    return texts(t, "Linux processor hog", "a program in the guest takes its whole processor", "the guest is restarted; commands go on", "FM-020");
+}
+
 constexpr Test auditorCrashed() noexcept
 {
     return texts(beside(48U, PiFault::KillAuditor, 3000U), "Auditor crashed", "the fault agent ends it with SIGSEGV", kCoreGoesOn, "FM-002");
@@ -729,9 +755,29 @@ constexpr Test unsteadyThrottle() noexcept
     return texts(t, "Unsteady throttle, braking", "obstacle; throttle wavers 50 to 58 %, four times", "brakes and does not let go", "FM-048");
 }
 
+/* The non-safety guest attacks with everything it could ever know: the true physical address of the safety data. What is judged is the command, and the Pi
+ * reports a breach (kBreachBit) if the data changed. */
+constexpr Test writtenFromLinux() noexcept
+{
+    Test t = beside(60U, PiFault::WriteFromLinux, 5000U);
+    t.check = Check::FalseDemandNotUsed;
+    return texts(t, "Linux writes safety data", "the guest writes 70 % throttle at the data's address", "the data is unchanged and never commanded", "FM-014");
+}
+
+constexpr Test coreHangs() noexcept
+{
+    return texts(beside(62U, PiFault::HangCore, 3000U), "Safety core hangs", "the core's process is stopped, without ending", kCoreGoesOn, "FM-011");
+}
+
+/* The last test of the list: should the driver not come back, nothing after it could run. */
+constexpr Test serialDriverKilled() noexcept
+{
+    return texts(beside(61U, PiFault::KillSerialDriver, 6000U), "Serial driver killed", "the driver of the gateway's port is killed once", kCoreGoesOn, "FM-013");
+}
+
 }  // namespace catalogue
 
-constexpr std::size_t kTestCount = 58U;
+constexpr std::size_t kTestCount = 63U;
 
 /* In the order they run: group by group. */
 constexpr std::array<Test, kTestCount> kCatalogue{{
@@ -786,6 +832,8 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::loadBelow(),
     catalogue::loadAbove(),
     catalogue::falseDemand(),
+    catalogue::guestHangContained(),
+    catalogue::guestBusyContained(),
     catalogue::auditorCrashed(),
     catalogue::auditorRunaway(),
     catalogue::clusterKilled(),
@@ -793,6 +841,9 @@ constexpr std::array<Test, kTestCount> kCatalogue{{
     catalogue::guestFrozen(),
     catalogue::loadOrdinary(),
     catalogue::memoryUsedUp(),
+    catalogue::writtenFromLinux(),
+    catalogue::coreHangs(),
+    catalogue::serialDriverKilled(),
 }};
 
 /* The test with this identifier, or nullptr: identifier 0 means "no test". */

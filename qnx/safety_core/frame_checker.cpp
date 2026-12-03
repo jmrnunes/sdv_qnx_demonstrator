@@ -46,9 +46,14 @@ bool expectedLength(uint8_t unit, uint8_t type, size_t& length)
     return false;
 }
 
+bool believableRestart(uint32_t senderClockMs, uint64_t silentMs) noexcept
+{
+    return (silentMs >= kRestartLongSilenceMs) || ((silentMs >= kRestartSilenceMs) && (senderClockMs <= kRestartClockMs));
+}
+
 }  // namespace
 
-CheckResult FrameChecker::check(const sdv::link::Frame& frame)
+CheckResult FrameChecker::check(const sdv::link::Frame& frame, uint64_t nowMs)
 {
     if (frame.unit >= kTrackedUnits) {
         return refused(Reject::UnknownUnit);
@@ -65,6 +70,7 @@ CheckResult FrameChecker::check(const sdv::link::Frame& frame)
     }
 
     UnitTrack& track = tracks_[frame.unit];
+    const int64_t onTheWayMs = static_cast<int64_t>(nowMs) - static_cast<int64_t>(frame.timestampMs);
     CheckResult result = accepted(Verdict::Accepted);
     if (track.seen) {
         const bool timestampBackwards = frame.timestampMs < track.lastTimestampMs;
@@ -78,15 +84,29 @@ CheckResult FrameChecker::check(const sdv::link::Frame& frame)
             if (frame.counter > (track.lastCounter + 1U)) {
                 result = accepted(Verdict::AcceptedAfterGap, frame.counter - track.lastCounter - 1U);
             }
-        } else if (timestampBackwards) {
+        } else if (timestampBackwards && believableRestart(frame.timestampMs, nowMs - track.lastAtMs)) {
             result = accepted(Verdict::AcceptedAfterRestart);
         } else {
             return refused(Reject::Old);
         }
     }
+    if (!track.seen || (result.verdict == Verdict::AcceptedAfterRestart)) {
+        track.quickestMs = onTheWayMs;   // a sender that has just appeared has a clock of its own
+        track.driftFromMs = nowMs;
+    } else {
+        const uint64_t allowanceMs = (nowMs - track.driftFromMs) / kDriftPeriodMs;
+        track.quickestMs += static_cast<int64_t>(allowanceMs);
+        track.driftFromMs += allowanceMs * kDriftPeriodMs;
+        if (onTheWayMs < track.quickestMs) {
+            track.quickestMs = onTheWayMs;
+        } else if ((onTheWayMs - track.quickestMs) > kMaxExtraDelayMs) {
+            return refused(Reject::Late);
+        }
+    }
     track.seen = true;
     track.lastCounter = frame.counter;
     track.lastTimestampMs = frame.timestampMs;
+    track.lastAtMs = nowMs;
     return result;
 }
 

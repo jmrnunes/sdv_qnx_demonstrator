@@ -187,7 +187,7 @@ void Auditor::checkCore(const Region& region, uint64_t nowMs, std::vector<Event>
         if (goodModeSinceMs_ == 0U) {
             goodModeSinceMs_ = nowMs;
         }
-        if (!stuckReported_ && ((nowMs - goodModeSinceMs_) > kJudgeMs)) {
+        if (!stuckReported_ && ((nowMs - goodModeSinceMs_) > kStuckMs)) {
             stuckReported_ = true;
             add(events, nowMs, "safe_state_stuck", format("every input is current and the core's command mode has been '%s' for %llu ms", modeName(mode), ull(nowMs - goodModeSinceMs_)));
         }

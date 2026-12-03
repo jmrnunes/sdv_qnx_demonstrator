@@ -15,6 +15,9 @@ mirror and checks their checksums. Debian's kernel is GPL-2.0, busybox GPL-2.0; 
 
 `make_initramfs.py` builds the initramfs without root rights; `init` is its first process and runs the experiment.
 
+With `SDV_BUILD=development ./make_linux_guest.sh ...` the guest also holds `fault_hook`, its part of [fault injection](../../../docs/architecture/fault_injection.md)
+tests 60 and 64; without it the guest has no test code, and those tests are reported as not run.
+
 ## The device tree (needs the Pi)
 
 `qvm` generates the guest's device tree itself, but it describes a GICv3 interrupt controller and the Pi 4 has a GICv2:

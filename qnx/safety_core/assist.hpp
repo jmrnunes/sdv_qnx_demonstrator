@@ -14,6 +14,9 @@ namespace sdv::core {
 
 constexpr uint8_t kButtonRally = 0x04U;   // of the remote demands: tolerate a steady slide
 
+/* What the safety functions did in a command they were applied to, as the shared region tells it. */
+AssistReport reportOf(const DriveCommand& command) noexcept;
+
 class Assist {
 public:
     /* Changes the command decided for this cycle. `nowMs` is the host's monotonic clock. */

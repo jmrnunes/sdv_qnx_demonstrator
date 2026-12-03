@@ -24,6 +24,7 @@
 #include <utility>
 #include <vector>
 
+#include "../guardian/guardian_state.hpp"
 #include "auditor.hpp"
 #include "flaw_recorder.hpp"
 #ifdef SDV_FAULT_INJECTION
@@ -73,6 +74,22 @@ const sdv::core::Region* mapRegion()
         return nullptr;
     }
     return region;
+}
+
+/* The partition guardian's region, read-only; nullptr while there is none. */
+const sdv::guardian::State* mapGuardian()
+{
+    const int fd = shm_open(sdv::guardian::kStateName, O_RDONLY, 0);
+    if (fd < 0) {
+        return nullptr;
+    }
+    struct stat info{};
+    void* mapped = MAP_FAILED;
+    if ((fstat(fd, &info) == 0) && (info.st_size >= static_cast<off_t>(sizeof(sdv::guardian::State)))) {
+        mapped = mmap(nullptr, sizeof(sdv::guardian::State), PROT_READ, MAP_SHARED, fd, 0);
+    }
+    close(fd);
+    return (mapped == MAP_FAILED) ? nullptr : static_cast<const sdv::guardian::State*>(mapped);
 }
 
 std::string makeLine(uint64_t hostMs, const char* kind, const char* detail)
@@ -179,6 +196,12 @@ int main(int argc, char** argv)
     uint64_t nextAttachMs = startMs;
     uint64_t nextTraceMs = startMs;
 
+    const sdv::guardian::State* guardian = nullptr;
+    uint64_t nextGuardianMs = startMs;
+    uint32_t guardianRestarts = 0U;
+    bool guestOff = false;
+    bool guardianRead = false;   // what the guardian had already done when it was first read is noted as such, not as new: this auditor may have been restarted
+
     // One line goes to the log (unless it is a trace line), then to the recorder, and what the recorder asks for goes to the disk.
     auto record = [&](uint64_t hostMs, const char* kind, const std::string& detail, bool toLog, bool flaw) {
         if (toLog) {
@@ -218,6 +241,28 @@ int main(int argc, char** argv)
         auditor.observe(*region, nowMs, events);
         for (const sdv::auditor::Event& event : events) {
             record(event.hostMs, event.kind.c_str(), event.detail, true, sdv::auditor::isFlaw(event.kind));
+        }
+        if ((guardian == nullptr) && (nowMs >= nextGuardianMs)) {   // what the partition guardian did, for the same record
+            guardian = mapGuardian();
+            nextGuardianMs = nowMs + kAttachRetryMs;
+        }
+        if ((guardian != nullptr) && (guardian->magic.load(std::memory_order_acquire) == sdv::guardian::kStateMagic)) {
+            const uint32_t restarts = guardian->restarts.load(std::memory_order_acquire);
+            const bool off = guardian->off.load(std::memory_order_relaxed) != 0U;
+            if (!guardianRead) {
+                guardianRead = true;
+                guardianRestarts = restarts;
+                guestOff = off;
+                record(nowMs, "guardian_attached", "restarts so far " + std::to_string(restarts) + (off ? ", the guest switched off" : ""), true, false);
+            }
+            if (restarts > guardianRestarts) {
+                record(nowMs, "guest_restarted", "by the guardian, restart " + std::to_string(restarts) + ", reason " + std::to_string(guardian->lastReason.load()), true, false);
+            }
+            guardianRestarts = restarts;
+            if (off && !guestOff) {
+                record(nowMs, "guest_off", "the guardian switched the Linux guest off, reason " + std::to_string(guardian->lastReason.load()), true, false);
+            }
+            guestOff = off;
         }
         if (nowMs >= nextSummaryMs) {
             nextSummaryMs = nowMs + kSummaryPeriodMs;

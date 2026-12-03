@@ -2,6 +2,7 @@
 # Assemble the Linux guest folder for the SD card: the kernel, a busybox initramfs with this project's init, and the
 # configuration. Usage: make_linux_guest.sh <cache_dir from fetch_linux_guest.sh> <out_dir> [ui_build_dir [track]]
 #   ui_build_dir: where ui/build_ui.sh put lx_ui; it is added to the image as /bin/lx_ui.
+#   With SDV_BUILD=development the guest also gets fault_hook, its part of fault injection test 60; without it, it has no test code.
 #   track: a .mp3 or .wav file for the music application (docs/studies/S11); it is added as /music/track.mp3 or /music/track.wav, with
 #          /music/track.title, the title the application shows: the first line of <track without extension>.title if that file exists,
 #          else the file name without extension, "-" and "_" as spaces and a capital first letter (S13).
@@ -21,6 +22,8 @@ if [ -n "$TRACK" ]; then
   else STEM=$(basename "${TRACK%.*}"); STEM=${STEM//[-_]/ }; echo "${STEM^}" > "$TITLEFILE"; fi
   EXTRA+=("music/track.title=$TITLEFILE")
 fi
+# SDV_BUILD=development: the guest's part of the fault injection's test code; the default, production, has none of it
+[ "${SDV_BUILD:-production}" = development ] && EXTRA+=("bin/fault_hook=$HERE/fault_hook")
 python3 "$HERE/make_initramfs.py" "$CACHE/busybox" "$HERE/init" "$OUT/initramfs.cpio.gz" "${EXTRA[@]}"
 cp "$HERE/../guests/linux-guest/linux_guest.qvmconf" "$OUT/"
 ls -la "$OUT"

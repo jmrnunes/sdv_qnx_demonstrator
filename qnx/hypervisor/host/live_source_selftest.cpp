@@ -10,6 +10,8 @@
 #include <new>
 #include <string>
 
+#include "../ui/guest/vehicle_reader.hpp"
+#include "guest_view.hpp"
 #include "live_source.hpp"
 
 using namespace sdv::core;
@@ -50,6 +52,93 @@ Region& filled(uint64_t atMs, uint8_t lights, uint8_t warnings, uint16_t speedMm
     r.steeringPct = -20;
     publish(region.remote, r, atMs);
     return region;
+}
+
+/* The guardian's switching off is told to the driver, below the safety messages. */
+void testInfotainmentOff()
+{
+    std::string message;
+    const ClusterState off = sdv::host::toClusterState(filled(1000U, 0U, 0U, 0U), 1010U, 0.1, ClusterState{}, message, true);
+    check(std::string(off.message) == "INFOTAINM. OFF", "infotainment switched off: the cluster says so");
+    check(off.liveData && !ClusterState{}.liveData, "a state read from the core is marked as live data, so that the footer does not call it random");
+    std::string other;
+    const ClusterState braking = sdv::host::toClusterState(filled(1000U, 0x10U, 0U, 0U), 1010U, 0.1, ClusterState{}, other, true);
+    check(std::string(braking.message) == "BRAKING", "infotainment switched off: braking is still shown first");
+}
+
+/* The safety functions on the cluster, from what the core says it did. */
+void testTelltales()
+{
+    using sdv::cluster::Telltale;
+    const auto shown = [](const AssistReport& report, uint64_t atMs, uint64_t nowMs) {
+        Region& region = filled(nowMs - 10U, 0U, 0U, 5000U);
+        publish(region.assist, report, atMs);
+        static std::string message;
+        return sdv::host::toClusterState(region, nowMs, 0.1, ClusterState{}, message);
+    };
+    AssistReport braking;
+    braking.emergencyBraking = 1U;
+    ClusterState s = shown(braking, 5000U, 5010U);
+    check((s.emergencyBraking == Telltale::Acting) && (s.stability == Telltale::Quiet) && (std::string(s.message) == "AEB BRAKING"), "emergency braking: its telltale and message");
+    AssistReport sliding;
+    sliding.stabilityActing = 1U;
+    s = shown(sliding, 5000U, 5010U);
+    check((s.stability == Telltale::Acting) && (std::string(s.message) == "STABILITY ACT"), "the stability control acting: its telltale and message");
+    AssistReport blind;
+    blind.emergencyUnavailable = 1U;
+    blind.stabilityUnavailable = 1U;
+    s = shown(blind, 5000U, 5010U);
+    check((s.emergencyBraking == Telltale::Unavailable) && (s.stability == Telltale::Unavailable) && (std::string(s.message) == "AEB OFF"),
+          "functions that cannot act are shown as such");
+    s = shown(braking, 1000U, 5010U);
+    check(s.emergencyBraking == Telltale::Quiet, "an old report of the core lights nothing");
+}
+
+/* What Linux is given of the vehicle. */
+void testGuestView()
+{
+    Region& region = filled(1000U, 0U, 0U, 0U);
+    MotionState motion;
+    motion.validity = kMotionAccelValid;
+    motion.accelCmPerS2 = {150, -80, 0};
+    motion.pitchDeciDeg = 25;
+    motion.rollDeciDeg = -40;
+    publish(region.motion, motion, 1000U);
+    shm_vehicle view{};
+    sdv::host::updateGuestView(&region, 1100U, view);
+    check((view.valid == 1U) && (view.accel_x_cm_s2 == 150) && (view.accel_y_cm_s2 == -80) && (view.pitch_deci_deg == 25) && (view.roll_deci_deg == -40) &&
+              ((view.sequence & 1U) == 0U) && (view.beat == 1U),
+          "guest view: current motion data is copied, as one whole update");
+    sdv::host::updateGuestView(&region, 1000U + sdv::host::kViewStaleMs + 1U, view);
+    check((view.valid == 0U) && (view.accel_x_cm_s2 == 0) && (view.beat == 2U), "guest view: old data is not passed on");
+    view.sequence = 7U;   // left odd by a writer that was ended halfway
+    sdv::host::updateGuestView(nullptr, 1100U, view);
+    check((view.valid == 0U) && ((view.sequence & 1U) == 0U), "guest view: without the core nothing is current, and the number is even again");
+}
+
+/* Both ends of the way to the screen: what the host writes is what the guest's attitude screen is given. */
+void testVehicleReader()
+{
+    using sdv::ui::AttitudeData;
+    using sdv::ui::AttitudeSource;
+    Region& region = filled(1000U, 0U, 0U, 0U);
+    MotionState motion;
+    motion.validity = kMotionAccelValid;
+    motion.accelCmPerS2 = {98, 196, 0};
+    motion.pitchDeciDeg = 30;
+    motion.rollDeciDeg = -50;
+    publish(region.motion, motion, 1000U);
+    shm_vehicle view{};
+    sdv::ui::VehicleReader reader(view);
+    check((view.magic == SHM_VEHICLE_MAGIC) && (reader.read(0.0).source == AttitudeSource::NoData), "reader: it marks its region ready, and has no data before the host writes");
+    sdv::host::updateGuestView(&region, 1010U, view);
+    const AttitudeData a = reader.read(0.1);
+    check((a.source == AttitudeSource::Vehicle) && near(a.pitch, 3.0) && near(a.roll, -5.0) && near(a.longitudinal, 0.1) && near(a.lateral, -0.2),
+          "reader: degrees and g, the acceleration to the left shown as negative sideways");
+    check(reader.read(0.1 + sdv::ui::VehicleReader::kSilentS - 0.05).source == AttitudeSource::Vehicle, "reader: a short pause of the host is bridged");
+    check(reader.read(0.2 + sdv::ui::VehicleReader::kSilentS).source == AttitudeSource::NoData, "reader: a host that stops writing leaves no data on the screen");
+    sdv::host::updateGuestView(nullptr, 1020U, view);
+    check(reader.read(2.0).source == AttitudeSource::NoData, "reader: the host saying there is nothing current shows no data");
 }
 
 /* The reader and a region that is not there yet, on the real shared memory of the machine that runs the test. */
@@ -146,6 +235,10 @@ int main()
         const ClusterState s = sdv::host::toClusterState(filled(10000, 0, 0, 1000), 10100, 3600.0, previous, text);
         check(near(s.tripKm, 1.0 + 3.6), "the trip distance accumulates: 3.6 km/h for an hour adds 3.6 km");
     }
+    testInfotainmentOff();
+    testTelltales();
+    testGuestView();
+    testVehicleReader();
     testAttach();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;

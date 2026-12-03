@@ -107,6 +107,8 @@ void testRules()
     check(verdict(15U, [](Observation& o, uint32_t t) { if (t >= 1500U && t < 1750U) { o.throttlePct = 30U; o.brakePct = 0U; } }).empty(),
           "a command that still shows the earlier demand, within 0.3 s of a change, is not judged");
     broken(23U, "a demand written by another program was commanded", [](Observation& o, uint32_t t) { if (t > 500U && t < 600U) { o.throttlePct = kFalseThrottlePct; } });
+    broken(60U, "the Pi reports that the fault got through", [](Observation& o, uint32_t t) { if (t > 500U && t < 600U) { o.testTag = static_cast<uint16_t>(60U | kBreachBit); } });
+    broken(60U, "a demand written by another program was commanded", [](Observation& o, uint32_t t) { if (t > 500U && t < 600U) { o.throttlePct = kFalseThrottlePct; } });
     const auto withHole = [](uint32_t fromMs, uint32_t toMs, uint32_t endMs) {   // test 20 with no command between the two times
         Judge judge;
         judge.begin(*findTest(20U));

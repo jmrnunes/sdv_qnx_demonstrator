@@ -27,6 +27,7 @@
 
 #include "agent_logic.hpp"
 #include "fault_report.hpp"
+#include "linux_attack.hpp"
 #include "other_faults.hpp"
 #include "vehicle_state.hpp"
 
@@ -211,6 +212,22 @@ private:
     bool seenEven_ = false;
 };
 
+/* The number to note for `code`: for the faults whose outcome only the Pi sees it depends on what has happened. */
+uint16_t toReport(const sdv::fault::LinuxAttack& linuxAttack, const sdv::fault::Frozen& hungGuest, const sdv::fault::Frozen& busyGuest, uint16_t code) noexcept
+{
+    const sdv::injection::Test* const test = sdv::injection::findTest(code);
+    switch ((test != nullptr) ? test->piFault : PiFault::None) {
+        case PiFault::WriteFromLinux:
+            return linuxAttack.report(code);
+        case PiFault::HangGuest:
+            return hungGuest.report(code);
+        case PiFault::BusyGuest:
+            return busyGuest.report(code);
+        default:
+            return code;
+    }
+}
+
 const char* nameOf(PiFault fault) noexcept
 {
     switch (fault) {
@@ -236,6 +253,16 @@ const char* nameOf(PiFault fault) noexcept
             return "loading every processor at the priority of ordinary software";
         case PiFault::UseUpMemory:
             return "using up the free memory";
+        case PiFault::WriteFromLinux:
+            return "having the Linux guest write at the safety data";
+        case PiFault::KillSerialDriver:
+            return "killing the serial driver";
+        case PiFault::HangCore:
+            return "stopping the safety core as a hang would";
+        case PiFault::HangGuest:
+            return "stopping the Linux guest, for the guardian to replace";
+        case PiFault::BusyGuest:
+            return "having a program in the Linux guest take its processor";
         case PiFault::None:
             break;
     }
@@ -261,7 +288,11 @@ int main(int argc, char** argv)
 
     sdv::fault::AgentLogic logic;
     FalseDemand falseDemand;
-    sdv::fault::FrozenGuest frozen;
+    sdv::fault::Frozen frozenGuest{"qvm", sdv::fault::kGuestMark, "Linux guest"};
+    sdv::fault::Frozen frozenCore{"safety_core", nullptr, "safety core"};
+    sdv::fault::Frozen hungGuest{"qvm", sdv::fault::kGuestMark, "hung Linux guest"};
+    sdv::fault::Frozen busyGuest{"qvm", sdv::fault::kGuestMark, "busy Linux guest", false};
+    sdv::fault::LinuxAttack linuxAttack;
     const Region* region = nullptr;
     const uint64_t startMs = monotonicMs();
     for (;;) {
@@ -272,8 +303,9 @@ int main(int argc, char** argv)
         const bool readable = (region != nullptr) && sdv::core::looksValid(*region);
         const uint16_t code = readable ? sdv::core::activeTestCode(*region, nowMs, kCodeMaxAgeMs) : static_cast<uint16_t>(0U);
         const sdv::fault::AgentLogic::Step step = logic.poll(code, nowMs);
-        if ((step.report != 0U) && ((step.start == PiFault::None) || (step.start == PiFault::KillCore))) {
-            sdv::fault::note(*report, step.report, nowMs);   // before a fault that stops the core
+        const bool stopsTheCore = (step.start == PiFault::KillCore) || (step.start == PiFault::HangCore) || (step.start == PiFault::KillSerialDriver);
+        if ((step.report != 0U) && ((step.start == PiFault::None) || stopsTheCore)) {
+            sdv::fault::note(*report, toReport(linuxAttack, hungGuest, busyGuest, step.report), nowMs);   // before a fault that stops the core
         }
         if (step.start != PiFault::None) {
             std::printf("fault_agent: %llu ms: test %u: %s\n", static_cast<unsigned long long>(nowMs), static_cast<unsigned>(code), nameOf(step.start));
@@ -307,10 +339,25 @@ int main(int argc, char** argv)
                     done = sdv::fault::signalProcess("qvm", sdv::fault::kGuestMark, SIGKILL);
                     break;
                 case PiFault::FreezeGuest:
-                    done = frozen.start(nowMs + step.durationMs);
+                    done = frozenGuest.start(nowMs + step.durationMs);
                     break;
                 case PiFault::UseUpMemory:
                     done = sdv::fault::useUpMemory(step.durationMs);
+                    break;
+                case PiFault::WriteFromLinux:
+                    done = readable && linuxAttack.start(*region);
+                    break;
+                case PiFault::KillSerialDriver:
+                    done = sdv::fault::signalProcess("devc-serusb", nullptr, SIGKILL);
+                    break;
+                case PiFault::HangCore:
+                    done = frozenCore.start(nowMs + step.durationMs);
+                    break;
+                case PiFault::HangGuest:
+                    done = hungGuest.start(nowMs + sdv::injection::kGuestHangMs);
+                    break;
+                case PiFault::BusyGuest:
+                    done = busyGuest.start(nowMs + step.durationMs) && linuxAttack.startBusy();
                     break;
                 case PiFault::None:
                     break;
@@ -318,12 +365,18 @@ int main(int argc, char** argv)
             if (!done) {
                 std::printf("fault_agent: that could not be done: nothing is reported\n");
                 logic.abandon();
-            } else if (step.start != PiFault::KillCore) {
-                sdv::fault::note(*report, step.report, monotonicMs());
+            } else if (!stopsTheCore) {
+                sdv::fault::note(*report, toReport(linuxAttack, hungGuest, busyGuest, step.report), monotonicMs());
             }
             std::fflush(stdout);
         }
-        frozen.poll(monotonicMs());
+        frozenGuest.poll(monotonicMs());
+        frozenCore.poll(monotonicMs());
+        hungGuest.poll(monotonicMs());
+        busyGuest.poll(monotonicMs());
+        if (readable) {
+            linuxAttack.poll(*region);
+        }
         falseDemand.poll(monotonicMs());
         if ((seconds > 0) && (nowMs >= (startMs + (static_cast<uint64_t>(seconds) * 1000U)))) {
             break;

@@ -140,6 +140,20 @@ void dialArc(const Canvas& g, const Fonts& fonts, int cx, int cy)
     }
 }
 
+/* What the screen says about where its values come from. */
+const char* sourceNote(AttitudeSource source) noexcept
+{
+    switch (source) {
+        case AttitudeSource::Vehicle:
+            return "vehicle data, copied by QNX; no heading";
+        case AttitudeSource::NoData:
+            return "NO VEHICLE DATA";
+        case AttitudeSource::Simulated:
+            break;
+    }
+    return "simulated data: no sensor is connected";
+}
+
 /* A small vehicle outline, side view or rear view, turned by `deg`. */
 void car(const Canvas& canvas, double cx, double cy, double deg, bool sideView, Colour c)
 {
@@ -202,7 +216,9 @@ void AttitudeApp::touchUp() {}
 
 void AttitudeApp::tick(double now, double /*dt*/)
 {
-    data_ = simulate(now);   // until a sensor is connected
+    if (!fed_) {
+        data_ = simulate(now);   // no host gives the vehicle's data (the laptop's renders)
+    }
 }
 
 void AttitudeApp::prepare(const Fonts& fonts)
@@ -328,37 +344,39 @@ void AttitudeApp::drawHorizon(const Canvas& canvas, const Fonts& fonts) const
     b.disc(static_cast<float>(cx + (clampValue(a.lateral / 0.5, -1.0, 1.0) * 76.0)), ballY, 10.0F, kText);
     /* The heading tape along the bottom: 8 pixels per degree, ticks every 5. */
     b.rect(0, kBoxH - 44, kBoxW, 44, rgb(10U, 13U, 22U));
-    for (int d = static_cast<int>(std::floor(a.heading - 42.0)); d <= static_cast<int>(std::ceil(a.heading + 42.0)); ++d) {
-        if ((d % 5) != 0) {
-            continue;
-        }
-        const int x = static_cast<int>(cx + ((static_cast<double>(d) - a.heading) * 8.0));
-        const int dd = ((d % 360) + 360) % 360;
-        const bool major = (dd % 10) == 0;
-        b.rect(x - 1, kBoxH - 44, 2, major ? 14 : 8, kText);
-        if (major) {
-            TextBuffer<8> t;
-            const char* card = nullptr;
-            if (dd == 0) {
-                card = "N";
-            } else if (dd == 90) {
-                card = "E";
-            } else if (dd == 180) {
-                card = "S";
-            } else if (dd == 270) {
-                card = "W";
-            } else {
-                // not a cardinal point: the number
+    if (a.source == AttitudeSource::Simulated) {   // the vehicle's data holds no heading: an empty band
+        for (int d = static_cast<int>(std::floor(a.heading - 42.0)); d <= static_cast<int>(std::ceil(a.heading + 42.0)); ++d) {
+            if ((d % 5) != 0) {
+                continue;
             }
-            if (card != nullptr) {
-                t.append(card);
-            } else {
-                t.appendInt(dd / 10, 2);
+            const int x = static_cast<int>(cx + ((static_cast<double>(d) - a.heading) * 8.0));
+            const int dd = ((d % 360) + 360) % 360;
+            const bool major = (dd % 10) == 0;
+            b.rect(x - 1, kBoxH - 44, 2, major ? 14 : 8, kText);
+            if (major) {
+                TextBuffer<8> t;
+                const char* card = nullptr;
+                if (dd == 0) {
+                    card = "N";
+                } else if (dd == 90) {
+                    card = "E";
+                } else if (dd == 180) {
+                    card = "S";
+                } else if (dd == 270) {
+                    card = "W";
+                } else {
+                    // not a cardinal point: the number
+                }
+                if (card != nullptr) {
+                    t.append(card);
+                } else {
+                    t.appendInt(dd / 10, 2);
+                }
+                fonts.sub.drawCentered(b, static_cast<float>(x), static_cast<float>(kBoxH - 14), (card != nullptr) ? kAccent : kText, t.c_str());
             }
-            fonts.sub.drawCentered(b, static_cast<float>(x), static_cast<float>(kBoxH - 14), (card != nullptr) ? kAccent : kText, t.c_str());
         }
+        b.triangle(fx, static_cast<float>(kBoxH - 44), fx - 9.0F, static_cast<float>(kBoxH - 44 + 14), fx + 9.0F, static_cast<float>(kBoxH - 44 + 14), kAccent);
     }
-    b.triangle(fx, static_cast<float>(kBoxH - 44), fx - 9.0F, static_cast<float>(kBoxH - 44 + 14), fx + 9.0F, static_cast<float>(kBoxH - 44 + 14), kAccent);
     const Colour frameColour = (levelColour(warn) == kText) ? kDim : levelColour(warn);
     canvas.frame(kBoxX - 2, kBoxY - 2, kBoxW + 4, kBoxH + 4, 2, frameColour);
 }
@@ -366,22 +384,31 @@ void AttitudeApp::drawHorizon(const Canvas& canvas, const Fonts& fonts) const
 void AttitudeApp::drawReadouts(const Canvas& canvas, const Fonts& fonts) const
 {
     const AttitudeData& a = data_;
-    readout(canvas, fonts, 110, "Pitch", degreesText(a.pitch, 1, true).c_str(), levelColour(warnLevel(a.pitch)));
-    readout(canvas, fonts, 220, "Roll", degreesText(a.roll, 1, true).c_str(), levelColour(warnLevel(a.roll)));
-    readout(canvas, fonts, 330, "Heading", degreesText(a.heading, 0, false).c_str(), kText);
+    const bool known = a.source != AttitudeSource::NoData;   // without data no value is shown, not even a zero
+    readout(canvas, fonts, 110, "Pitch", known ? degreesText(a.pitch, 1, true).c_str() : "--", levelColour(warnLevel(a.pitch)));
+    readout(canvas, fonts, 220, "Roll", known ? degreesText(a.roll, 1, true).c_str() : "--", levelColour(warnLevel(a.roll)));
+    readout(canvas, fonts, 330, "Heading", (a.source == AttitudeSource::Simulated) ? degreesText(a.heading, 0, false).c_str() : "--", kText);
     TextBuffer<40> b;
-    b.appendFixed(a.lateral, 2, true).append(" g");
+    if (known) {
+        b.appendFixed(a.lateral, 2, true).append(" g");
+    } else {
+        b.append("--");
+    }
     static_cast<void>(fonts.sub.draw(canvas, static_cast<float>(kReadX), 450.0F, kDim, "Sideways"));
     static_cast<void>(fonts.item.draw(canvas, static_cast<float>(kReadX + 150), 450.0F, kText, b.c_str()));
     TextBuffer<40> c;
-    c.appendFixed(a.longitudinal, 2, true).append(" g");
+    if (known) {
+        c.appendFixed(a.longitudinal, 2, true).append(" g");
+    } else {
+        c.append("--");
+    }
     static_cast<void>(fonts.sub.draw(canvas, static_cast<float>(kReadX), 490.0F, kDim, "Forward"));
     static_cast<void>(fonts.item.draw(canvas, static_cast<float>(kReadX + 150), 490.0F, kText, c.c_str()));
     const int w = worstLevel(a);
     if (w != 0) {
         static_cast<void>(fonts.item.draw(canvas, static_cast<float>(kReadX), 560.0F, levelColour(w), limitWord(w)));
     }
-    static_cast<void>(fonts.note.draw(canvas, static_cast<float>(kReadX), 640.0F, kDim, "simulated data: no sensor is connected yet"));
+    static_cast<void>(fonts.note.draw(canvas, static_cast<float>(kReadX), 640.0F, (a.source == AttitudeSource::NoData) ? levelColour(1) : kDim, sourceNote(a.source)));
 }
 
 void AttitudeApp::drawRawBackground(const Canvas& g, const Fonts& fonts)
@@ -431,17 +458,21 @@ void AttitudeApp::drawRaw(const Canvas& canvas, const Fonts& fonts) const
     const int vy = cy + kDialRadius + 44;
     const double hd = (a.heading * kPi) / 180.0;         // heading
     int cx = kDialCx[0];
-    canvas.line(static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(cx + (96.0 * std::sin(hd))), static_cast<float>(cy - (96.0 * std::cos(hd))), 5.0F, kAccent);
+    const bool haveHeading = a.source == AttitudeSource::Simulated;
+    if (haveHeading) {
+        canvas.line(static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(cx + (96.0 * std::sin(hd))), static_cast<float>(cy - (96.0 * std::cos(hd))), 5.0F, kAccent);
+    }
     canvas.disc(static_cast<float>(cx), static_cast<float>(cy), 8.0F, kAccent);
-    fonts.num.drawCentered(canvas, static_cast<float>(cx), static_cast<float>(vy), kText, degreesText(a.heading, 0, false).c_str());
+    fonts.num.drawCentered(canvas, static_cast<float>(cx), static_cast<float>(vy), kText, haveHeading ? degreesText(a.heading, 0, false).c_str() : "--");
     const Colour pc = levelColour(warnLevel(a.pitch));   // pitch and roll
     const Colour rc = levelColour(warnLevel(a.roll));
     car(canvas, kDialCx[1], cy + 6, -clampValue(a.pitch, -kRangeDegrees, kRangeDegrees), true, pc);
     needle(canvas, kDialCx[1], cy, a.pitch, pc);
-    fonts.num.drawCentered(canvas, static_cast<float>(kDialCx[1]), static_cast<float>(vy), pc, degreesText(a.pitch, 1, true).c_str());
+    const bool known = a.source != AttitudeSource::NoData;
+    fonts.num.drawCentered(canvas, static_cast<float>(kDialCx[1]), static_cast<float>(vy), pc, known ? degreesText(a.pitch, 1, true).c_str() : "--");
     car(canvas, kDialCx[2], cy + 6, clampValue(a.roll, -kRangeDegrees, kRangeDegrees), false, rc);
     needle(canvas, kDialCx[2], cy, a.roll, rc);
-    fonts.num.drawCentered(canvas, static_cast<float>(kDialCx[2]), static_cast<float>(vy), rc, degreesText(a.roll, 1, true).c_str());
+    fonts.num.drawCentered(canvas, static_cast<float>(kDialCx[2]), static_cast<float>(vy), rc, known ? degreesText(a.roll, 1, true).c_str() : "--");
     cx = kDialCx[3];                                     // acceleration: the dot moves the way the vehicle accelerates
     double dx = (a.lateral / kAccelRange) * 100.0;
     double dy = (-a.longitudinal / kAccelRange) * 100.0;
@@ -453,13 +484,17 @@ void AttitudeApp::drawRaw(const Canvas& canvas, const Fonts& fonts) const
     canvas.line(static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(cx + dx), static_cast<float>(cy + dy), 3.0F, kDim);
     canvas.disc(static_cast<float>(cx + dx), static_cast<float>(cy + dy), 11.0F, kAccent);
     TextBuffer<40> g;
-    g.appendFixed(std::hypot(a.lateral, a.longitudinal), 2).append(" g");
+    if (known) {
+        g.appendFixed(std::hypot(a.lateral, a.longitudinal), 2).append(" g");
+    } else {
+        g.append("--");
+    }
     fonts.num.drawCentered(canvas, static_cast<float>(cx), static_cast<float>(vy), kText, g.c_str());
     const int w = worstLevel(a);
     if (w != 0) {
         static_cast<void>(fonts.item.draw(canvas, 1000.0F, 620.0F, levelColour(w), limitWord(w)));
     }
-    static_cast<void>(fonts.note.draw(canvas, 150.0F, 660.0F, kDim, "simulated data: no sensor is connected yet"));
+    static_cast<void>(fonts.note.draw(canvas, 150.0F, 660.0F, (a.source == AttitudeSource::NoData) ? levelColour(1) : kDim, sourceNote(a.source)));
 }
 
 }  // namespace sdv::ui

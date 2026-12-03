@@ -11,6 +11,7 @@
 #include <string>
 
 #include "../ui/cluster/cluster_scene.hpp"
+#include "../../guardian/guardian_state.hpp"
 #include "../../safety_core/vehicle_state.hpp"
 
 namespace sdv::host {
@@ -21,7 +22,7 @@ constexpr uint64_t kAttachRetryMs = 500U;  // how often a missing region is look
 /* The cluster state for the region contents at `nowMs` (the host's monotonic clock, the one `publishedAtMs` uses). `previous` carries what accumulates
  * (trip distance, frame count) and `dtS` is the time since the last call. Pure: no I/O, so it is tested on the laptop. */
 sdv::cluster::ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, double dtS, const sdv::cluster::ClusterState& previous,
-                                          std::string& messageStorage);
+                                          std::string& messageStorage, bool infotainmentOff = false);
 
 class LiveSource {
 public:
@@ -32,8 +33,11 @@ public:
 private:
     /* Maps the region read-only. False if it does not exist yet, is still being made, or is not one the core wrote. */
     bool attach();
+    /* True if the partition guardian says it has switched the infotainment off. */
+    bool infotainmentOff();
 
     const sdv::core::Region* region_ = nullptr;
+    const sdv::guardian::State* guardian_ = nullptr;
     uint64_t nextAttachMs_ = 0U;
     bool waitingReported_ = false;
     sdv::cluster::ClusterState state_{};

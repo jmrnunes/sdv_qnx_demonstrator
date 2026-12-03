@@ -4,5 +4,5 @@ set -euo pipefail
 HERE=$(dirname "$(realpath "$0")"); OUT=$(realpath -m "${1:-${TMPDIR:-/tmp}/sdv_build_live}"); mkdir -p "$OUT"
 STRICT="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wold-style-cast -Werror"
 cd "$HERE"
-g++ $STRICT -o "$OUT/live_source_selftest" live_source_selftest.cpp live_source.cpp ../../safety_core/vehicle_state.cpp 2>&1 | head -30
+g++ $STRICT -o "$OUT/live_source_selftest" live_source_selftest.cpp live_source.cpp guest_view.cpp ../ui/guest/vehicle_reader.cpp ../../safety_core/vehicle_state.cpp 2>&1 | head -30
 "$OUT/live_source_selftest"

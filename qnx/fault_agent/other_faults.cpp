@@ -135,10 +135,11 @@ bool signalProcess(const char* program, const char* argument, int signal) noexce
     return sent;
 }
 
-bool FrozenGuest::start(std::uint64_t untilMs) noexcept
+bool Frozen::start(std::uint64_t untilMs) noexcept
 {
-    const pid_t pid = find("qvm", kGuestMark, 0);
-    if ((pid == 0) || (kill(pid, SIGSTOP) != 0)) {
+    outcome_ = Outcome::Pending;
+    const pid_t pid = find(program_, argument_, 0);
+    if ((pid == 0) || (stops_ && (kill(pid, SIGSTOP) != 0))) {
         return false;
     }
     pid_ = pid;
@@ -146,19 +147,35 @@ bool FrozenGuest::start(std::uint64_t untilMs) noexcept
     return true;
 }
 
-void FrozenGuest::poll(std::uint64_t nowMs) noexcept
+void Frozen::poll(std::uint64_t nowMs) noexcept
 {
-    if ((pid_ == 0) || (nowMs < untilMs_)) {
+    if ((pid_ == 0) || (stops_ && (nowMs < untilMs_))) {
         return;
     }
-    if (is(pid_, "qvm", kGuestMark)) {   // still the same guest: nothing replaced it
-        static_cast<void>(kill(pid_, SIGCONT));
-        std::printf("fault_agent: the frozen Linux guest was not replaced and has been let go\n");
+    const bool there = is(pid_, program_, argument_);
+    if (there && (nowMs < untilMs_)) {
+        return;
+    }
+    if (there) {   // still the same process: nothing replaced it
+        if (stops_) {
+            static_cast<void>(kill(pid_, SIGCONT));
+        }
+        outcome_ = Outcome::Left;
+        std::printf("fault_agent: the %s was not replaced%s\n", what_, stops_ ? " and has been let go" : "");
     } else {
-        std::printf("fault_agent: the frozen Linux guest has been replaced\n");
+        outcome_ = Outcome::Replaced;
+        std::printf("fault_agent: the %s has been replaced\n", what_);
     }
     std::fflush(stdout);
     pid_ = 0;
+}
+
+std::uint16_t Frozen::report(std::uint16_t code) const noexcept
+{
+    if (outcome_ == Outcome::Pending) {
+        return 0U;
+    }
+    return (outcome_ == Outcome::Replaced) ? code : static_cast<std::uint16_t>(code | sdv::injection::kBreachBit);
 }
 
 bool useUpMemory(std::uint32_t durationMs) noexcept

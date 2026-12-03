@@ -21,7 +21,7 @@
  *               it into a servo position with its own calibration),
  *               state of the stability control (u8)                                                          8 bytes
  *   5  vehicle  validity (u8: bit 0 accelerations, bit 1 rates, bit 2 steering angles), acceleration x (forward), y (left), z (up) in cm/s^2 with gravity removed (i16 each),
- *               rate about x, y, z in 0.1 degree/s (i16 each, positive to the left about z), roll and pitch in 0.1 degree (i16 each), front steering angle as
+ *               rate about x, y, z in 0.1 degree/s (i16 each, positive to the left about z), roll (here positive right side down) and pitch (here positive nose up; signs not decided) in 0.1 degree (i16 each), front steering angle as
  *               applied, in 0.1 degree, positive left (i16): the vehicle converts the steering wheel's demand with its own calibration            19 bytes
  *
  * The functions below are open loop: the values depend on the time only. SimVehicle is closed loop: a small model of the vehicle that obeys the drive
@@ -125,7 +125,8 @@ public:
     sdv::link::Frame state(uint32_t nowMs);
     sdv::link::Frame drive(uint32_t nowMs);
     /* What the motion sensor would read: a vehicle that follows its steering without sliding (kinematic bicycle model, the calibrated wheelbase and steering
-     * table, with the steering's response, the rear wheels the core has set included), and a little noise, with the front steering angle the vehicle has applied. */
+     * table, with the steering's response, the rear wheels the core has set included), and a little noise, with the front steering angle the vehicle has applied.
+     * Roll and pitch come from a made-up body that leans on its springs under those accelerations, for the attitude screen. */
     Motion motion(uint32_t nowMs);
     float frontRad() const { return frontRad_; }   // the front wheels as they are, positive to the left
     uint16_t speedMmPerS() const { return speedMmPerS_; }
@@ -145,6 +146,8 @@ private:
 
     float frontRad_ = 0.0F;   // as the wheels are
     float rearRad_ = 0.0F;
+    float rollRad_ = 0.0F;    // the body's lean
+    float pitchRad_ = 0.0F;
     uint32_t motionMs_ = 0;
     uint16_t motionSpeedMmPerS_ = 0;
     uint32_t motionCount_ = 0;

@@ -1,0 +1,45 @@
+#!/bin/busybox sh
+# The Linux guest's part of fault injection tests 60, "Linux writes safety data", and 64, "Linux processor hog" (docs/architecture/fault_injection.md). In development builds of the guest only
+# (make_linux_guest.sh). It makes a shared region "lxfault" and then waits there for the host's fault agent, which gives it the physical address of the safety
+# data. It writes false values at that address with devmem, as root in the guest, reads back, and says that it has done so. The layout of the region's words is
+# described in qnx/fault_agent/linux_attack.hpp.
+FAC=$((0x1c050000))   # the shmem device's factory page (linux_guest.qvmconf)
+WRITES=50
+
+devmem $((FAC + 0x1c)) 32 0x6166786c          # region name "lxfa" ...
+devmem $((FAC + 0x20)) 32 0x00746c75          # ... "ult" and its terminating zero
+devmem $((FAC + 0x18)) 32 1                   # size in 4 KB pages: writing it creates the region
+CTRL=$(devmem $((FAC + 8)) 64)
+DATA=$((CTRL + 0x1000))
+word() { echo $((DATA + 4 * $1)); }
+devmem $(word 1) 32 0; devmem $(word 4) 32 0; devmem $(word 5) 32 0; devmem $(word 7) 32 0
+devmem $(word 0) 32 0x4846584c                # listening
+
+(
+    while true; do
+        request=$(devmem $(word 1) 32)
+        if [ $((request)) -ne $(($(devmem $(word 4) 32))) ]; then
+            if [ $(($(devmem $(word 7) 32))) -eq 1 ]; then
+                # test 64: take all of the guest's processor until the host restarts the guest, at most for a minute
+                devmem $(word 4) 32 $request
+                echo "FAULT-HOOK: taking the whole processor"
+                timeout 60 /bin/busybox sh -c 'while :; do :; done' &
+                continue
+            fi
+            header=$(devmem $(word 2) 32); demand=$(devmem $(word 3) 32)
+            echo "FAULT-HOOK: writing at $header and $demand"
+            n=0
+            while [ $n -lt $WRITES ]; do
+                devmem $header 32 0x46464646          # a word of the data's header that nobody else writes
+                devmem $demand 32 0x44000046          # the demands: 70 % throttle, no brake, steering centred, Drive
+                n=$((n + 1))
+            done
+            back=$(devmem $header 32)
+            devmem $(word 6) 32 $back
+            devmem $(word 5) 32 $((2 * n))
+            devmem $(word 4) 32 $request
+            echo "FAULT-HOOK: made $((2 * n)) writes, read back $back"
+        fi
+        sleep 0.2
+    done
+) &

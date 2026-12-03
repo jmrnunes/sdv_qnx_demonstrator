@@ -21,6 +21,7 @@ constexpr uint64_t kSourceStaleMs = 500U;     // vehicle, drive and remote frame
 constexpr uint64_t kGatewayStaleMs = 2500U;   // the gateway's status arrives once a second
 constexpr uint64_t kCoreStallMs = 250U;       // the core writes a command every 30 ms
 constexpr uint64_t kJudgeMs = 700U;           // an input this old must have put the core in its safe state
+constexpr uint64_t kStuckMs = 1900U;           // the core takes a lost source back only after 1 s of it without a break: in safe state longer, with all current, is stuck
 constexpr uint64_t kReactMs = 300U;           // how long the core may take to react before the auditor reports it
 
 struct Event {

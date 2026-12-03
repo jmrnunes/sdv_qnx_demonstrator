@@ -1,0 +1,31 @@
+/* The vehicle's motion as the host gives it to this guest (tests/shm_vehicle.h; C++17, no operating system calls, so the laptop test uses it too), turned into
+ * what the attitude screen shows. */
+#ifndef SDV_GUEST_VEHICLE_READER_HPP
+#define SDV_GUEST_VEHICLE_READER_HPP
+#include <cstdint>
+
+#include "../../tests/shm_vehicle.h"
+#include "attitude.hpp"
+
+namespace sdv::ui {
+
+class VehicleReader {
+public:
+    static constexpr double kSilentS = 1.0;   // a host that has not written for this long gives nothing current
+
+    /* The region must outlive the reader; it is marked as ready for the host. */
+    explicit VehicleReader(shm_vehicle& region) noexcept;
+
+    /* The state at `now` (seconds, any steady clock). */
+    AttitudeData read(double now) noexcept;
+
+private:
+    shm_vehicle& region_;
+    AttitudeData last_{};
+    std::uint32_t beat_{0U};
+    double beatAt_{0.0};
+    bool heard_{false};
+};
+
+}  // namespace sdv::ui
+#endif

@@ -2,7 +2,7 @@
 # Build the hypervisor host image (an IFS) for the Raspberry Pi 4 from the SDP's own BSP build file.
 # Nothing from the BSP is copied into this repository: the stock build file is patched here, at build time.
 # Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [hostbin_dir [tools_dir [safety_dir]]]
-#   safety_dir (built by safety_core/build.sh and auditor/build.sh): puts safety_core, state_dump and auditor (and fault_agent, if a development build made it)
+#   safety_dir (built by safety_core/build.sh, core_watch/build.sh and auditor/build.sh): puts safety_core, state_dump, core_watch and auditor (and fault_agent, if a development build made it)
 #   in /bin of the image, with host/vehicle_chain.sh,
 #   which starts the gateway's serial driver, the core and the auditor at boot.
 #   tools_dir: fdt_gicv2 (built by build.sh) for /bin; with it the image also carries host/demo.sh, which starts the whole scene at boot.
@@ -17,12 +17,24 @@ SRC="$BSP/images/rpi4.build"; BUILD="$OUT/rpi4-hyp.build"
 [ -f "$SRC" ] || { echo "$SRC not found"; exit 1; }
 [ -f "$BSP/install/aarch64le/boot/sys/startup-bcm2711-rpi4" ] || { echo "run make in the BSP first"; exit 1; }
 
-# 1. Switch the hypervisor on in startup (the host runs at EL1). Same option as QNX's Pi 4 sample.
-sed 's|^\(    startup-bcm2711-rpi4 .*\)$|\1 -Q enable,el1-host|' "$SRC" > "$BUILD"
-grep -q -- '-Q enable,el1-host' "$BUILD" || { echo "startup line not patched"; exit 1; }
+# One processor is reserved for the safety path (the safety core, the gateway's serial driver and the USB stack below it): everything else that this project
+# starts is kept to the others, so that a program of it with a wrong priority, however high, cannot take the core's processor (docs/architecture/fault_injection.md,
+# test 22). QNX 8 binds a program to one processor, to all, or to a cluster declared at start-up: OTHERS_CPUS is that cluster. The same two values are in
+# host/vehicle_chain.sh.
+SAFETY_CPU=3
+OTHERS_CPUS=0x7
+# 1. Switch the hypervisor on in startup (the host runs at EL1; same option as QNX's Pi 4 sample) and declare the cluster of the other processors.
+sed "s|^\(    startup-bcm2711-rpi4 .*\)\$|\1 -Q enable,el1-host -c others:$OTHERS_CPUS|" "$SRC" > "$BUILD"
+grep -q -- "-Q enable,el1-host -c others:$OTHERS_CPUS" "$BUILD" || { echo "startup line not patched"; exit 1; }
 # 2. The stock line loads the kernel module gicv2; QNX's sample does not. The guest was only run without it.
 sed -i 's|^    \[module=gicv2\] PATH=|    PATH=|' "$BUILD"
 ! grep -q 'module=gicv2' "$BUILD" || { echo "gicv2 module line not removed"; exit 1; }
+# 2b. The USB stack runs above the safety core and on its processor. As the BSP starts it, its interrupt pulses and workers are below the core, and any program
+#     busy just below the core stopped the gateway's data for as long as it ran (docs/architecture/fault_injection.md, test 21). -P is the server's priority,
+#     prio= the priority of the controller's interrupt handling; the serial driver on top has its own (host/vehicle_chain.sh). All three were needed.
+USB_PRIO=52
+sed -i "s|^\\( *\\)io-usb-otg -t memory=below1G -d bcm2711-xhci pindex=0,memory=below1G$|\\1on -C $SAFETY_CPU io-usb-otg -P $USB_PRIO -t memory=below1G -d bcm2711-xhci pindex=0,memory=below1G,prio=$USB_PRIO \\&|" "$BUILD"
+[ "$(grep -c "on -C $SAFETY_CPU io-usb-otg -P $USB_PRIO .*,prio=$USB_PRIO &$" "$BUILD")" = 1 ] || { echo "USB stack line not patched"; exit 1; }
 # 3a. Screen configuration for the two panels: the SDP's two-HDMI file with the two video modes set
 #     (display 1 = 10.1 inch 1280 x 800, display 2 = 7 inch 1024 x 600). Patched here, not copied into the repo.
 GFX="$QNX_TARGET/aarch64le/usr/lib/graphics/drm-rpi5"
@@ -73,7 +85,8 @@ waitfor /dev/sd0t12 10
 mount -t dos /dev/sd0t12 /boot && echo "FAT boot partition mounted on /boot (guests are in /boot/guests)"
 # the vehicle chain first (gateway driver, safety core, auditor), if the image was built with it: it does not wait for the screens
 [ -x /scripts/vehicle_chain.sh ] && /scripts/vehicle_chain.sh &
-/scripts/graphics_start.sh
+# the screens, the cluster, the guest and the sound stay off the safety path's processor, and so does whatever they start
+on -R $OTHERS_CPUS ksh /scripts/graphics_start.sh
 }
 
 ################################################################################################
@@ -162,7 +175,7 @@ EOF
 cd "$OUT"
 if [ -n "$HOSTBIN" ]; then
   # in the image, not on the SD card: the FAT partition has no execute permission
-  for t in cluster_app shm_show shm_latest audio_sink shm_host touch_probe; do
+  for t in cluster_app shm_show shm_latest audio_sink vehicle_view shm_host touch_probe; do
     [ -x "$HOSTBIN/$t" ] || { echo "$HOSTBIN/$t not found"; exit 1; }
     printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$HOSTBIN")/$t" >> "$BUILD"
   done
@@ -174,7 +187,7 @@ fi
 if [ -n "$SAFETY" ]; then
   extra=""   # the fault agent, which only a development build of the safety programs holds (../safety_core/build.sh)
   [ -e "$SAFETY/fault_agent" ] && extra=fault_agent
-  for t in safety_core state_dump auditor $extra; do
+  for t in safety_core state_dump core_watch auditor guardian $extra; do
     [ -x "$SAFETY/$t" ] || { echo "$SAFETY/$t not found"; exit 1; }
     printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$SAFETY")/$t" >> "$BUILD"
   done

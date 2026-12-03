@@ -290,14 +290,14 @@ void testIndependentCheck()
     look(second, region2, 1000);
     region2.counters.commandMode.store(1U);
     std::vector<Event> stuck;
-    for (uint64_t u = 1020; u < 2500; u += 20) {
+    for (uint64_t u = 1020; u < 3700; u += 20) {
         publishAll(region2, u, static_cast<uint32_t>(u));
         bump(region2.counters.commandsSent);
         for (const Event& ev : look(second, region2, u)) {
             stuck.push_back(ev);
         }
     }
-    check(count(stuck, "safe_state_stuck") == 1U, "every input current and the core stays in a safe state for over 700 ms: `safe_state_stuck`, once");
+    check(count(stuck, "safe_state_stuck") == 1U, "every input current and the core stays in a safe state for over 1.9 s: `safe_state_stuck`, once");
 }
 
 /* The real core, the real command rules, the simulated vehicle and the auditor together. */
@@ -320,7 +320,7 @@ void testWithTheRealCore()
         }
     };
     std::vector<Event> firstAfterSilence;
-    GearGuard gear;
+    DecisionMemory gear;
     for (uint32_t nowMs = 0; nowMs < 20000U; nowMs += 50U) {
         if (nowMs == 12000U) {
             remoteSilent = true;   // the remote stops sending

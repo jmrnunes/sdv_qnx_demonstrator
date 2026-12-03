@@ -4,16 +4,16 @@ A generic software-defined-vehicle (SDV) software platform on **QNX 8.0**, desig
 from safety requirements and built for the
 [QNX Global Hackathon](https://qnx.devpost.com/), category **Automotive & Mobility**.
 
-> **Status on 2026-12-02: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
+> **Status on 2026-12-03: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
 > stability control, an auditor, an instrument cluster and a Linux infotainment under the QNX Hypervisor. A second ESP32 board stands in for the vehicle and the
-> remote and runs **58 fault injection tests: 50 pass, 8 fail**. **The vehicle and the remote firmware are not written**, so the safety functions have only seen
+> remote and runs **63 fault injection tests: all pass** on the Pi, from its card, after the work of 2026-12-03 (of the first 58, 50 passed and 8 failed before them). **The vehicle and the remote firmware are not written**, so the safety functions have only seen
 > made-up data. Nothing here is certified or safe for use on a vehicle.
 
 **On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
 
 ## The end result
 
-What the demonstrator is meant to be at the submission, and how far each part is on **2026-12-02**. Parts marked * are not built yet; parts marked ? are not built and not yet
+What the demonstrator is meant to be at the submission, and how far each part is on **2026-12-03**. Parts marked * are not built yet; parts marked ? are not built and not yet
 decided for the submission.
 
 ```
@@ -38,34 +38,55 @@ decided for the submission.
   +--------------------------------------------------------------------------------------------------+
 ```
 
-| Part | At the end | On 2026-12-02 |
+| Part | At the end | On 2026-12-03 |
 |---|---|---|
 | **Cockpit** | two screens behind one printed surround | both screens run; the surround is printed and nearly ready |
-| **Instrument cluster** ([qnx/hypervisor](qnx/hypervisor/README.md)) | the live vehicle state and every warning of the safety functions, correct even if the infotainment fails | shows the live vehicle state and a lost link; nothing yet from the safety functions |
-| **Infotainment** ([design](docs/architecture/infotainment_design.md)) | music with a visualiser, a vehicle attitude display, a log screen during fault tests; to be decided: a rear-steering mode (agility, comfort, auto) sent as a request | layout with touch, MP3 music and visualiser; attitude display on simulated data; no requests, no log screen |
-| **Warnings** | sounds from the QNX side that win over the music, telltales and messages | not built |
+| **Instrument cluster** ([qnx/hypervisor](qnx/hypervisor/README.md)) | the live vehicle state and every warning of the safety functions, correct even if the infotainment fails | shows the live vehicle state, a lost link, and telltales for emergency braking and the stability control |
+| **Infotainment** ([design](docs/architecture/infotainment_design.md)) | music with a visualiser, a vehicle attitude display, a log screen during fault tests; to be decided: a rear-steering mode (agility, comfort, auto) sent as a request | layout with touch, MP3 music and visualiser; attitude display on the vehicle's data, copied to Linux by QNX (no heading); no requests, no log screen |
+| **Warnings** | sounds from the QNX side that win over the music, telltales and messages | telltales and messages for emergency braking and the stability control; no sound |
 | **Safety core** ([qnx/safety_core](qnx/safety_core/README.md)) | throttle, brake, gear, front and rear steering, warnings; to be decided: cruise control | frame checks, safe state, gear taken over at standstill, drive command; no cruise control, trim, blinkers or horn |
 | **Emergency braking** ([note](docs/architecture/emergency_braking.md)) | brakes for an obstacle ahead or behind, with a driver override, on the truck | built; injected data only |
 | **Rear-steering stability** ([note](docs/architecture/stability_control.md)) | corrects oversteer with the rear wheels, understeer with the brake, on the truck | built; injected data only; every threshold is a guess |
 | **Auditor** ([note](docs/architecture/auditor.md)) | an independent record of what the core did, kept on the card | built, limited, run on the Pi |
-| **Partition guardian** ([note](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | not started |
+| **Partition guardian** ([qnx/guardian](qnx/guardian/README.md), [design](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | first version: restarts a guest that stops drawing or exceeds its processor budget, gives up after three restarts and tells the driver; floods and requests not covered |
 | **Link** ([frame](docs/architecture/link_frame.md), [interface](docs/architecture/vehicle_api.md)) | limp modes in which the vehicle obeys the remote | frames with counter, time and check value over radio and USB; no limp mode |
 | **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio |
 | **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | boards made, lights tested on the bench; **no firmware** |
 | **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | pin plan; **not assembled, no firmware** |
-| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **58 tests from the injector board, and a seeded chaos run: 50 pass, 8 fail** |
+| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; of the first 58, 50 before the fixes; one unexplained failure of one test in one run) |
 | **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis (69 events) and failure analysis (53 modes) as unreviewed drafts; no safety plan, item definition document or requirements register |
 | **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | scale, wheelbase and track measured; the rest guessed |
 | **Submission** | video under three minutes, this repository reproducible from a clone | the soundtrack; build checked from a clean clone, card writing not verified |
 
-**What the failing tests show:** old frames replayed and frames delivered late are used as current; a flickering remote link makes the steering swing; Park is
-commanded to a moving vehicle whose reported speed is stuck; the commands stop for too long when the safety core is killed or the processor is loaded; and a
-demand written into the shared state by another program is commanded.
+**What the tests found, and what was changed** (2026-12-03). Eight tests failed: old frames replayed and frames delivered late were used as current; a
+flickering remote link made the steering swing; Park was commanded to a moving vehicle whose reported speed was stuck; the commands stopped for too long when the
+safety core was killed or the processor loaded; and a demand written into the shared state by another program was commanded. The fixes are in the software: stricter
+rules for a sender's restart and for late frames, a lost source taken back only after 1 s of good data, the motor's speed as a second witness of standstill, an
+immediate restart, a private copy of the state, drivers above the core, and a processor of its own for the core and its drivers
+([results](docs/architecture/fault_injection.md#5-results)). The fixes have limits, written down there and in the failure analysis; a pass is on injected data only.
+
+**The state before the fixes is kept: branch [`before-fixes`](https://github.com/jmrnunes/sdv_qnx_demonstrator/tree/before-fixes).** The tests are written from
+the failure analysis, before the software meets it, so some are meant to fail. Before anything was fixed, those failures were run and recorded on 2026-12-03:
+a finding that is only reported after its fix cannot be checked by anyone else. With the branch, anyone can see the eight failures themselves, run the same tests
+on the fixed software, and compare. The branch is the last commit before the fixes. The injector board's tests are the same on both sides, so only the Pi's image
+differs:
+
+```
+git switch before-fixes && git submodule update --init
+cd qnx/hypervisor && SDV_BUILD=development ./build.sh      # then onto the card, and run all tests: 50 pass, 8 fail
+```
+
+The Pi's image used for the recording was built one commit earlier. The commit between added three tests made by the injector board: the safety core and the
+auditor built from the branch are byte for byte those of the recording; the fault agent differs, as it is compiled with the list of tests. The image built from
+the branch has been built from a fresh clone but not run on the Pi.
+
+**What it costs:** the screens and the Linux guest have three processors instead of four, and the cluster, which mostly holds 60 frames per second, fell to 30 for a
+while after a boot, and once more late in a run of all tests (cause not established). After every loss of the remote or the vehicle the driver gets control back about 1 s later.
 
 **What holds:** the safety core goes on commanding while the auditor crashes or runs away, the cluster or the Linux guest is killed or frozen, ordinary software
-loads every processor, or the free memory is used up. If the serial driver of the gateway ends, nothing starts it again and the link is gone until a restart.
-One load does not hold: first in, first out at the default priority starves the board's watchdog feeder and
-restarts the Pi ([results](docs/architecture/fault_injection.md#5-results)).
+loads every processor it may use, or the free memory is used up, the serial driver of the gateway is started again within the time limit if it ends, and a safety core that hangs is ended and replaced. Linux,
+given the safety data's real address, cannot write it. A first in, first out load at the default priority on every processor restarted the Pi by starving the board's watchdog feeder (seen once, before the
+processor was reserved; not tried since).
 
 **If time runs short** ([plan](docs/plan/three_week_plan.md)): the extra infotainment applications go first, then the lidar and the remaining scenarios. The minimum
 for the video is the cluster and the infotainment on the Pi 4, and then the vehicle, the safety core and the auditor working together. Parts that are not built by
@@ -87,7 +108,7 @@ cd qnx/hypervisor && SDV_BUILD=development ./build.sh      # the Pi's host image
 Writing the SD card, and what the build needs in detail: [qnx/hypervisor](qnx/hypervisor/README.md) (its card writing script has not been verified with the final
 layout; the author's card is updated by copying the new host image onto it). Then flash the two boards and open the injector's menu:
 [quick start](esp32/fault_injector/README.md). The checks that need no hardware: `injection/build_selftest.sh`, `qnx/safety_core/build_selftest.sh`,
-`qnx/auditor/build_selftest.sh`, `qnx/fault_agent/build_selftest.sh`, `qnx/hypervisor/host/build_live_selftest.sh` and
+`qnx/auditor/build_selftest.sh`, `qnx/core_watch/build_selftest.sh`, `qnx/guardian/build_selftest.sh`, `qnx/fault_agent/build_selftest.sh`, `qnx/hypervisor/host/build_live_selftest.sh` and
 `sdv_common_components/link/build_selftest.sh`.
 
 ## 1. Goal
@@ -141,7 +162,7 @@ The safety analysis covers four vehicle-level functions:
 |---|---|---|
 | Longitudinal control, cruise control and emergency braking | Throttle and brake command path, cruise control (automatic speed holding, with driver override and cancel conditions), and automatic braking that can override the driver when an obstacle is detected | command path and emergency braking; no cruise control |
 | Gear and drive-mode selection | Park, Reverse, Neutral and Drive requests, with rules about when a change is allowed and who may request it | gear taken over only at a standstill |
-| Driver warnings and telltales | Faults and hazards shown on the cluster and signalled by sound; they stay correct if the infotainment fails | the cluster shows vehicle faults and a lost link; no warning sound, nothing yet for the safety functions |
+| Driver warnings and telltales | Faults and hazards shown on the cluster and signalled by sound; they stay correct if the infotainment fails | the cluster shows vehicle faults, a lost link, and what emergency braking and the stability control do or cannot do; no warning sound |
 | Steering command path | Steering demand from the driver or remote through the software to the actuator, with limits and loss-of-link behaviour | front command path and rear-steering stability control; no trim |
 
 Beyond these, an infotainment system runs on Linux and is **not** safety related.
@@ -151,9 +172,9 @@ Not planned: pairing a phone with the infotainment (calls, music and contacts ov
 a real vehicle would offer. Bluetooth is not available ready to use on QNX for this board, and the
 project does not spend its limited time on experimental ports.
 
-**Later features** (ideas for the infotainment, none started; they are extras and none is safety related):
+**Further infotainment features** (extras, none safety related):
 
-- **Vehicle attitude app**, showing the inclination, acceleration and heading of the vehicle from its
+- **Vehicle attitude app** (a first version is built), showing the inclination, acceleration and heading of the vehicle from its
   motion sensor, with two modes switched by a touch button:
   - *Aircraft mode*: an artificial horizon with a pitch ladder and roll scale, a heading tape and a
     slip ball. A ground vehicle tilts only a few degrees, so the scale is limited to a small range
@@ -161,9 +182,9 @@ project does not spend its limited time on experimental ports.
   - *Raw mode*: four dials: compass heading, pitch, roll, and acceleration seen from above.
   - In both modes the display warns before a limit is reached: yellow when close, red at or past it
     (in aircraft mode the colour of the ground changes). Thresholds are set with real sensor values.
-  - A first version with simulated data exists (`docs/studies/S10_attitude_application.md`); the scale ends at 45 degrees and yellow starts at 30.
-  - Open: how the sensor data reaches the Linux guest (see the open questions); the heading from the
-    magnetometer has to be checked on the vehicle, with the motor under load, before it is relied on.
+  - The scale ends at 45 degrees and yellow starts at 30 (`docs/studies/S10_attitude_application.md`). Since 2026-12-03 it shows the vehicle's data,
+    which today is the injector board's: its roll and pitch are made up.
+  - Open: the heading. Nothing sends one, and the magnetometer has to be checked on the vehicle, with the motor under load, before it is relied on.
 
 ## 5. Platform and intended architecture
 
@@ -186,7 +207,11 @@ project does not spend its limited time on experimental ports.
 - **Data flow:** a *safety core* is the only receiver of the gateway board. It
   publishes the vehicle state to every other consumer through a zero-copy shared
   region. The consumers are the cluster, an auditor, the Linux infotainment and, later,
-  a self-driving core. They only read it. Nothing outside the safety core writes
+  a self-driving core. They only read it. (Today the cluster and the auditor, on the
+  QNX host, map that memory read-only. **The Linux guest has no way to it**: a small
+  QNX program copies the vehicle's motion, for the attitude screen, into a region of
+  the guest, and the guest's picture reaches the screen through shared memory with
+  copies.) Nothing outside the safety core writes
   vehicle state, and requests go back to the safety core through a separate path
   that the safety core arbitrates.
 - **Partition guardian:** keeps the non-safety partition inside its limits and stops or restarts
@@ -399,6 +424,8 @@ The full log, with the reason and state of every decision, is in [docs/decisions
 | A vehicle may not drive before it has heard the safety core | losing the Pi later leaves a limited drive from the remote |
 | A separate injector board that stands in for vehicle and remote | anyone can run the system and its tests without a vehicle |
 | A test states what the failure analysis requires | tests are expected to fail where the software falls short |
+| One processor is reserved for the safety core and its drivers, and the drivers run above the core | no priority set wrongly elsewhere in the project can take the core's processor; the screens and Linux have three |
+| A lost source is taken back only after 1 s of good data | a link that comes and goes does not move the steering; the driver waits 1 s after every loss |
 | Free QNX edition now, the certifiable edition as the production target | no safety claim is made for the free edition |
 | Apache-2.0 | section 12 |
 
@@ -406,14 +433,15 @@ The full log, with the reason and state of every decision, is in [docs/decisions
 
 - Whether cruise control and the infotainment's rear-steering mode (with the request gate it needs) are built for the submission.
 - Where the cluster runs in the end: on the host, as today, or in a guest.
-- The partition guardian: its checks, its limits and what it does ([partition_guardian.md](docs/architecture/partition_guardian.md)).
-- The eight failing tests: which are fixed before the submission and which are shown as findings.
+- The partition guardian beyond its first version: floods of the shared rings, requests, and its own supervision ([partition_guardian.md](docs/architecture/partition_guardian.md)).
+- The cluster's slow stretch after a boot since a processor was reserved: its cause, and whether it matters for the video.
+- The times chosen for the restart, lateness and return rules, still to be derived from the analysis.
 - What the driver is shown and hears when the safety functions act or cannot act, and whether emergency braking reports itself unavailable during the 10 s of an
   override.
 - Whether the front steering goes over the link as a share of the steering wheel's travel, as today, or as an angle.
 - Whether the rear steering is part of the steering function in the safety item.
 - Whether the turn indicators and hazard lights are in the safety item or treated as quality-managed (QM) functions.
-- How the infotainment learns the vehicle's data (for the attitude application and a log screen).
+- How a log screen on the infotainment would get the safety path's records.
 - Whether QEMU is a second target, so that the project runs without any hardware.
 - An internal submission date ahead of the 15 December deadline.
 
@@ -435,6 +463,8 @@ this could be used in real development:
 | Folder | What is in it |
 |---|---|
 | `qnx/safety_core/` | the safety core: link input, frame rules, shared vehicle-state region, drive command, emergency braking, stability control; a reader and a laptop test |
+| `qnx/core_watch/` | the core watch: ends a safety core that stops commanding without ending |
+| `qnx/guardian/` | the partition guardian: restarts or switches off a Linux guest that goes beyond its limits |
 | `qnx/auditor/` | the auditor: a read-only observer of the core that records refusals, stale sources, mode changes and flaws |
 | `qnx/fault_agent/` | the test program of development builds that carries out the faults inside the Pi |
 | `qnx/hypervisor/` | the Pi 4 hypervisor host image, the guests, the cluster and infotainment, the SD card |
@@ -443,11 +473,11 @@ this could be used in real development:
 | `config/` | the calibration table and the script that turns it into code |
 | `sdv_common_components/` | git submodule: components that depend on no operating system (today the message frame) |
 | `docs/architecture/` | link frame, vehicle interface, vehicle architecture, safety functions, calibration, fault injection, auditor, guardian, requests from Linux, naming |
-| `docs/safety/` | hazard analysis (`hara.xlsx`, with an `FTTI` sheet deriving the fault tolerant time intervals) and failure analysis (`fmea.xlsx`, draft 0.4, 53 rows, with `Scales` and `Realisation` sheets); each has a `Fields` sheet. The CSV files are exports, made by `export_csv.py`, so that changes show in version control |
+| `docs/safety/` | hazard analysis (`hara.xlsx`, with an `FTTI` sheet deriving the fault tolerant time intervals) and failure analysis (`fmea.xlsx`, draft 0.6, 53 rows, with `Scales` and `Realisation` sheets); each has a `Fields` sheet. The CSV files are exports, made by `export_csv.py`, so that changes show in version control |
 | `docs/hardware/` | parts list, pin plans and drawings of the vehicle and the remote, board design files |
 | `docs/studies/` | what was tested or weighed, including what was dropped, and why |
 | `docs/decisions.md` | the decision log |
-| `docs/plan/` | milestones, risks and the three-week plan |
+| `docs/plan/` | the checklist of what is done and what is not, milestones, risks and the three-week plan |
 | `docs/demo_video/` | the material used to make the demonstration video, filled in as it is made |
 
 ## 12. Licence

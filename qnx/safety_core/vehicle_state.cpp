@@ -19,6 +19,7 @@ const char* rejectName(Reject reason)
         case Reject::Repeated: return "repeated counter";
         case Reject::Old: return "old counter (replay)";
         case Reject::TimestampBackwards: return "timestamp went backwards";
+        case Reject::Late: return "late (held back on the way)";
         case Reject::Count: break;
     }
     return "?";

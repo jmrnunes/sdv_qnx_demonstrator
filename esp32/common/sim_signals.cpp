@@ -18,6 +18,10 @@ constexpr uint32_t kGainMmPerS2 = 14400U;              // the fastest it speeds 
 constexpr uint32_t kCoastMmPerS2 = 1200U;
 constexpr float kAccelNoiseMps2 = 0.05F;               // keeps successive readings apart, as a real sensor's noise does
 constexpr float kRateNoiseRadps = 0.004F;
+constexpr float kRollRadPerMps2 = 0.0105F;             // the body leans about 6 degrees per g of cornering (made up)
+constexpr float kPitchRadPerMps2 = 0.0053F;            // and tips about 3 degrees per g of speeding up or braking (made up)
+constexpr float kMostTiltRad = 0.21F;                  // 12 degrees: the springs are at their stops
+constexpr float kBodyResponseS = 0.25F;                // the body takes about this long to lean
 
 /* A well-mixed 32-bit hash of two numbers (integer finaliser steps), so that neighbouring buckets give unrelated values. */
 uint32_t hash(uint32_t bucket, uint32_t seed)
@@ -160,6 +164,13 @@ float jitter(uint32_t reading, uint32_t seed)
     return (static_cast<float>(hash(reading, seed) % 2001U) / 1000.0F) - 1.0F;
 }
 
+/* How far the body leans on its springs under an acceleration, once it has settled. */
+float tilt(float mps2, float radPerMps2)
+{
+    const float angle = mps2 * radPerMps2;
+    return angle > kMostTiltRad ? kMostTiltRad : (angle < -kMostTiltRad ? -kMostTiltRad : angle);
+}
+
 /* The motion of a vehicle that follows its wheels without sliding. */
 Motion following(uint32_t reading, float speedMps, float axMps2, float frontRad, float rearRad)
 {
@@ -171,6 +182,8 @@ Motion following(uint32_t reading, float speedMps, float axMps2, float frontRad,
     motion.rollRateRadps = kRateNoiseRadps * jitter(reading, 64);
     motion.pitchRateRadps = kRateNoiseRadps * jitter(reading, 65);
     motion.yawRateRadps = yaw + kRateNoiseRadps * jitter(reading, 66);
+    motion.rollRad = tilt(motion.ayMps2, kRollRadPerMps2);     // turning left, the right side goes down
+    motion.pitchRad = tilt(motion.axMps2, kPitchRadPerMps2);   // speeding up, the nose goes up
     return motion;
 }
 
@@ -350,6 +363,17 @@ Motion SimVehicle::motion(uint32_t nowMs)
     motionMs_ = nowMs;
     motionSpeedMmPerS_ = speedMmPerS_;
     Motion motion = following(motionCount_++, speed, ax, frontRad_, rearRad_);
+    const float lean = seconds / (kBodyResponseS + seconds);   // the body takes its time; its rates are what that movement is
+    const float rollStep = lean * (motion.rollRad - rollRad_);
+    const float pitchStep = lean * (motion.pitchRad - pitchRad_);
+    rollRad_ += rollStep;
+    pitchRad_ += pitchStep;
+    motion.rollRad = rollRad_;
+    motion.pitchRad = pitchRad_;
+    if (seconds > 0.0F) {
+        motion.rollRateRadps += rollStep / seconds;
+        motion.pitchRateRadps -= pitchStep / seconds;          // a rate about y (left) is positive nose down
+    }
     motion.frontSteerRad = frontApplied;
     return motion;
 }

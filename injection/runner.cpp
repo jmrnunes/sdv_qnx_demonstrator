@@ -111,7 +111,7 @@ void Runner::command(const Observation& command, std::uint32_t nowMs) noexcept
     }
     if (state_ == State::Running) {
         judge_.observe(command, nowMs - startedMs_);
-        piReported_ = piReported_ || (command.testTag == test_->id);
+        piReported_ = piReported_ || ((command.testTag & static_cast<std::uint16_t>(~kBreachBit)) == test_->id);
     }
     haveCommand_ = true;
     safeState_ = command.safeState;

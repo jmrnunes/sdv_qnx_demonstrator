@@ -18,6 +18,7 @@
 #include <iostream>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -25,6 +26,7 @@
 
 #include "../../tests/shm_frame.h"
 #include "../../tests/shm_touch.h"
+#include "vehicle_reader.hpp"
 #include "../common/parse.hpp"
 #include "audio_player.hpp"
 #include "infotainment.hpp"
@@ -289,6 +291,13 @@ int main(int argc, char** argv)
     TouchReader touchReader(touch.at<shm_touch_ring>(0U));
     touchReader.initialise();
 
+    // the vehicle's motion, which the QNX host copies in (tests/shm_vehicle.h); without the region the attitude screen has no data
+    const Region vehicle = factory.create("lxvehicle", sizeof(shm_vehicle));
+    std::optional<sdv::ui::VehicleReader> vehicleReader;
+    if (vehicle.valid()) {
+        vehicleReader.emplace(*vehicle.at<shm_vehicle>(0U));
+    }
+
     AudioPlayer audio;
     bool haveAudio = false;
     if (!options.track.empty()) {   // the audio ring is made only if a track was named and loads
@@ -303,6 +312,7 @@ int main(int argc, char** argv)
         std::cerr << "lx_ui: a font could not be baked\n";
         return 1;
     }
+    ui.attitude().useVehicle();
     if (haveAudio) {   // the music application shows the real track as the first entry of its list
         ui.music().setTrackInfo(audio.title(), audio.seconds(), audio.kind());
     }
@@ -339,6 +349,9 @@ int main(int argc, char** argv)
         }
         touchReader.refreshHeader();
         const double d0 = now();
+        if (vehicleReader) {
+            ui.attitude().setData(vehicleReader->read(d0));
+        }
         ui.tick(d0 - t0, d0 - tPrev);
         tPrev = d0;
         if (haveAudio) {   // the music application and the knob drive the audio thread
