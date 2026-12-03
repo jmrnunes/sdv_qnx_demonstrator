@@ -46,10 +46,12 @@ Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 
 ## Submission
 
-- [~] Everything committed and pushed, `main` and `before-fixes`
+- [x] The work of 3 December committed and pushed, `main` and `before-fixes`
 - [x] Soundtrack and its ownership record
 - [~] Video under 3 minutes, showing the system on the device
-- [~] Rebuilds from a clean clone (to be repeated after the last commit); the card writing script is not verified
+- [ ] Architecture diagram, 16:9, for the video: in PowerPoint with separate elements if possible, so that the author can animate it being built up; otherwise
+  a plain image to be adapted
+- [~] Rebuilds from a clean clone (checked on 3 December; to be repeated after the last commit); the card writing script is not verified
 - [ ] Repository and submodule public, licence visible
 - [ ] Video on YouTube; Devpost form
 
