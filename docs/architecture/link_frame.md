@@ -56,6 +56,9 @@ Since 2026-12-02 speeds and distances are full-size too: the vehicle does the sc
 Types 1 to 3 and 5 are made-up signals for developing the core and the cluster before the real vehicle and remote exist (`esp32/common/sim_signals.hpp` has the bit
 layouts and the generator; the fault injector board and the gateway's simulation build send them); the real values come with the signal tables of vehicle_api.md, which replace them. The counter is one per unit, shared by every type the unit sends.
 
+**Type 6** (unit 3, development builds of the Pi only, since 2026-12-04): a request of the infotainment to the vehicle set to run the fault injection. Payload: what
+(u8: 0 stop, 1 run, 2 stress) and a number (u8) that changes with each request; each is sent six times.
+
 ## How it is tested
 
 `sdv_common_components/link/build_selftest.sh` builds and runs `frame_selftest.cpp` under the strict warnings, as errors. It checks the bytes

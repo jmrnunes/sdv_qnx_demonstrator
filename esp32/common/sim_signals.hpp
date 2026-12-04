@@ -46,6 +46,11 @@ constexpr uint8_t kVehicleStateLength = 11;
 constexpr uint8_t kVehicleDriveLength = 7;
 constexpr uint8_t kRemoteDemandsLength = 5;
 constexpr uint8_t kDriveCommandLength = 8;
+/* Type 6, from the core's unit, in development builds of the Pi only: a request from the infotainment to run the fault injection on the vehicle set. Payload:
+ * what (TestRequest), and a number that changes with every new request, since each is sent several times. */
+constexpr uint8_t kTypeTestRequest = 6;
+constexpr uint8_t kTestRequestLength = 2;
+enum class TestRequest : uint8_t { Stop = 0, Run = 1, Stress = 2 };
 constexpr uint8_t kTypeVehicleMotion = 5;
 constexpr uint8_t kVehicleMotionLength = 19;
 constexpr uint8_t kMotionValid = 0x07;           // accelerations, rates and the front steering angle

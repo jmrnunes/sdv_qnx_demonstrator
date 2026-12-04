@@ -12,7 +12,7 @@ COMMON="$HERE/../../esp32/common"
 STRICT="-std=gnu++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror"
 HOOKS=(); HOOK_SOURCES=()
 if [ "$SDV_BUILD" = development ]; then
-  HOOKS=(-DSDV_FAULT_INJECTION -I"$HERE/../fault_agent"); HOOK_SOURCES=(fault_echo.cpp)
+  HOOKS=(-DSDV_FAULT_INJECTION -I"$HERE/../fault_agent" -I"$COMMON"); HOOK_SOURCES=(fault_echo.cpp request_relay.cpp)
 fi
 cd "$HERE"
 rm -f "$OUT/fault_agent"   # never leave a development program beside a production build

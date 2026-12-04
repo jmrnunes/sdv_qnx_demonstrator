@@ -1,7 +1,9 @@
 /* Shows the Linux guest the auditor's record (C++17, QNX; development builds only): follows the record's file and writes it, as the lines of log_board.hpp, into the
- * region the guest made for it (tests/shm_log.h). One way: nothing is read back from the guest but the fact that its region is ready.
+ * region the guest made for it (tests/shm_log.h). Read back from the guest are the fact that its region is ready and its request to run the fault injection,
+ * which is checked and written, as one of three words, where the safety core of a development build reads it (qnx/safety_core/test_request.hpp).
  *   log_view <auditor-record> <guest-region-name>     e.g. /tmp/auditor.log QVMSHM-lxlog */
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -12,7 +14,9 @@
 #include <memory>
 #include <string>
 
+#include "../../safety_core/test_request.hpp"
 #include "log_board.hpp"
+#include "test_requests.hpp"
 #include "mapped_region.hpp"
 
 namespace {
@@ -26,6 +30,20 @@ uint64_t monotonicMs() noexcept
     timespec now{};
     clock_gettime(CLOCK_MONOTONIC, &now);
     return (static_cast<uint64_t>(now.tv_sec) * 1000U) + (static_cast<uint64_t>(now.tv_nsec) / 1000000U);
+}
+
+sdv::core::TestRequestWord* openRequest() noexcept
+{
+    const int fd = shm_open(sdv::core::kTestRequestName, O_RDWR | O_CREAT, 0644);
+    if (fd < 0) {
+        return nullptr;
+    }
+    void* mapped = MAP_FAILED;
+    if (ftruncate(fd, static_cast<off_t>(sizeof(sdv::core::TestRequestWord))) == 0) {
+        mapped = mmap(nullptr, sizeof(sdv::core::TestRequestWord), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    }
+    close(fd);
+    return (mapped == MAP_FAILED) ? nullptr : static_cast<sdv::core::TestRequestWord*>(mapped);   // a new object is zero: no request
 }
 
 /* Follows a text file that grows: hands every complete new line to the board. A file that is shorter than what was read, or another file under the same name, is
@@ -107,6 +125,11 @@ int main(int argc, char** argv)
     Follower record(argv[1]);
     sdv::host::MappedRegion guest;
     uint64_t nextLookMs = 0U;
+    sdv::core::TestRequestWord* const requested = openRequest();
+    if (requested == nullptr) {
+        std::printf("log_view: no object for the requests: the buttons do nothing\n");
+    }
+    sdv::host::TestRequests requests{static_cast<uint32_t>(monotonicMs())};
     for (;;) {
         const uint64_t nowMs = monotonicMs();
         record.read(*board);
@@ -120,6 +143,7 @@ int main(int argc, char** argv)
                 if (fresh.map(argv[2], sizeof(shm_log), true, true)) {
                     guest = static_cast<sdv::host::MappedRegion&&>(fresh);
                     writer->reset(static_cast<uint32_t>(nowMs) | 1U);
+                    requests.newGuest();
                     std::printf("log_view: writing into the guest's region %s\n", argv[2]);
                     std::fflush(stdout);
                 }
@@ -129,6 +153,12 @@ int main(int argc, char** argv)
             shm_log* const region = guest.at<shm_log>(0U);
             if (region->magic == SHM_LOG_MAGIC) {
                 writer->write(*board, *region);
+                uint32_t word = 0U;
+                if ((requested != nullptr) && requests.take(region->request, nowMs, word)) {
+                    requested->word.store(word, std::memory_order_release);
+                    std::printf("log_view: the guest asks for %u: passed on\n", static_cast<unsigned>(word & 0xFFU));
+                    std::fflush(stdout);
+                }
             }
         }
         const timespec pause{0, kPeriodNs};

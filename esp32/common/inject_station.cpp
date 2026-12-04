@@ -1,6 +1,32 @@
 #include "inject_station.hpp"
 
+#include "sim_signals.hpp"
+
 namespace sdv::sim {
+
+namespace {
+
+bool changesDemands(const sdv::injection::Test& test) noexcept
+{
+    const auto differs = [&test](const sdv::injection::Demands& d) {
+        const sdv::injection::Demands& b = test.before;
+        return (d.throttlePct != b.throttlePct) || (d.brakePct != b.brakePct) || (d.steeringPct != b.steeringPct) || (d.gear != b.gear) || (d.hazard != b.hazard) || (d.rally != b.rally);
+    };
+    return differs(test.first) || differs(test.second) || (test.pumps != 0U);
+}
+
+}  // namespace
+
+bool hasVehiclePart(const sdv::injection::Test& test) noexcept
+{
+    return ((test.fault != sdv::injection::Fault::None) && (test.target != sdv::injection::Target::Remote)) || (test.sensor != sdv::injection::Sensor::AsModelled) ||
+           (test.motion != sdv::injection::Motion::AsModelled);
+}
+
+bool hasRemotePart(const sdv::injection::Test& test) noexcept
+{
+    return ((test.fault != sdv::injection::Fault::None) && (test.target == sdv::injection::Target::Remote)) || changesDemands(test);
+}
 
 bool InjectStation::call(uint16_t testId, uint32_t nowMs) noexcept
 {
@@ -17,7 +43,12 @@ bool InjectStation::heard(uint16_t testTag, uint32_t nowMs) noexcept
         return false;
     }
     lastHeard_ = testTag;
-    return (testTag != 0) && call(testTag, nowMs);
+    const sdv::injection::Test* const test = sdv::injection::findTest(testTag);
+    if (test == nullptr) {
+        return false;
+    }
+    const bool mine = (unit_ == kUnitVehicle) ? hasVehiclePart(*test) : hasRemotePart(*test);
+    return mine && call(testTag, nowMs);
 }
 
 uint16_t InjectStation::finished(uint32_t nowMs) noexcept

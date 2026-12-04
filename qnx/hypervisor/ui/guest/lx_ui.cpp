@@ -367,6 +367,10 @@ int main(int argc, char** argv)
 #ifdef SDV_LOG_APP
         if (logReader) {
             logReader->read(d0, ui.logs().book());
+            std::uint32_t request = 0U;
+            if (ui.logs().takeRequest(request)) {
+                logReader->ask(request);
+            }
         }
 #endif
         ui.tick(d0 - t0, d0 - tPrev);

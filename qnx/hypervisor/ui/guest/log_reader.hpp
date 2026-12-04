@@ -19,6 +19,9 @@ public:
     /* Brings `book` up to date at `now` (seconds, any steady clock). What the book holds stays when the host stops. */
     void read(double now, LogBook& book) noexcept;
 
+    /* Puts the application's request where the host reads it. */
+    void ask(std::uint32_t word) noexcept { region_.request = word; }
+
 private:
     shm_log& region_;
     std::array<std::uint32_t, SHM_LOG_CAP> taken_{};   // the sequence of each entry as the book holds it

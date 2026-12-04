@@ -2,6 +2,8 @@
 #include "logs.hpp"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 
 #include "../common/text.hpp"
 
@@ -11,9 +13,9 @@ namespace {
 
 constexpr int kTimeX = kAreaX + 24;
 constexpr int kTextX = kAreaX + 140;
-constexpr int kTestX = 640;   // the box with the running test
+constexpr int kTestX = 330;   // the box with the running test
 constexpr int kTestY = 20;
-constexpr int kTestW = 610;
+constexpr int kTestW = 530;
 constexpr int kTestH = 52;
 
 constexpr Colour kGreen = rgb(80U, 220U, 120U);
@@ -47,8 +49,23 @@ int LogsApp::mostBack() const noexcept
     return std::max(0, static_cast<int>(kept) - kLogRows);
 }
 
+bool LogsApp::takeRequest(std::uint32_t& word) noexcept
+{
+    word = request_;
+    request_ = 0U;
+    return word != 0U;
+}
+
 bool LogsApp::touchDown(int x, int y)
 {
+    static constexpr std::array<std::pair<int, std::uint32_t>, 3U> kButtons{{{kRunX, SHM_LOG_ASK_RUN}, {kStressX, SHM_LOG_ASK_STRESS}, {kStopX, SHM_LOG_ASK_STOP}}};
+    for (const auto& button : kButtons) {
+        if (inside(x, y, button.first, kAskY, kAskW, kAskH)) {
+            ++asked_;
+            request_ = (asked_ << 8U) | button.second;
+            return false;
+        }
+    }
     if ((back_ > 0) && inside(x, y, kLiveX, kLiveY, kLiveW, kLiveH)) {
         back_ = 0;
         return false;
@@ -98,6 +115,17 @@ void LogsApp::drawLine(const Canvas& canvas, const Fonts& fonts, const LogLine& 
 void LogsApp::draw(const Canvas& canvas, const Fonts& fonts, double /*time*/) const
 {
     static_cast<void>(fonts.title.draw(canvas, static_cast<float>(kAreaX + 30), 56.0F, kText, "Logs"));
+    struct Button {
+        int x;
+        const char* name;
+        Colour colour;
+    };
+    const std::array<Button, 3U> buttons{{{kRunX, "Run", kPanel}, {kStressX, "Stress", kPanel}, {kStopX, "Stop", kFlawBar}}};
+    for (const Button& button : buttons) {
+        canvas.rect(button.x, kAskY, kAskW, kAskH, book_.heard ? button.colour : kPanelDark);
+        canvas.frame(button.x, kAskY, kAskW, kAskH, 2, kPanel);
+        fonts.label.drawCentered(canvas, static_cast<float>(button.x + (kAskW / 2)), static_cast<float>(kAskY + (kAskH / 2)), book_.heard ? kWhite : kDim, button.name);
+    }
     TextBuffer<48> running;
     if (!book_.heard) {
         running.append("no record from the QNX host");

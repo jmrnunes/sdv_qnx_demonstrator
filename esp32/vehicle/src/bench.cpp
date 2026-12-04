@@ -56,10 +56,11 @@ Pca9685 pca;
 Outputs outputs(pca);
 sdv::esp32::RadioQueue radioQueue;
 StatusScreen screen;
-sim::InjectStation station;         // faults put into what this board reads and sends (test equipment: always there)
+sim::InjectStation station{sim::kUnitVehicle};   // faults put into what this board reads and sends (test equipment: always there)
 sim::DrivingRun run;                // all the injecting tests one after the other while driving
 int8_t driverSteering = 0;          // the driver's, as last heard from the remote
 bool driverRally = false;
+int requestNumber = -1;             // of the last request obeyed
 sim::Motion healthyMotion;          // the last motion reading outside a fault, for a sensor that freezes
 sim::SimVehicle model;
 sim::DriveCommand command;
@@ -86,6 +87,22 @@ void announce(uint16_t id, const char* how)
     }
 }
 
+/* A run started or stopped: by a button of the infotainment (through the Pi) or on this console. */
+void obey(sim::TestRequest request, uint32_t nowMs)
+{
+    if (request == sim::TestRequest::Stop) {
+        run.stop();
+        station.release();
+        Serial.println("run: stopped");
+    } else if (request == sim::TestRequest::Run) {
+        run.begin(nowMs);
+        Serial.println("run: every injecting test in turn, as the driving allows (`release` stops)");
+    } else if (request == sim::TestRequest::Stress) {
+        run.begin(nowMs, sim::RunKind::Stress, nowMs);
+        Serial.printf("run: stress, seed %lu: single tests, then close together, then two at once\n", static_cast<unsigned long>(nowMs));
+    }
+}
+
 void takeCommands(uint32_t nowMs)
 {
     sdv::esp32::RadioItem item;
@@ -103,6 +120,10 @@ void takeCommands(uint32_t nowMs)
             if (station.heard(frame.testTag, nowMs)) {
                 announce(frame.testTag, "called on the remote");
             }
+        }
+        if ((frame.unit == sim::kUnitCore) && (frame.type == sim::kTypeTestRequest) && (frame.length == sim::kTestRequestLength) && (frame.payload[1] != requestNumber)) {
+            requestNumber = frame.payload[1];
+            obey(static_cast<sim::TestRequest>(frame.payload[0]), nowMs);
         }
         if ((frame.unit != sim::kUnitCore) || !sim::readDriveCommand(frame, received)) {
             continue;   // not a command of the core
@@ -290,12 +311,11 @@ void handle(const char* line)
             Serial.println("inject: no such test, or one is running");
         }
     } else if (strcmp(line, "run") == 0) {
-        run.begin(millis());
-        Serial.println("run: every injecting test in turn, as the driving allows (`release` stops)");
+        obey(sim::TestRequest::Run, millis());
+    } else if (strcmp(line, "stress") == 0) {
+        obey(sim::TestRequest::Stress, millis());
     } else if (strcmp(line, "release") == 0) {
-        run.stop();
-        station.release();
-        Serial.println("inject: released");
+        obey(sim::TestRequest::Stop, millis());
     } else if (strcmp(line, "status") == 0) {
         report(millis());
     } else if (strcmp(line, "watch") == 0) {
@@ -314,7 +334,7 @@ void handle(const char* line)
         realMotion = false;
         Serial.println("motion: from the model");
     } else {
-        Serial.println("status | watch (Enter stops) | servos on|off | motion model|sensor | inject <test number> | run | release");
+        Serial.println("status | watch (Enter stops) | servos on|off | motion model|sensor | inject <test number> | run | stress | release");
     }
 }
 

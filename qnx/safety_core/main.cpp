@@ -28,6 +28,7 @@
 #include "control_logic.hpp"
 #ifdef SDV_FAULT_INJECTION
 #include "fault_echo.hpp"
+#include "request_relay.hpp"
 #endif
 #include "safety_core.hpp"
 #include "vehicle_state.hpp"
@@ -133,6 +134,7 @@ int main(int argc, char** argv)
     uint32_t commandCounter = 0U;
 #ifdef SDV_FAULT_INJECTION
     sdv::core::FaultEcho faultEcho;
+    sdv::core::RequestRelay requests;
     std::printf("safety_core: development build, with the fault injection's test code and fault report\n");
 #endif
     for (;;) {
@@ -178,6 +180,14 @@ int main(int argc, char** argv)
             } else {
                 region->counters.commandWriteFailures.store(region->counters.commandWriteFailures.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);
             }
+#ifdef SDV_FAULT_INJECTION
+            std::array<uint8_t, sdv::link::kMaxWireSize> asked{};   // a request of the infotainment to run the fault injection, passed on to the vehicle
+            const size_t request = requests.due(nowMs, commandCounter, static_cast<uint32_t>(nowMs - startMs), asked.data(), asked.size());
+            if (request != 0U) {
+                ++commandCounter;
+                static_cast<void>(write(inputFd, asked.data(), request));
+            }
+#endif
         }
         if (nowMs >= nextReportMs) {
             report(*region, "running");

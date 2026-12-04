@@ -9,6 +9,7 @@
 #include <array>
 
 #include "console_controls.hpp"
+#include "driving_run.hpp"
 #include "frame.hpp"
 #include "golden.hpp"
 #include "inject_station.hpp"
@@ -27,7 +28,9 @@ constexpr uint8_t kLedPin = 2;
 
 sdv::remote::Demands demands;
 uint32_t counter = 0;
-sim::InjectStation station;
+sim::InjectStation station{sim::kUnitRemote};
+sim::DrivingRun partner;               // the remote's side of a stress run
+int requestNumber = -1;                // of the last request obeyed
 sdv::esp32::RadioQueue radioQueue;
 
 void onRadio(const uint8_t* uncheckedData, size_t uncheckedSize) { radioQueue.push(uncheckedData, uncheckedSize); }
@@ -40,14 +43,31 @@ void announce(uint16_t id, const char* how)
     }
 }
 
-/* The vehicle's frames are heard only for their test tag: a test called there starts here too. */
+/* The vehicle's frames are heard for their test tag (a test called there starts here too, if it has a part here); the core's for requests of the infotainment. */
 void listen(uint32_t nowMs)
 {
     sdv::esp32::RadioItem item;
     while (radioQueue.pop(item)) {
         frames::Frame frame;
-        if ((frames::decodeRaw(item.uncheckedBytes.data(), item.uncheckedSize, frame) == frames::DecodeStatus::Ok) && (frame.unit == sim::kUnitVehicle) && station.heard(frame.testTag, nowMs)) {
+        if (frames::decodeRaw(item.uncheckedBytes.data(), item.uncheckedSize, frame) != frames::DecodeStatus::Ok) {
+            continue;
+        }
+        if ((frame.unit == sim::kUnitVehicle) && station.heard(frame.testTag, nowMs)) {
             announce(frame.testTag, "called on the vehicle");
+        }
+        if ((frame.unit == sim::kUnitCore) && (frame.type == sim::kTypeTestRequest) && (frame.length == sim::kTestRequestLength) && (frame.payload[1] != requestNumber)) {
+            requestNumber = frame.payload[1];
+            const auto request = static_cast<sim::TestRequest>(frame.payload[0]);
+            if (request == sim::TestRequest::Stress) {
+                partner.begin(nowMs, sim::RunKind::StressPartner, nowMs);
+                Serial.println("run: stress: tests of this board's own in the last phase");
+            } else {
+                partner.stop();
+                if (request == sim::TestRequest::Stop) {
+                    station.release();
+                    Serial.println("run: stopped");
+                }
+            }
         }
     }
 }
@@ -115,6 +135,10 @@ void loop()
     const uint32_t nowMs = millis();
     serve(requests, nowMs);
     listen(nowMs);
+    const sim::RunEvent event = partner.step(sim::Situation{true, 0, 'P', demands.steeringPct, demands.rally}, station.running() != 0, nowMs);
+    if ((event.step == sim::RunStep::Call) && station.call(event.test->id, nowMs)) {
+        announce(event.test->id, "called by the stress run");
+    }
     if ((nowMs - sentAtMs) >= kPeriodMs) {
         sentAtMs = nowMs;
         sendDemands(nowMs);

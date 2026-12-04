@@ -1,7 +1,11 @@
 /* A run of the fault injection tests while the vehicle is being driven (docs/architecture/fault_injection.md; C++17, no operating system, no heap). The tests of
  * the catalogue that inject something are called one after the other; the driver keeps the controls. A test is called only once the driving meets the situation
  * its catalogue entry starts from (moving, a gear, a turn, the rally switch) and the safety core has been commanding normally for a while; if that does not
- * happen in time the test is skipped. Tests that are only something the driver does are not part of a run. No verdict is made here. */
+ * happen in time the test is skipped. Tests that are only something the driver does are not part of a run. No verdict is made here.
+ *
+ * A stress run picks tests at random and grows harder with time, in three phases of kPhaseMs: single tests with the usual pause; single tests close together;
+ * and two at once, the vehicle running tests that only concern itself while the remote runs, on its own clock from the same request, tests on its own frames.
+ * The tests that restart or hang the Linux guest are left out: after a few the partition guardian switches the guest, and with it the buttons, off. */
 #pragma once
 
 #include <cstddef>
@@ -39,16 +43,30 @@ bool injectsSomething(const sdv::injection::Test& test) noexcept;
 /* True if the driving is what `test` starts from. */
 bool situationMet(const sdv::injection::Test& test, const Situation& now) noexcept;
 
+/* Who runs, and how. */
+enum class RunKind : uint8_t {
+    Sequence,        // every injecting test once, in the catalogue's order
+    Stress,          // the vehicle's side of a stress run
+    StressPartner,   // the remote's side: nothing until the last phase
+};
+
 class DrivingRun {
 public:
+    static constexpr uint32_t kPhaseMs = 120000;    // of a stress run, three of them
+    static constexpr uint32_t kClosePauseMs = 1000; // between tests in the second phase
+    static constexpr uint32_t kPairPauseMs = 500;   // and in the third
+    static constexpr uint32_t kStressWaitMs = 8000; // a stress run waits no longer than this for a situation
     static constexpr uint32_t kPauseMs = 4000;      // between the end of a test and the call of the next, at least
     static constexpr uint32_t kNormalMs = 2000;     // the core commanding normally this long before a call
     static constexpr uint32_t kWaitMs = 30000;      // a test whose situation does not come within this is skipped
     static constexpr uint16_t kMovingMmPerS = 200;
 
-    void begin(uint32_t nowMs) noexcept;
+    /* `seed` chooses the tests of a stress run: the same seed, the same order. */
+    void begin(uint32_t nowMs, RunKind kind = RunKind::Sequence, uint32_t seed = 1) noexcept;
     void stop() noexcept { active_ = false; }
     bool active() const noexcept { return active_; }
+    /* The phase of a stress run at `nowMs`, 1 to 3. */
+    uint8_t phase(uint32_t nowMs) const noexcept;
 
     /* Call often. `testRunning`: a test is in hand on this board. */
     RunEvent step(const Situation& now, bool testRunning, uint32_t nowMs) noexcept;
@@ -60,6 +78,12 @@ private:
     uint32_t idleSinceMs_ = 0;     // since when no test runs
     uint32_t normalSinceMs_ = 0;   // 0: not normal now
     uint32_t waitSinceMs_ = 0;
+    uint32_t beganMs_ = 0;
+    uint32_t random_ = 1;
+    RunKind kind_ = RunKind::Sequence;
+    const sdv::injection::Test* chosen_ = nullptr;   // the test whose turn it is
+
+    const sdv::injection::Test* choose(uint32_t nowMs) noexcept;
 };
 
 }  // namespace sdv::sim

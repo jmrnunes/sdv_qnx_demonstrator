@@ -1076,8 +1076,8 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
 /* A test called on one board of the vehicle set starts on the other by its tag (esp32/common/inject_station.hpp). */
 void testInjectStation()
 {
-    sdv::sim::InjectStation vehicle;
-    sdv::sim::InjectStation remote;
+    sdv::sim::InjectStation vehicle{1U};
+    sdv::sim::InjectStation remote{2U};
     const auto tagOf = [](sdv::sim::InjectStation& station, uint8_t unit, uint32_t nowMs) {
         Frame frame;
         frame.unit = unit;
@@ -1090,18 +1090,19 @@ void testInjectStation()
         }
         return sent.testTag;
     };
-    check(vehicle.call(18U, 1000U) && !vehicle.call(5U, 1000U) && !remote.call(999U, 1000U), "inject station: a test is called once, and only one that exists");
+    check(vehicle.call(5U, 1000U) && !vehicle.call(18U, 1000U) && !remote.call(999U, 1000U), "inject station: a test is called once, and only one that exists");
     const uint16_t tag = tagOf(vehicle, 1U, 1010U);
-    check((tag == 18U) && remote.heard(tag, 1010U) && (remote.running() == 18U) && !remote.heard(tag, 1040U), "inject station: the other board starts it when it hears the tag, once");
-    check(!vehicle.heard(tagOf(remote, 2U, 1040U), 1040U), "inject station: hearing its own test's tag back starts nothing");
+    check((tag == 5U) && remote.heard(tag, 1010U) && (remote.running() == 5U) && !remote.heard(tag, 1040U), "inject station: the other board starts it when it hears the tag, once");
+    sdv::sim::InjectStation caller{1U};
+    check(caller.call(18U, 1000U) && !remote.heard(18U, 1050U) && !caller.heard(18U, 1050U), "inject station: a test with nothing to do on the other board leaves it free");
     uint32_t t = 1040U;
     while ((remote.finished(t) == 0U) && (t < 60000U)) {
         t += 30U;
     }
-    check((remote.running() == 0U) && !remote.heard(18U, t), "inject station: when it is over, the tag still heard does not start it again");
-    check(!remote.heard(0U, t + 30U) && remote.heard(18U, t + 60U), "inject station: heard anew after a frame without a tag, it does");
-    sdv::sim::InjectStation silent;
-    sdv::sim::InjectStation other;
+    check((remote.running() == 0U) && !remote.heard(18U, t), "inject station: when it is over, a tag still heard does not start it again");
+    check(!remote.heard(0U, t + 30U) && remote.heard(5U, t + 60U), "inject station: heard anew after a frame without a tag, it does");
+    sdv::sim::InjectStation silent{2U};
+    sdv::sim::InjectStation other{1U};
     static_cast<void>(silent.call(5U, 1000U));   // the remote silent
     static_cast<void>(other.call(5U, 1000U));
     check((tagOf(silent, 2U, 1500U) == 0xFFFFU) && (tagOf(other, 1U, 1500U) == 5U), "inject station: a fault on the remote's frames holds back the remote's and not the vehicle's");
@@ -1113,7 +1114,7 @@ void testDriving()
     namespace inject = sdv::injection;
     const inject::Demands driver{44U, 0U, 12, 'D', false, false};
     const auto during = [&driver](uint16_t test, uint32_t atMs) {
-        sdv::sim::InjectStation station;
+        sdv::sim::InjectStation station{2U};
         static_cast<void>(station.call(test, 1000U));
         return station.demandsFor(driver, 1000U + atMs);
     };
@@ -1123,7 +1124,7 @@ void testDriving()
     check((obstacle.throttlePct == 44U) && (obstacle.steeringPct == 12) && (obstacle.gear == 'D'), "driving: a test of a sensor leaves every control to the driver");
     check((pedals.throttlePct == 100U) && (pedals.brakePct == 50U) && (pedals.steeringPct == 12), "driving: only the controls a test changes are replaced");
     check((park.gear == 'P') && (park.throttlePct == 44U), "driving: a gear asked by a test replaces the lever alone");
-    sdv::sim::InjectStation idle;
+    sdv::sim::InjectStation idle{2U};
     check(idle.demandsFor(driver, 5000U).throttlePct == 44U, "driving: with no test the driver's demands go as they are");
 
     const inject::Test* const moving = inject::findTest(18U);
@@ -1154,6 +1155,48 @@ void testDriving()
     }
     check((done == 1U) && ((called + skipped) == 58U) && onlyInjecting && !movingCalled && (called > 0U) && (skipped > 0U),
           "driving run: standing in Park it goes through the 58 injecting tests, calls those that need nothing and skips the rest");
+}
+
+/* A stress run grows harder with time, and ends in two tests at once, one on each board. */
+void testStress()
+{
+    namespace inject = sdv::injection;
+    sdv::sim::DrivingRun vehicle;
+    sdv::sim::DrivingRun remote;
+    sdv::sim::Situation easy{true, 20000U, 'D', 0, false};
+    vehicle.begin(1000U, sdv::sim::RunKind::Stress, 77U);
+    remote.begin(1000U, sdv::sim::RunKind::StressPartner, 91U);
+    std::array<uint32_t, 3U> calls{};
+    uint32_t partnerEarly = 0U;
+    uint32_t partnerCalls = 0U;
+    bool guestSpared = true;
+    bool pairsSeparate = true;
+    bool ended = false;
+    uint32_t busyUntil = 0U;
+    uint32_t partnerBusyUntil = 0U;
+    for (uint32_t t = 1000U; t < 400000U; t += 50U) {
+        const uint8_t phase = vehicle.phase(t);
+        const sdv::sim::RunEvent a = vehicle.step(easy, t < busyUntil, t);
+        const sdv::sim::RunEvent b = remote.step(easy, t < partnerBusyUntil, t);
+        if (a.step == sdv::sim::RunStep::Call) {
+            ++calls[phase - 1U];
+            busyUntil = t + a.test->durationMs;
+            guestSpared = guestSpared && (a.test->piFault != inject::PiFault::KillGuest) && (a.test->piFault != inject::PiFault::HangGuest) && (a.test->piFault != inject::PiFault::BusyGuest) &&
+                          (a.test->piFault != inject::PiFault::FreezeGuest);
+            pairsSeparate = pairsSeparate && ((phase < 3U) || (sdv::sim::hasVehiclePart(*a.test) && !sdv::sim::hasRemotePart(*a.test)));
+        }
+        if (b.step == sdv::sim::RunStep::Call) {
+            ++partnerCalls;
+            partnerEarly += (phase < 3U) ? 1U : 0U;
+            partnerBusyUntil = t + b.test->durationMs;
+            pairsSeparate = pairsSeparate && sdv::sim::hasRemotePart(*b.test) && !sdv::sim::hasVehiclePart(*b.test);
+        }
+        ended = ended || (a.step == sdv::sim::RunStep::Done);
+    }
+    check(ended && !vehicle.active() && !remote.active(), "stress: ends by itself after its three phases");
+    check((calls[0] > 5U) && (calls[1] > calls[0]), "stress: the tests come closer together in the second phase");
+    check((calls[2] > 10U) && (partnerCalls > 10U) && (partnerEarly == 0U) && pairsSeparate, "stress: in the last phase each board runs tests of its own, two at once");
+    check(guestSpared, "stress: the tests that restart or hang the guest are left out");
 }
 
 void testInjection()
@@ -1339,6 +1382,7 @@ int main()
     testInjectionRules();
     testInjectStation();
     testDriving();
+    testStress();
     testInjection();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;

@@ -635,6 +635,25 @@ it or its serial driver; the guest restarted twice by the guardian, which did no
 **This is no verdict:** nothing judged the reactions, and what emergency braking and the stability control did is not in the auditor's record. An earlier attempt
 with something close to the front sensors skipped a test that needs speed: the real core braked for it.
 
+## Run and stress from the infotainment (2026-12-04)
+
+The Logs application (development builds only) has three buttons: **Run**, **Stress** and **Stop** (the author's idea).
+
+- **The path:** the Linux guest writes a request word into the log's region; the host program that copies the record (`log_view`) accepts only a new word that
+  asks for one of the three things, at most one a second, and writes it into a shared object of the host (`qnx/safety_core/test_request.hpp`); the safety core
+  of a development build sends it on, six times, as a frame of its own (type 6, [link_frame.md](link_frame.md)); the vehicle and the remote obey it. **This is a
+  way from Linux towards the vehicle, which did not exist before.** It carries nothing but those three words, the core decides nothing by it, and a production
+  build has none of its parts (no Logs application, no `log_view`, no relay in the core).
+- **Run:** the driving run of the section above.
+- **Stress:** tests picked at random, in three phases of two minutes: one at a time with the usual pause; one at a time 1 s apart; then two at once, the vehicle
+  running tests that concern only itself while the remote runs tests on its own frames. The tests that restart or hang the Linux guest are left out, so that the
+  guardian does not switch the buttons off. The driver stays the driver as in a run.
+- **No verdict**, as for a run; for two faults at once the single-test rules would not hold.
+
+Checked on the laptop (`core_selftest`: the phases and the pairs; `log_selftest`: the buttons and what the host passes on). Tried on the Pi from memory with the
+two bench boards: each button, tapped on the screen (injected touches), reached the vehicle, and Stress reached the remote too. A whole stress run has not been
+completed.
+
 ## 6. Not done
 
 - The one-way copy of the test code and the logs to the Linux guest; load from inside the Linux guest.

@@ -29,7 +29,7 @@ q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/warning_player" warning_player.cpp drive
 # what shows the Linux guest the auditor's record, for its Logs application: development builds only (SDV_BUILD, ../build.sh)
 rm -f "$OUT/log_view"
 if [ "${SDV_BUILD:-production}" = development ]; then
-  q++ -Vgcc_ntoaarch64le $STRICT -I../../../config -o "$OUT/log_view" log_view.cpp log_board.cpp mapped_region.cpp ../../auditor/auditor.cpp ../../safety_core/vehicle_state.cpp
+  q++ -Vgcc_ntoaarch64le $STRICT -I../../../config -o "$OUT/log_view" log_view.cpp log_board.cpp test_requests.cpp mapped_region.cpp ../../auditor/auditor.cpp ../../safety_core/vehicle_state.cpp
 fi
 # the shared-memory frame test and the touch probe (docs/studies/S04, S06); shm_guest runs in the QNX guest
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_host" ../tests/shm_host.cpp mapped_region.cpp

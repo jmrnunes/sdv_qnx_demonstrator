@@ -11,13 +11,22 @@
 
 namespace sdv::sim {
 
+/* Whether a test has something to do on the vehicle (damage to its frames, or wrong sensor or motion values), or on the remote (damage to its frames, or a
+ * control its entry changes or pumps). A fault inside the Pi is on neither. */
+bool hasVehiclePart(const sdv::injection::Test& test) noexcept;
+bool hasRemotePart(const sdv::injection::Test& test) noexcept;
+
 class InjectStation {
 public:
+    /* `unit` is the board's: kUnitVehicle or kUnitRemote (sim_signals.hpp). */
+    explicit InjectStation(uint8_t unit) noexcept : unit_(unit) {}
+
     /* A test called on this board. False if there is no such test or one is running. */
     bool call(uint16_t testId, uint32_t nowMs) noexcept;
 
-    /* The test tag of a frame heard from the other board. True if a test has just been started because of it: when the other's tag changes to a test's number
-     * while none runs here. A tag that stays, also over a silence, starts nothing again. */
+    /* The test tag of a frame heard from the other board. True if a test has just been started because of it: when the other's tag changes to the number of a
+     * test that has a part here, while none runs here. A tag that stays, also over a silence, starts nothing again. A test with nothing to do here leaves this
+     * board free for one of its own, so that two can run at once. */
     bool heard(uint16_t testTag, uint32_t nowMs) noexcept;
 
     /* Once per test, its number when it is over; 0 otherwise. */
@@ -42,6 +51,7 @@ public:
 
 private:
     sdv::injection::Injector injector_;
+    uint8_t unit_;
     uint16_t running_ = 0;
     uint16_t lastHeard_ = 0;
 };

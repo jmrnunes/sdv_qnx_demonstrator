@@ -10,6 +10,8 @@
 
 #include "../ui/guest/log_reader.hpp"
 #include "log_board.hpp"
+#include "test_requests.hpp"
+#include "../ui/guest/logs.hpp"
 
 namespace {
 
@@ -155,6 +157,27 @@ int print(const char* path)
 
 }  // namespace
 
+/* From a button of the Logs application to the word the safety core reads. */
+void testButtons()
+{
+    sdv::ui::LogsApp app;
+    std::uint32_t word = 0U;
+    const bool none = !app.takeRequest(word);
+    static_cast<void>(app.touchDown(sdv::ui::kStressX + 5, sdv::ui::kAskY + 5));
+    std::uint32_t stress = 0U;
+    const bool pressed = app.takeRequest(stress) && ((stress & 0xFFU) == SHM_LOG_ASK_STRESS) && !app.takeRequest(word);
+    static_cast<void>(app.touchDown(sdv::ui::kRunX + 5, sdv::ui::kAskY + 5));
+    std::uint32_t run = 0U;
+    check(none && pressed && app.takeRequest(run) && ((run & 0xFFU) == SHM_LOG_ASK_RUN) && (run != stress), "buttons: each press is a request of its own, handed out once");
+    sdv::host::TestRequests host;
+    const bool old = !host.take(run, 1000U, word);
+    const bool passed = host.take(stress, 2000U, word) && ((word & 0xFFU) == SHM_LOG_ASK_STRESS);
+    const std::uint32_t first = word;
+    const bool soon = !host.take(run + 0x100U, 2500U, word) && host.take(run + 0x100U, 3200U, word) && (word != first);
+    const bool unknown = !host.take(0x500U + 9U, 9000U, word) && !host.take(0x500U + 9U, 12000U, word);
+    check(old && passed && soon && unknown, "requests: what is there at first is old; only new and known ones pass, at most one a second");
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1) {
@@ -162,6 +185,7 @@ int main(int argc, char** argv)
     }
     testKinds();
     testRegion();
+    testButtons();
     std::cout << (failures == 0 ? "all checks passed" : "FAILED") << '\n';
     return failures == 0 ? 0 : 1;
 }
