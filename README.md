@@ -6,8 +6,8 @@ from safety requirements and built for the
 
 > **Status on 2026-12-03: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
 > stability control, an auditor, an instrument cluster and a Linux infotainment under the QNX Hypervisor. A second ESP32 board stands in for the vehicle and the
-> remote and runs **63 fault injection tests: all pass** on the Pi, from its card, last on 2026-12-04 with the first warning sounds; after the work of 2026-12-03 (of the first 58, 50 passed and 8 failed before them). **The vehicle and the remote firmware are not written**, so the safety functions have only seen
-> made-up data. Nothing here is certified or safe for use on a vehicle.
+> remote and runs **63 fault injection tests: all pass** on the Pi, from its card, last on 2026-12-04 with the first warning sounds; after the work of 2026-12-03 (of the first 58, 50 passed and 8 failed before them). **The vehicle and the remote have first bench firmware** (2026-12-04, speed made up, controls typed); the truck has not
+> driven, so the safety functions have seen little real data. Nothing here is certified or safe for use on a vehicle.
 
 **On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
 
@@ -51,8 +51,8 @@ decided for the submission.
 | **Partition guardian** ([qnx/guardian](qnx/guardian/README.md), [design](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | first version: restarts a guest that stops drawing or exceeds its processor budget, gives up after three restarts and tells the driver; floods and requests not covered |
 | **Link** ([frame](docs/architecture/link_frame.md), [interface](docs/architecture/vehicle_api.md)) | limp modes in which the vehicle obeys the remote | frames with counter, time and check value over radio and USB; no limp mode |
 | **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio |
-| **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | boards made, lights tested on the bench; **no firmware** |
-| **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | pin plan; **not assembled, no firmware** |
+| **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | boards made; bench firmware with real front distances and battery, speed made up; no firmware to drive |
+| **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | pin plan; bench firmware with typed controls; **controls not wired** |
 | **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; of the first 58, 50 before the fixes; one unexplained failure of one test in one run) |
 | **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis (69 events) and failure analysis (53 modes) as unreviewed drafts; no safety plan, item definition document or requirements register |
 | **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | scale, wheelbase and track measured; the rest guessed |

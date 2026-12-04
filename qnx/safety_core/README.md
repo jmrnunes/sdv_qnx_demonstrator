@@ -38,6 +38,13 @@ has been silent: 0.5 s if the sender's clock reads at most 3 s (it has just star
 synchronised, so the core compares their difference with the smallest it has seen for that unit, allowing 1 ms per second of drift. These limits were chosen, not
 derived from the analysis.
 
+**The reference is not held for ever** (since 2026-12-04). A frame that would be refused as late is taken for a restart, and the reference learnt anew, if
+either nothing has been accepted from the unit for 3 s and its clock reads at least 1 s less than that silence (it started during it), or the last accepted frame
+came within 3 s of the sender's start and nothing has been accepted for 10 s. Without this, a sender last heard just after it started, whose counter had already
+passed the one accepted when it was heard again, had every later frame refused until the core was restarted. Found with the first two real boards: the remote was
+refused for over 20 minutes. Reproduced on the Pi by restarting the remote's board after 0.75 s: with the earlier core it stayed refused (about 1,950 frames
+refused as late); with this rule it was current again in two of two rounds.
+
 Known limits: frames recorded just after a sender started and replayed during a silence are accepted; a delay that is there from the first frame on, or that grows
 more slowly than the drift allowance, is not seen. The 32-bit counter is not expected to wrap. Whether a gap is acceptable is for the safety functions to decide.
 The rules were written for this version; they are not yet in `link_frame.md` as a requirement.

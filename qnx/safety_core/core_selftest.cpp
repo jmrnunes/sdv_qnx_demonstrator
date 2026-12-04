@@ -13,6 +13,8 @@
 #include "frame.hpp"
 #include "agent_logic.hpp"
 #include "assist.hpp"
+#include "driving_run.hpp"
+#include "inject_station.hpp"
 #include "calibration_values.hpp"
 #include "control_logic.hpp"
 #include "fault_report.hpp"
@@ -148,6 +150,31 @@ void testLateRule()
         all = all && (drifting.check(vehicleFrame(k, 1000U * k), (1000U * k) + (k / 2U) + 100U).verdict != Verdict::Refused);
     }
     check(all, "late: a sender's clock that drifts by 0.5 ms a second is never taken for lateness");
+}
+
+/* A reference learnt from a sender that was hardly heard, or from before it started again, is not held for ever. */
+void testReferenceRule()
+{
+    FrameChecker once;   // heard once, just after it started; it starts again and is heard a minute later, its counter already above the one heard
+    once.check(vehicleFrame(0, 404), 10000U);
+    check(is(once.check(vehicleFrame(1, 434), 70000U), Verdict::AcceptedAfterRestart) && is(once.check(vehicleFrame(2, 464), 70030U), Verdict::Accepted),
+          "reference: a sender heard once and started again is taken back");
+    FrameChecker away;   // a longer session, then out of reach while it starts again, heard when its counter has passed the old one
+    away.check(vehicleFrame(100, 3300), 10000U);
+    check(is(away.check(vehicleFrame(2000, 30000), 70000U), Verdict::AcceptedAfterRestart), "reference: a sender that started during a long silence is taken back");
+    FrameChecker stalled;   // heard once, then every frame 0.8 s longer on the way: no restart, but the one reference was not a fair one
+    stalled.check(vehicleFrame(0, 400), 10000U);
+    bool refusedFirst = true;
+    for (uint32_t k = 1U; (400U + (30U * k) + 800U) < (kYoungReferenceMs - 100U); ++k) {
+        refusedFirst = refusedFirst && is(stalled.check(vehicleFrame(k, 400U + (30U * k)), 10000U + (30U * k) + 800U), Verdict::Refused, Reject::Late);
+    }
+    const uint32_t k = 400U;
+    check(refusedFirst && is(stalled.check(vehicleFrame(k, 400U + (30U * k)), 10000U + (30U * k) + 800U), Verdict::AcceptedAfterRestart),
+          "reference: one taken at a sender's start expires after ten seconds with nothing accepted");
+    FrameChecker running;   // a sender that has run for a minute: held back, its frames stay refused however long
+    running.check(vehicleFrame(500, 60000), 70000U);
+    check(is(running.check(vehicleFrame(501, 60030), 90000U), Verdict::Refused, Reject::Late) && is(running.check(vehicleFrame(900, 72000), 110000U), Verdict::Refused, Reject::Late),
+          "reference: a running sender's held back frames stay refused, also after long silences");
 }
 
 void testChecker()
@@ -1046,6 +1073,89 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
 }
 
 /* Every test of the catalogue (injection/) run by the sender's runner against the real receive checks and control logic. */
+/* A test called on one board of the vehicle set starts on the other by its tag (esp32/common/inject_station.hpp). */
+void testInjectStation()
+{
+    sdv::sim::InjectStation vehicle;
+    sdv::sim::InjectStation remote;
+    const auto tagOf = [](sdv::sim::InjectStation& station, uint8_t unit, uint32_t nowMs) {
+        Frame frame;
+        frame.unit = unit;
+        frame.type = (unit == 1U) ? 1U : 3U;
+        frame.length = (unit == 1U) ? 11U : 5U;
+        sdv::injection::Packet packet;
+        Frame sent;
+        if (!station.apply(frame, nowMs, packet) || (sdv::link::decodeRaw(packet.bytes.data(), packet.size, sent) != sdv::link::DecodeStatus::Ok)) {
+            return static_cast<uint16_t>(0xFFFFU);   // held back or damaged
+        }
+        return sent.testTag;
+    };
+    check(vehicle.call(18U, 1000U) && !vehicle.call(5U, 1000U) && !remote.call(999U, 1000U), "inject station: a test is called once, and only one that exists");
+    const uint16_t tag = tagOf(vehicle, 1U, 1010U);
+    check((tag == 18U) && remote.heard(tag, 1010U) && (remote.running() == 18U) && !remote.heard(tag, 1040U), "inject station: the other board starts it when it hears the tag, once");
+    check(!vehicle.heard(tagOf(remote, 2U, 1040U), 1040U), "inject station: hearing its own test's tag back starts nothing");
+    uint32_t t = 1040U;
+    while ((remote.finished(t) == 0U) && (t < 60000U)) {
+        t += 30U;
+    }
+    check((remote.running() == 0U) && !remote.heard(18U, t), "inject station: when it is over, the tag still heard does not start it again");
+    check(!remote.heard(0U, t + 30U) && remote.heard(18U, t + 60U), "inject station: heard anew after a frame without a tag, it does");
+    sdv::sim::InjectStation silent;
+    sdv::sim::InjectStation other;
+    static_cast<void>(silent.call(5U, 1000U));   // the remote silent
+    static_cast<void>(other.call(5U, 1000U));
+    check((tagOf(silent, 2U, 1500U) == 0xFFFFU) && (tagOf(other, 1U, 1500U) == 5U), "inject station: a fault on the remote's frames holds back the remote's and not the vehicle's");
+}
+
+/* While driving, only what is part of a test replaces the driver's inputs, and a run calls its tests as the driving allows (esp32/common/driving_run.hpp). */
+void testDriving()
+{
+    namespace inject = sdv::injection;
+    const inject::Demands driver{44U, 0U, 12, 'D', false, false};
+    const auto during = [&driver](uint16_t test, uint32_t atMs) {
+        sdv::sim::InjectStation station;
+        static_cast<void>(station.call(test, 1000U));
+        return station.demandsFor(driver, 1000U + atMs);
+    };
+    const inject::Demands obstacle = during(18U, 500U);
+    const inject::Demands pedals = during(15U, 2000U);
+    const inject::Demands park = during(17U, 500U);
+    check((obstacle.throttlePct == 44U) && (obstacle.steeringPct == 12) && (obstacle.gear == 'D'), "driving: a test of a sensor leaves every control to the driver");
+    check((pedals.throttlePct == 100U) && (pedals.brakePct == 50U) && (pedals.steeringPct == 12), "driving: only the controls a test changes are replaced");
+    check((park.gear == 'P') && (park.throttlePct == 44U), "driving: a gear asked by a test replaces the lever alone");
+    sdv::sim::InjectStation idle;
+    check(idle.demandsFor(driver, 5000U).throttlePct == 44U, "driving: with no test the driver's demands go as they are");
+
+    const inject::Test* const moving = inject::findTest(18U);
+    const inject::Test* const behind = inject::findTest(39U);
+    sdv::sim::Situation now{true, 0U, 'D', 0, false};
+    const bool stopped = !sdv::sim::situationMet(*moving, now);
+    now.speedMmPerS = 5000U;
+    const bool going = sdv::sim::situationMet(*moving, now) && !sdv::sim::situationMet(*behind, now);
+    now.gear = 'R';
+    check(stopped && going && sdv::sim::situationMet(*behind, now), "driving run: a test waits for the speed and gear it starts from");
+    sdv::sim::DrivingRun run;
+    sdv::sim::Situation still{true, 0U, 'P', 0, false};
+    run.begin(1000U);
+    uint32_t called = 0U;
+    uint32_t skipped = 0U;
+    uint32_t done = 0U;
+    bool onlyInjecting = true;
+    bool movingCalled = false;
+    for (uint32_t t = 1000U; (t < 3000000U) && (done == 0U); t += 100U) {
+        const sdv::sim::RunEvent event = run.step(still, false, t);
+        called += (event.step == sdv::sim::RunStep::Call) ? 1U : 0U;
+        skipped += (event.step == sdv::sim::RunStep::Skipped) ? 1U : 0U;
+        done += (event.step == sdv::sim::RunStep::Done) ? 1U : 0U;
+        if (event.test != nullptr) {
+            onlyInjecting = onlyInjecting && sdv::sim::injectsSomething(*event.test);
+            movingCalled = movingCalled || ((event.step == sdv::sim::RunStep::Call) && event.test->needsMotion);
+        }
+    }
+    check((done == 1U) && ((called + skipped) == 58U) && onlyInjecting && !movingCalled && (called > 0U) && (skipped > 0U),
+          "driving run: standing in Park it goes through the 58 injecting tests, calls those that need nothing and skips the rest");
+}
+
 void testInjection()
 {
     using sdv::injection::EventKind;
@@ -1214,6 +1324,7 @@ int main()
     testChecker();
     testRestartRule();
     testLateRule();
+    testReferenceRule();
     testCore();
     testSimulatedSignals();
     testControl();
@@ -1226,6 +1337,8 @@ int main()
     testSimNode();
     testClosedLoop();
     testInjectionRules();
+    testInjectStation();
+    testDriving();
     testInjection();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;

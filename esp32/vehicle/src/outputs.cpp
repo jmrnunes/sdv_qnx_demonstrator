@@ -1,0 +1,61 @@
+#include "outputs.hpp"
+
+#include "calibration_values.hpp"
+
+namespace sdv::vehicle {
+
+namespace {
+
+constexpr uint8_t kRight = 0;
+constexpr uint8_t kLeft = 1;
+constexpr uint8_t kBrake = 2;
+constexpr uint8_t kReverse = 6;
+constexpr uint8_t kRearServo = 13;
+constexpr uint8_t kFrontServo = 15;
+constexpr uint32_t kBlinkHalfMs = 400;
+constexpr uint16_t kPresence = kPcaFull / 5;
+constexpr int kServoMiddleUs = 1500;
+constexpr int kServoTravelUs = 300;   // either side: well inside what a servo takes, until the linkage is measured
+
+int servoUs(float share)
+{
+    const float limited = (share > 1.0F) ? 1.0F : ((share < -1.0F) ? -1.0F : share);
+    return kServoMiddleUs + static_cast<int>(limited * static_cast<float>(kServoTravelUs));
+}
+
+}  // namespace
+
+void Outputs::light(uint8_t channel, uint16_t counts)
+{
+    if ((written_[channel] != counts) && pca_.set(channel, counts)) {
+        written_[channel] = counts;
+    }
+}
+
+void Outputs::apply(const sdv::sim::DriveCommand& command, bool alone, char gear, uint32_t nowMs)
+{
+    const bool hazard = alone || ((command.flags & sdv::sim::kFlagHazard) != 0);
+    const uint16_t blink = (hazard && (((nowMs / kBlinkHalfMs) % 2) == 0)) ? kPcaFull : 0;
+    light(kRight, blink);
+    light(kLeft, blink);
+    light(kBrake, (alone || (command.brakePct > 0)) ? kPcaFull : kPresence);
+    light(kReverse, (gear == 'R') ? kPcaFull : 0);
+    if (!servos_) {
+        return;
+    }
+    const float front = alone ? 0.0F : static_cast<float>(command.steeringPct) / 100.0F;
+    const float rear = alone ? 0.0F : static_cast<float>(command.rearAngleDeciDeg) / (10.0F * sdv::calibration::kSteeringRearMaxDeg);
+    pca_.pulse(kFrontServo, static_cast<uint16_t>(servoUs(front)));
+    pca_.pulse(kRearServo, static_cast<uint16_t>(servoUs(rear)));
+}
+
+void Outputs::servos(bool on)
+{
+    servos_ = on;
+    if (!on) {
+        pca_.set(kFrontServo, 0);
+        pca_.set(kRearServo, 0);
+    }
+}
+
+}  // namespace sdv::vehicle

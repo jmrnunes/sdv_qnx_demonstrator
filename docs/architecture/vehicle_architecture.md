@@ -88,6 +88,10 @@ time within which a fault has to be handled.
 
 ## 4. Fault injection from inside the stand-in firmware (planned)
 
+**Since 2026-12-04** the bench firmware of the vehicle and the remote injects the catalogue's faults, called from either board or in a run while driving
+([fault_injection.md](fault_injection.md#injection-from-the-vehicle-and-remote-boards-2026-12-04)). It differs from the plan below: the boards are test equipment
+and have no production variant, and there is no injection log in their flash yet.
+
 Besides the standalone fault-injection board (README section 7), the vehicle firmware
 can inject faults from the inside while the truck is driven. The remote firmware gets
 the same hooks only if a scenario needs a real remote in the loop; the faults of the

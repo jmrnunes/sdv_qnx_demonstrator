@@ -26,8 +26,8 @@ Status on 2026-12-04. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 
 - [x] Boards made; lights tested on the bench
 - [~] Printed surround of the screens: nearly ready
-- [ ] Vehicle assembled, firmware written
-- [ ] Remote assembled, firmware written
+- [~] Vehicle assembled, firmware written: bring-up and bench firmware on the table (front distances, battery, display, one servo; speed made up)
+- [~] Remote assembled, firmware written: bench firmware with typed controls; the joystick and the other controls not wired
 - [ ] Calibration measured on the truck
 - [ ] Drive with the safety core in the loop
 
@@ -37,7 +37,9 @@ Status on 2026-12-04. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] "Before" recorded; branch `before-fixes`
 - [ ] "After" recorded
 - [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin
-- [ ] Faults on the running vehicle; saved scenarios
+- [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
+- [ ] **?** Run and stress buttons in the Logs app (the author's idea of 2026-12-04)
+- [ ] The safety core's fix of the late-frame lockout: all tests on the Pi and the card
 
 ## Safety documents
 

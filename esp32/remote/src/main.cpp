@@ -1,0 +1,123 @@
+/* The remote control: sends the driver's demands over the radio as the remote (unit 2), every 30 ms, in the message type in use today
+ * (docs/architecture/link_frame.md, type 3). The safety core on the Pi is what checks and uses them. In this bench build the demands come from the USB console
+ * (console_controls.hpp). The board's own LED is on while it sends. The injector board must be off: both would speak as the remote.
+ *
+ * Faults of the test catalogue can be put into its frames (esp32/common/inject_station.hpp), called here (inject <number>) or on the vehicle. With none running
+ * the driver's demands go as they are; while one runs, only the controls that are part of that test are replaced. */
+#include <Arduino.h>
+
+#include <array>
+
+#include "console_controls.hpp"
+#include "frame.hpp"
+#include "golden.hpp"
+#include "inject_station.hpp"
+#include "radio.hpp"
+#include "radio_queue.hpp"
+#include "sim_signals.hpp"
+
+namespace frames = sdv::link;
+namespace sim = sdv::sim;
+
+namespace {
+
+constexpr uint32_t kBaud = 115200;
+constexpr uint32_t kPeriodMs = 30;
+constexpr uint8_t kLedPin = 2;
+
+sdv::remote::Demands demands;
+uint32_t counter = 0;
+sim::InjectStation station;
+sdv::esp32::RadioQueue radioQueue;
+
+void onRadio(const uint8_t* uncheckedData, size_t uncheckedSize) { radioQueue.push(uncheckedData, uncheckedSize); }
+
+void announce(uint16_t id, const char* how)
+{
+    const sdv::injection::Test* test = sdv::injection::findTest(id);
+    if (test != nullptr) {
+        Serial.printf("inject: test %u %s: %s (%s), %u ms\n", id, how, test->name, test->detail, static_cast<unsigned>(test->durationMs));
+    }
+}
+
+/* The vehicle's frames are heard only for their test tag: a test called there starts here too. */
+void listen(uint32_t nowMs)
+{
+    sdv::esp32::RadioItem item;
+    while (radioQueue.pop(item)) {
+        frames::Frame frame;
+        if ((frames::decodeRaw(item.uncheckedBytes.data(), item.uncheckedSize, frame) == frames::DecodeStatus::Ok) && (frame.unit == sim::kUnitVehicle) && station.heard(frame.testTag, nowMs)) {
+            announce(frame.testTag, "called on the vehicle");
+        }
+    }
+}
+
+void serve(const sdv::remote::Requests& requests, uint32_t nowMs)
+{
+    if (requests.release) {
+        station.release();
+        Serial.println("inject: released");
+    }
+    if (requests.inject != 0) {
+        if (station.call(requests.inject, nowMs)) {
+            announce(requests.inject, "called here");
+        } else {
+            Serial.println("inject: no such test, or one is running");
+        }
+    }
+}
+
+void sendDemands(uint32_t nowMs)
+{
+    const uint16_t over = station.finished(nowMs);
+    if (over != 0) {
+        Serial.printf("inject: test %u over, %u frames of this board changed, delayed or held back\n", over, static_cast<unsigned>(station.framesAffected()));
+    }
+    frames::Frame frame = sim::remoteDemands(nowMs);   // the unit, type, length and timestamp; every byte of the payload is set below
+    frame.counter = counter++;
+    const sdv::injection::Demands driver{demands.throttlePct, demands.brakePct, demands.steeringPct, static_cast<uint8_t>(demands.gear), demands.hazard, demands.rally};
+    const sdv::injection::Demands asked = station.demandsFor(driver, nowMs);   // the driver's, but for what is part of a running test
+    frame.payload[0] = asked.throttlePct;
+    frame.payload[1] = asked.brakePct;
+    frame.payload[2] = static_cast<uint8_t>(asked.steeringPct);
+    frame.payload[3] = asked.gear;
+    frame.payload[4] = static_cast<uint8_t>((asked.hazard ? sim::kButtonHazard : 0) | (demands.horn ? sim::kButtonHorn : 0) | (asked.rally ? sim::kButtonRally : 0));
+
+    sdv::injection::Packet packet;
+    bool sent = true;
+    if (station.apply(frame, nowMs, packet)) {   // sets the test tag, and damages, delays or holds back while a test runs
+        sent = (packet.size != 0) && sdv::esp32::radioSend(packet.bytes.data(), packet.size);
+    }
+    digitalWrite(kLedPin, sent ? HIGH : LOW);
+}
+
+}  // namespace
+
+void setup()
+{
+    pinMode(kLedPin, OUTPUT);
+    Serial.begin(kBaud);
+    delay(300);
+    const bool radio = frames::golden::check() && radioQueue.begin() && sdv::esp32::radioStart(onRadio);
+    Serial.printf("\nremote, bench build: demands typed here (? shows them). radio %s\n", radio ? "ok" : "FAILED");
+    if (!radio) {
+        for (;;) {
+            delay(1000);
+        }
+    }
+}
+
+void loop()
+{
+    static uint32_t sentAtMs = 0;
+    sdv::remote::Requests requests;
+    sdv::remote::readControls(demands, requests);
+    const uint32_t nowMs = millis();
+    serve(requests, nowMs);
+    listen(nowMs);
+    if ((nowMs - sentAtMs) >= kPeriodMs) {
+        sentAtMs = nowMs;
+        sendDemands(nowMs);
+    }
+    delay(1);
+}

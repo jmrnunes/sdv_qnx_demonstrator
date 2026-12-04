@@ -1,7 +1,8 @@
 # ESP32 firmware
 
-Status on 2026-12-02: **the gateway and the fault injector work over the radio with the Pi (63 tests, [fault_injection.md](../docs/architecture/fault_injection.md)).
-The firmware of the vehicle and of the remote does not exist.** The dated sections below are the record of how the gateway's path was brought up; the simulated
+Status on 2026-12-04: **the gateway and the fault injector work over the radio with the Pi (63 tests, [fault_injection.md](../docs/architecture/fault_injection.md)).
+The vehicle and the remote have first bench firmware** ([below](#vehicle-and-remote-on-the-bench-2026-12-04)): they work with the Pi on the table, with the speed
+made up and the remote's controls typed. The firmware for the driving truck and for the wired remote does not exist. The dated sections below are the record of how the gateway's path was brought up; the simulated
 vehicle and remote have since changed to full-size values, a motion frame and a 30 ms period ([link_frame.md](../docs/architecture/link_frame.md)).
 
 Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0.1`), forced to C++17. The frame code is shared with the QNX side
@@ -11,11 +12,43 @@ Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0
 |---|---|
 | `gateway/` | Relays every radio frame to the Pi over USB (COBS and a zero delimiter), unchanged and unchecked. Builds its own status frame (unit 0, type 16: frames queued, dropped for a full queue, dropped for a full USB buffer) once a second, so the Pi can tell a silent vehicle from a dead gateway. Never prints text on the USB port. LED: on for 1 s after a successful start-up check, a fast blink for ever if the check or the radio start failed. |
 | `fault_injector/` | The second board, used only for fault injection (called the dummy vehicle until 2026-11-27). It stands in for the vehicle and the remote over ESP-NOW: it sends a simulated vehicle (unit 1, types 1 and 2) and remote (unit 2, type 3) and obeys the safety core's drive commands that come back. Its console has a menu in colour from which tests set what the two report and damage, repeat, delay or hold back their frames for a few seconds; it judges the safety core's commands and prints a report; `injector_console.py` shows it on the laptop and saves the report ([quick start](fault_injector/README.md), [fault_injection.md](../docs/architecture/fault_injection.md)). The LED is on while commands arrive in time. |
+| `vehicle/` | The vehicle board. `-e bringup` tries each device by hand; `-e bench` is the vehicle on the table ([below](#vehicle-and-remote-on-the-bench-2026-12-04)). The traction motor is held off in both. |
+| `remote/` | The remote. `-e bench`: the driver's demands are typed on its console. |
 | `common/` | `radio.hpp/.cpp` (ESP-NOW on a fixed channel, to everyone), `radio_queue.hpp` (received packets from the Wi-Fi task to the main loop), `relay_rx` (frames in the gateway's USB input), `sim_signals` (the made-up signals and the model vehicle), `sim_node` (the sender of those signals, with the fault injector of `../injection/`, shared by the fault injector and the gateway's simulation build) and `strict_flags.py` (applies the project's strict warnings to the shared frame code only). |
 
 Build and flash (the board on the laptop): `cd esp32/gateway && pio run -t upload --upload-port /dev/ttyUSB1`. See what the gateway sends:
 `stty -F /dev/ttyUSB1 115200 raw -echo; cat /dev/ttyUSB1 | <build>/frame_dump` (build it with `sdv_common_components/link/build_selftest.sh`). On the laptop (Linux)
 opening the port resets the board, so the first frame or two are missed; on the Pi see the section below.
+
+## Vehicle and remote on the bench (2026-12-04)
+
+Both boards are test equipment standing in for a vehicle set, so there is no production variant of them. They send the message types in use today
+([link_frame.md](../docs/architecture/link_frame.md)), not the newer draft set of [vehicle_api.md](../docs/architecture/vehicle_api.md). The injector board must
+be off while they are on: both speak as the vehicle and the remote. Build and flash: `cd esp32/vehicle && pio run -e bench -t upload --upload-port <port>`, the
+same in `esp32/remote`; console: `pio device monitor` (opening it restarts the board).
+
+**Vehicle, `bringup`** (`help`): `scan` and `check` (both I2C buses; what can be judged without a person), `sensors`, `watch`, `light`, `servo`, `beep`, `display`.
+
+**Vehicle, `bench`:** real are the two front distances (each the middle of its last three readings, since single stray echoes were seen; sent at the model's
+scale), the battery voltage when a pack is on the monitor, and on request the motion sensor (`motion sensor`; its axes against the vehicle's are assumed).
+Made up are the speed and what follows from it, by the model of the injector board, driven by the core's commands; the rear corners report nothing there. The
+display shows the distances, the voltage, the speed and the core's command. The brake, indicator and reversing lights follow the command; the two steering
+servos only after `servos on` (their middle, travel and directions are not calibrated).
+
+**Remote, `bench`** (`?`): `t`, `b`, `s`, `g p|r|n|d`, `hazard`, `horn`, `rally`, `stop`.
+
+**Sensors on the table:** the left front sensor once reported 17 cm in about one reading in six until the space in front of the sensors was changed; the cause
+was not established.
+
+**Fault injection from either board** (`inject <test>`, `release`; `run` on the vehicle):
+[fault_injection.md](../docs/architecture/fault_injection.md#injection-from-the-vehicle-and-remote-boards-2026-12-04).
+
+**Wiring notes from the bench:** the battery monitor measures the voltage between its VIN- terminal and ground: for voltage only the pack's positive goes to
+VIN- and its negative to the common ground, never across the two terminals. The motion sensor board answers as an MPU-6500.
+
+**Found on the bench:** the second board used as the remote lost or delayed most of its radio messages in its first place on the table and worked after it was
+moved (the cause beyond its position was not established). That showed a fault of the safety core, since fixed ([safety core](../qnx/safety_core/README.md)).
+One USB port of the laptop gave protocol errors with one board; plain text still passed, flashing did not.
 
 ## Warnings
 

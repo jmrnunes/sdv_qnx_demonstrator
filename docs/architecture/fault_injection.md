@@ -605,6 +605,36 @@ which has no test of its own for them: no test judges a warning.
 The same build (with the music's queue capped) was then written to the card and the Pi restarted from it: one run of all tests, **63 pass**. Test 4 took
 0.499 s, tests 26 and 27 0.355 s and 0.360 s.
 
+## Injection from the vehicle and remote boards (2026-12-04)
+
+For tests while the vehicle is driven. The vehicle must stay driveable with the driver's real controls and its real sensors, except for what is part of a test
+(the author). The boards use the injector board's own code (`injection/`, `esp32/common/`), and are always able to inject: they are test equipment.
+
+- **A test is called on either board** (`inject <number>`). That board's frames carry the test's number; the other board, hearing it, starts the same test, so
+  each does the part that falls on its own frames and values. A fault inside the Pi is carried out by the fault agent from the same number (development build of
+  the Pi's programs). With no test called the set simply drives.
+- **Only what is part of a test replaces what is real.** Sensor and motion faults change the readings where the test puts them (`injected_values.*`). On the
+  remote a control is replaced only if the test's catalogue entry changes it during its run, or pumps it; what an entry sets as its starting situation is the
+  driver's to do.
+- **A driving run** (`run` on the vehicle, `driving_run.*`) calls the 58 tests that inject something, one after the other in the catalogue's order. Each waits
+  until the driving meets its starting situation (moving, fast enough, the gear, a turn, the rally switch) and the core has commanded normally for 2 s; after 30 s
+  without that it is skipped. The five tests that are only something the driver does are left out.
+- **No verdict is made.** The catalogue's rules assume the scripted driver of the injector board; judging a driven run against what the driver really asked is
+  not built. The evidence is the auditor's record.
+
+Checked on the laptop (`qnx/safety_core/build_selftest.sh`: the tags between two boards, which controls are replaced, the run's waiting and order). Tried on the
+Pi with the two bench boards: tests 5, 7, 9 and 19 called on the remote were met by the core as remote stale, repeated, late and malformed frames in its counters;
+tests called by a run on the vehicle were carried out on the remote too.
+
+**A whole driving run** (2026-12-04, the bench boards, a script on the laptop typing the driver's inputs on the remote as the run asked for each situation, the
+speed made up; the Pi with the late-frame fix from memory): all **58 tests called, none skipped**, in about 9 minutes. The remote carried out its side of 56; the
+other two (2, 4) damage or silence the vehicle's own frames, so their number does not reach it, and they have no part on the remote. The auditor recorded: the
+safe state for a stale remote six times and for a stale vehicle six times, each left again; refused frames for every kind of damage injected (check value, repeat,
+replay, late, wrong length, unknown type); the core restarted three times and found stalled once, with its three flaw files, during the tests that kill or hang
+it or its serial driver; the guest restarted twice by the guardian, which did not switch it off; the auditor's run-away once. All programs were running afterwards.
+**This is no verdict:** nothing judged the reactions, and what emergency braking and the stability control did is not in the auditor's record. An earlier attempt
+with something close to the front sensors skipped a test that needs speed: the real core braked for it.
+
 ## 6. Not done
 
 - The one-way copy of the test code and the logs to the Linux guest; load from inside the Linux guest.

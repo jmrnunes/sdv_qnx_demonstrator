@@ -51,6 +51,15 @@ bool believableRestart(uint32_t senderClockMs, uint64_t silentMs) noexcept
     return (silentMs >= kRestartLongSilenceMs) || ((silentMs >= kRestartSilenceMs) && (senderClockMs <= kRestartClockMs));
 }
 
+/* Whether a frame that looks held back is rather the first sign of a sender whose clock reference no longer holds (frame_checker.hpp, "The reference is not held
+ * for ever"). `lastClockMs` is the sender's clock in the last accepted frame. */
+bool referenceExpired(uint32_t senderClockMs, uint32_t lastClockMs, uint64_t silentMs) noexcept
+{
+    const bool startedInSilence = (silentMs >= kRestartLongSilenceMs) && ((static_cast<uint64_t>(senderClockMs) + kStartedGapMs) <= silentMs);
+    const bool referenceFromStart = (lastClockMs <= kRestartClockMs) && (silentMs >= kYoungReferenceMs);
+    return startedInSilence || referenceFromStart;
+}
+
 }  // namespace
 
 CheckResult FrameChecker::check(const sdv::link::Frame& frame, uint64_t nowMs)
@@ -89,6 +98,10 @@ CheckResult FrameChecker::check(const sdv::link::Frame& frame, uint64_t nowMs)
         } else {
             return refused(Reject::Old);
         }
+    }
+    if (track.seen && (result.verdict != Verdict::AcceptedAfterRestart) && ((onTheWayMs - track.quickestMs) > kMaxExtraDelayMs) &&
+        referenceExpired(frame.timestampMs, track.lastTimestampMs, nowMs - track.lastAtMs)) {
+        result = accepted(Verdict::AcceptedAfterRestart);
     }
     if (!track.seen || (result.verdict == Verdict::AcceptedAfterRestart)) {
         track.quickestMs = onTheWayMs;   // a sender that has just appeared has a clock of its own

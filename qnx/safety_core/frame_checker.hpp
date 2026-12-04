@@ -22,6 +22,14 @@
  * kDriftPeriodMs, for the drift between the two clocks. What remains: a delay present from the first frame on is not seen, and one that grows more slowly
  * than the drift allowance is not either.
  *
+ * The reference is not held for ever where it may be wrong (found 2026-12-04 on two real boards: a sender last heard just after it started, whose later frames
+ * all counted as late for good, because its counter was already above the last one accepted). A frame that would be refused as late is taken for a restart of
+ * the sender instead, and the reference learnt anew, in two cases:
+ *   - nothing has been accepted from the unit for kRestartLongSilenceMs, and its clock reads at least kStartedGapMs less than that silence: it started during it;
+ *   - the last accepted frame came within kRestartClockMs of the sender's start, and nothing has been accepted for kYoungReferenceMs.
+ * A running sender whose frames are only held back passes neither unless it is held back by more than it had run when last heard, and by seconds. What remains:
+ * frames of a sender that had just started, held back that long or replayed after such a silence, are accepted.
+ *
  * Restarts are counted and a later step of the core must treat each as a change of state. The counter is 32 bits and is not expected to wrap
  * (link_frame.md); wrapping is not handled. Whether a gap is acceptable is a decision for the safety functions, not for this check. */
 #ifndef SDV_CORE_FRAME_CHECKER_HPP
@@ -58,6 +66,8 @@ constexpr uint32_t kRestartClockMs = 3000U;         // a sender whose clock read
 constexpr uint64_t kRestartLongSilenceMs = 3000U;   // after this long a lower counter is taken for a restart whatever the sender's clock reads
 constexpr int64_t kMaxExtraDelayMs = 300;           // chosen, not derived: well above the link's jitter, below the stale limit
 constexpr uint64_t kDriftPeriodMs = 1000U;          // 1 ms per second is far more than two crystal clocks drift apart
+constexpr uint64_t kStartedGapMs = 1000U;           // how much less than the silence a sender's clock reads for it to have started during it; chosen
+constexpr uint64_t kYoungReferenceMs = 10000U;      // how long a reference from a sender that had just started is held with nothing accepted; chosen
 
 enum class Verdict : uint8_t { Accepted, AcceptedAfterGap, AcceptedAfterRestart, Refused };
 

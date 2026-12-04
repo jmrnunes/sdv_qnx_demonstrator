@@ -22,6 +22,10 @@ fonts-roboto-unhinted 2:0~20170802-4)
   the licence text is in qnx/hypervisor/ui/third_party/LICENSE-Apache-2.0.txt.
   The font files are not modified. Included in qnx/hypervisor/ui/third_party.
 
+U8g2 (version 2.36.18, by olikraus), the text on the vehicle board's display
+  Copyright (c) 2016 olikraus@gmail.com. BSD 2-Clause licence. Not included here: PlatformIO fetches it when esp32/vehicle is built for the bench; its licence
+  comes with it. The font used (6x10) is from the X11 misc-fixed fonts, which are in the public domain.
+
 Trademarks
   The vehicle model carries the DAF marking, which is used with the permission of its
   owner. This permission covers that marking only; no other third-party trademark is
