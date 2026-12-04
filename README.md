@@ -436,8 +436,9 @@ The full log, with the reason and state of every decision, is in [docs/decisions
 - The partition guardian beyond its first version: floods of the shared rings, requests, and its own supervision ([partition_guardian.md](docs/architecture/partition_guardian.md)).
 - The cluster's slow stretch after a boot since a processor was reserved: its cause, and whether it matters for the video.
 - The times chosen for the restart, lateness and return rules, still to be derived from the analysis.
-- What the driver is shown and hears when the safety functions act or cannot act, and whether emergency braking reports itself unavailable during the 10 s of an
-  override.
+- How the driver is told of the safety monitor's loss, and whether emergency braking reports itself unavailable during the 10 s of an override
+  ([driver_warnings.md](docs/architecture/driver_warnings.md)).
+- Whether a failure that persists or repeats is latched, and whether repeated failures switch emergency braking off.
 - Whether the front steering goes over the link as a share of the steering wheel's travel, as today, or as an angle.
 - Whether the rear steering is part of the steering function in the safety item.
 - Whether the turn indicators and hazard lights are in the safety item or treated as quality-managed (QM) functions.

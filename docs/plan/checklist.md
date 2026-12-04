@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
+Status on 2026-12-04. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -11,10 +11,11 @@ Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] Safety core: link checks, safe state, gear guard, emergency braking, rear-steering stability (injected data; most thresholds guessed)
 - [x] Auditor, core watch, restart of the serial driver
 - [~] Partition guardian: first version; floods of the shared rings and its own supervision not covered
-- [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control (on the card; seen on the panel)
-- [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; the injector's pitch and roll are made up)
+- [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control, blinking and lit at the start as a check (on the card; seen on the panel)
+- [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; pitch and roll simulated by the injector, their signs not yet decided)
 - [~] Warning sounds ([rules and what is built](../architecture/driver_warnings.md)): built and heard on the Pi; not told: the safety monitor's loss, the 10 s braking override; open: latching and a state that switches emergency braking off
 - [x] Log screen: the Logs application, development builds only (on the card; seen on the panel)
+- [ ] Safety core: turn indicators, horn and steering trim
 - [ ] Requests from Linux
 - [ ] Gateway takes over when the core fails
 - [ ] **?** Cruise control
@@ -46,12 +47,12 @@ Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 
 ## Submission
 
-- [x] The work of 3 December committed and pushed, `main` and `before-fixes`
+- [x] The work of 3 December and the warning sounds of 4 December committed and pushed (`main`; `before-fixes` kept)
 - [x] Soundtrack and its ownership record
 - [~] Video under 3 minutes, showing the system on the device
 - [ ] Architecture diagram, 16:9, for the video: in PowerPoint with separate elements if possible, so that the author can animate it being built up; otherwise
   a plain image to be adapted
-- [~] Rebuilds from a clean clone (checked on 3 December; to be repeated after the last commit); the card writing script is not verified
+- [~] Rebuilds from a clean clone (checked on 4 December with the warning sounds; to be repeated after the last commit); the card writing script is not verified
 - [ ] Repository and submodule public, licence visible
 - [ ] Video on YouTube; Devpost form
 
