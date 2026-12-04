@@ -1,8 +1,8 @@
 # Driver warnings
 
-Status: **rules recorded 2026-12-04; no sound is built.** The cluster has telltales and messages for emergency braking and the stability control since
-2026-12-03; they do not yet follow the rules below. What has been tried is the mixing of a warning-like sound over the music
-([S11](../studies/S11_audio_from_the_linux_guest.md)). Analysis: FM-027 and HE-053, HE-058 in [../safety/](../safety/).
+Status: **first version built 2026-12-04, on injected data only** (section 3); the safety monitor's loss and the driver's override are not told yet. Code:
+`qnx/hypervisor/host/driver_warnings.*` (the rules), `warning_sounds.*`, `warning_player.cpp`, `duck_channel.hpp`; the "about to brake" stage in
+`qnx/safety_core/emergency_brake.*`. Analysis: FM-027 and HE-053, HE-058 in [../safety/](../safety/); the ratings there are not revised yet.
 
 ## 1. The rules (decided with the author)
 
@@ -49,28 +49,50 @@ In what was read, R152 gives **no frequency, rhythm or loudness** for a sound. T
 R140 the telltale paragraphs (7.2 to 7.6) were seen only as a summary and the annexes were not read, so for R140 this is not confirmed word for word. The tones
 for the stability control are therefore the project's own choice, for consistency with emergency braking.
 
-## 3. What the project has today, and what is missing
+## 3. How it is built (first version, 2026-12-04)
 
-| Needed | Today |
+- **The core says when it is about to brake:** the obstacle is within twice the distance at which braking starts, or less than 1 s ahead of it at the present
+  speed, whichever is farther (`aeb.warn_distance_factor`, `aeb.warn_lead_s`, both guesses). Twice the distance alone gave about 0.6 s at some speeds with the
+  present values, less than the 0.8 s of R152 5.2.1.1; the core's self test now holds 0.8 s from 1 to 60 m/s towards a standing obstacle. The driver's
+  override silences the warning too (5.3). The warning is in the core's report to the host (shared region version 10), not in the command to the vehicle.
+- **One set of rules** (`driver_warnings.*`) for the cluster's telltales and the sounds; blink and beep fall together because both are timed from the host's
+  monotonic clock.
+- **A warning program of its own on the QNX host** (`warning_player`, priority 20, above the music's program and below the cluster) reads the core's region,
+  read-only, makes the sounds in code and plays them through a second player on `io-snd`'s mixer. No warning depends on Linux or on the program that plays
+  the music.
+- **Lowering the music:** the warning program asks through a small shared object of the host; the music's program (`audio_sink`) plays at 20 % of the
+  amplitude and confirms. If it says it is playing and neither confirms within 0.2 s nor shows that it is alive for 0.5 s, the warning program ends it, and the
+  boot script starts it again. The music stays low between repeated beeps. The music's program writes at most 0.25 s ahead of the card (it had reached 0.6 s,
+  so that the lowering could be heard after the warning had begun), and the music is asked down 0.4 s before a warning that was not expected.
+- **Details chosen while building:** the braking warnings stop when the vehicle has stood for more than 2 s; a function must be unable to act for 1 s before
+  the tone (its telltale lights at once) and able for 1 s before it counts as gone; lost vehicle data are told only once there were data; the telltales are
+  amber, and lit for 3 s after the cluster starts as a check.
+
+| Situation of section 1 | Built |
 |---|---|
-| "About to brake" | the safety core has no such stage |
-| Emergency braking acting and unavailable, stability control acting and unavailable | published by the core and shown by the cluster; the stability control's telltale does not flash |
-| The driver's override of emergency braking (10 s) | the function is not reported as unavailable during it |
-| Safety monitor lost | the shared region carries no state of a monitor |
-| Vehicle data lost | the cluster shows NO LINK |
-| Start-up check of the telltales | none seen in the cluster's telltale code |
-| Sound | none; QNX owns the sound device and already plays the music (S11) |
+| About to brake, emergency braking, failing, gone; stability control acting and unavailable; vehicle data lost; start-up check | yes |
+| Safety monitor lost | no: the shared region carries no state of a monitor |
+| The driver's override of emergency braking (10 s) | not told: the function is not reported as unavailable during it |
 
-## 4. Proposed, not decided
+Checked on the laptop: `qnx/safety_core/build_selftest.sh` and `qnx/hypervisor/host/build_live_selftest.sh` (`warning_selftest`: rules, times of the sounds,
+the sounds' samples, the rule for ending the music's program).
 
-- A **small warning program on the QNX host**, below the safety core, that reads the published state as the cluster does and makes the sounds in code, so that no
-  warning depends on Linux or on the program that plays the music.
-- To lower the music it signals that program; **if no confirmation comes in time it stops it**, so that a hung music player cannot mask a warning.
-- "About to brake" at **twice the distance** at which braking starts, to be checked against the 0.8 s of 5.2.1.1.
+Tried on the Pi from memory, on the injector board's simulated vehicle (2026-12-04):
 
-## 5. Open
+- All 63 fault injection tests pass ([results](fault_injection.md)); none of them judges a warning.
+- The author heard the warnings and saw the telltale blink: "sound is perfect", "blinking perfectly" (before the music's queue was capped).
+- With the music playing and warnings over it, after the cap: 10 s of audio delivered in every 10 s, no gaps, at most 250 ms queued.
+- The music's program was frozen on purpose: at the next beep the warning program ended it, within a second; the boot script started it again and the music
+  went on without being touched.
+- After the cap the author listened to the lowered music: "music was ok".
+- From the card, after a restart of the Pi: all 63 fault injection tests pass; the start-up check was captured from the cluster panel (both telltales lit, then
+  dark).
+- Not tried: the music at full level, a warning while the guest is hung, a boot without the sound dongle, the cluster's frame rate compared under control.
+
+## 4. Open
 
 - Whether a failure that persists or repeats is **latched**, and whether repeated failures lead to a state that **switches emergency braking off** and asks for
   a workshop visit. This goes beyond a warning: it changes how the vehicle brakes.
 - How the 10 s override is told to the driver.
 - How the safety monitor's loss is detected.
+- Nothing checks that a warning was heard or a telltale seen, and nothing starts the warning program again if it hangs without ending.

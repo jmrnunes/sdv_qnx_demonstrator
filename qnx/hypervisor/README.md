@@ -105,7 +105,14 @@ The guest has no way to the safety core's data. `host/vehicle_view.cpp` reads it
 the guest made (`tests/shm_vehicle.h`), 30 times a second; data older than 0.5 s is not passed on, and the attitude screen then says there is none. The vehicle
 sends no heading, so the screen shows none. The signs of roll and pitch are not decided; today roll is drawn positive right side down and pitch positive nose up ([link_frame.md](../../docs/architecture/link_frame.md));
 the injector board's simulated vehicle makes both up with a simple body that leans under its accelerations. The cluster shows what the safety functions do: an AEB and an ESC telltale, lit while the function acts and struck through while it
-cannot, with a message.
+cannot (since 2026-12-04 blinking while it acts or is about to, [driver warnings](../../docs/architecture/driver_warnings.md)), with a message.
+
+## Driver warnings (since 2026-12-04)
+
+`host/warning_player` reads the safety core's region, read-only, and sounds the warnings of [driver_warnings.md](../../docs/architecture/driver_warnings.md) through
+a player of its own on `io-snd`'s mixer; while one sounds it has `audio_sink` play the music low, and ends `audio_sink` if that fails. The cluster's telltales
+follow the same rules (`host/driver_warnings.*`). `host/demo.sh` starts it with the sound, after the scene; its log is `/tmp/warning.log`. Checked on the laptop
+by `host/build_live_selftest.sh`, which writes the sounds to `$WAV_DIR` as raw 44.1 kHz stereo if that is set.
 
 ## The Logs application (development builds, since 2026-12-03)
 
@@ -182,7 +189,7 @@ laptop, and, from `ui/guest/` (C++17, S12), `lx_ui` for the Linux guest and a na
 `lx_ui` needs the aarch64 Linux C++ cross compiler (Ubuntu: `sudo apt install g++-aarch64-linux-gnu`); without it the step says so and skips
 `lx_ui`. Put `lx_ui` into the Linux guest with `linux-guest/make_linux_guest.sh <cache> <out> <ui_dir>`; its `init` starts it
 (`lx_ui <factory-hex> <frames-name> <touch-name> <seconds> <fps> [full] [verify] [track=<file.mp3|file.wav>] [autoplay]`, see the head of `ui/guest/lx_ui.cpp`).
-The sound goes through `host/audio_sink` on the host (S11; built with the other host programs by `host/build_host.sh`: `cluster_app`, `shm_show`, `shm_latest`, `audio_sink`, C++, S12). `host/demo.sh` starts `io-snd` and `audio_sink` at boot, after the scene.
+The sound goes through `host/audio_sink` on the host (S11; built with the other host programs by `host/build_host.sh`: `cluster_app`, `shm_show`, `shm_latest`, `audio_sink`, `warning_player`, C++, S12). `host/demo.sh` starts `io-snd`, `warning_player` and `audio_sink` at boot, after the scene.
 
 On the Pi, as root and detached (the processes end with the SSH session otherwise), after `shm_*` regions were removed with
 `rm -f /dev/shmem/QVMSHM-*` and with the Linux guest's device tree made as in `linux-guest/README.md`:

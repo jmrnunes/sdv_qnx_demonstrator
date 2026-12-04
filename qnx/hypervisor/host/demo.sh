@@ -24,6 +24,7 @@ cluster_CPU=0
 # /boot/demo.local for random data that needs no vehicle.
 cluster_MODE=live
 # The partition guardian (qnx/guardian) restarts the Linux guest if it stops drawing or exceeds its processor budget, and switches it off after too many restarts.
+warning_PRIO=20        # the warning sounds: above the music's program and the default priority, below the cluster
 GUARDIAN_PRIO=30       # above the guest and the cluster's helpers, below the safety path
 waitfor /dev/screen/command 20
 rm -f /dev/shmem/QVMSHM-*
@@ -81,6 +82,8 @@ sound() {
     echo "$(date): start io-snd" >> $LOG
     io-snd -c /etc/system/config/sound/io_snd_usb.conf >> /tmp/iosnd.log 2>&1 < /dev/null
     echo "$(date): io-snd returned with status $?" >> $LOG
+    # the driver warnings (docs/architecture/driver_warnings.md), above the program that plays the music, which they have lowered while they sound
+    command -v warning_player > /dev/null && supervise warning warning_player &
     supervise audio audio_sink QVMSHM-lxaudio
 }
 

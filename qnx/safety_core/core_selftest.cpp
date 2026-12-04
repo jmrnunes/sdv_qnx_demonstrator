@@ -773,6 +773,52 @@ void testSafetyFunctions()
         in.throttlePct = throttle;
         return in;
     };
+    EmergencyBrake approach;
+    bool warnedFirst = true;
+    bool warned = false;
+    float leadS = 0.0F;
+    bool enoughLead = true;
+    for (float speed = 1.0F; speed <= 60.0F; speed += 0.5F) {   // an obstacle that stands still, approached at a constant speed, at 50 ms a sample
+        EmergencyBrake closing;
+        float distance = warningDistanceM(speed) + (speed * 1.0F);
+        uint32_t k = 0U;
+        uint64_t warnedAtMs = 0U;
+        BrakeOutput seen;
+        while (!seen.braking && (distance > 0.0F)) {
+            seen = closing.step(sample(k, 'D', speed, distance, 50U));
+            if (seen.warning && (warnedAtMs == 0U)) {
+                warnedAtMs = sample(k, 'D', speed, distance, 50U).nowMs;
+            }
+            if (!seen.braking) {
+                ++k;
+                distance -= speed * 0.05F;
+            }
+        }
+        const uint64_t brakedAtMs = sample(k, 'D', speed, distance, 50U).nowMs;
+        leadS = static_cast<float>(brakedAtMs - warnedAtMs) / 1000.0F;
+        enoughLead = enoughLead && seen.braking && !seen.warning && (warnedAtMs != 0U) && (leadS >= 0.8F);
+    }
+    check(enoughLead, "emergency braking: the warning comes at least 0.8 s before the brake, from 1 to 60 m/s towards a standing obstacle, and ends when the brake starts");
+    for (uint32_t k = 0U; k < 4U; ++k) {
+        const BrakeOutput near = approach.step(sample(k, 'D', 10.0F, 1.5F * stoppingDistanceM(10.0F), 50U));
+        warned = near.warning;
+        warnedFirst = warnedFirst && !near.braking && ((k > 0U) || !near.warning);
+    }
+    check(warned && warnedFirst, "emergency braking: warned after two samples within the warning distance, without braking");
+    bool lingers = false;
+    for (uint32_t k = 4U; k < 40U; ++k) {
+        const BrakeOutput near = approach.step(sample(k, 'D', 10.0F, 60.0F, 50U));
+        lingers = (k == 8U) ? near.warning : lingers;
+        warned = near.warning;
+    }
+    check(lingers && !warned, "emergency braking: the warning ends only when the path has been clear for the release time");
+    BrakeInput dim = sample(60U, 'D', 10.0F, 1.5F * stoppingDistanceM(10.0F), 50U);
+    static_cast<void>(approach.step(dim));
+    dim = sample(61U, 'D', 10.0F, 1.5F * stoppingDistanceM(10.0F), 50U);
+    const bool again = approach.step(dim).warning;
+    dim.dataValid = false;
+    const BrakeOutput unseen = approach.step(dim);
+    check(again && !unseen.warning && unseen.unavailable, "emergency braking: no warning while it cannot see the path");
     EmergencyBrake neutral;
     EmergencyBrake standing;
     EmergencyBrake once;
@@ -815,6 +861,10 @@ void testSafetyFunctions()
     Pedal twice;
     const bool before = twice.at(50U) && twice.at(65U) && twice.at(50U) && twice.at(65U);
     check(before && !twice.at(50U, 1U), "override: 50, 65, 50, 65, 50 % deactivates the braking, at the second return");
+    BrakeInput silenced = sample(twice.k, 'D', 10.0F, 1.0F, 50U);
+    silenced.nowMs = 1000U + (50U * twice.k);
+    ++twice.k;
+    check(!twice.brake.step(silenced).warning, "override: it silences the warning as well");
     bool off = true;
     off = !twice.at(50U, static_cast<uint32_t>((cal::kAebOverrideS * 20.0F) - 3.0F)) && off;
     check(off && twice.at(50U, 8U), "override: it stays off for the override time and comes back by itself");

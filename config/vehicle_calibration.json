@@ -20,6 +20,8 @@
     "aeb.override_max_pct":            {"value": 90,    "unit": "%",     "status": "guess",    "how": "above this held throttle there is no room to pump: no override"},
     "aeb.override_sequence_s":         {"value": 3.0,   "unit": "s",     "status": "guess",    "how": "both pumps within this, from the first"},
     "aeb.override_s":                  {"value": 10.0,  "unit": "s",     "status": "guess",    "how": "how long an override lasts; set by the author"},
+    "aeb.warn_distance_factor":        {"value": 2.0,   "unit": "-",     "status": "guess",    "how": "the driver is warned at this many times the distance at which emergency braking starts"},
+    "aeb.warn_lead_s":                 {"value": 1.0,   "unit": "s",     "status": "guess",    "how": "and never later than this long, at the present speed, before the distance at which braking starts (UN R152 5.2.1.1 asks for 0.8 s)"},
 
     "stability.grip_lat_max_mps2":     {"value": 70.0,  "unit": "m/s2",  "status": "guess",    "how": "peak lateral acceleration in a maximum-effort turn on the test surface"},
     "stability.min_speed_mps":         {"value": 12.0,  "unit": "m/s",   "status": "guess",    "how": "below this no correction"},

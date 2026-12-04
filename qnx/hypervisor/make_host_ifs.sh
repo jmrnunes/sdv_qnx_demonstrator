@@ -6,7 +6,7 @@
 #   in /bin of the image, with host/vehicle_chain.sh,
 #   which starts the gateway's serial driver, the core and the auditor at boot.
 #   tools_dir: fdt_gicv2 (built by build.sh) for /bin; with it the image also carries host/demo.sh, which starts the whole scene at boot.
-#   hostbin_dir (built by host/build_host.sh): puts cluster_app, shm_show, shm_latest, audio_sink, shm_host and touch_probe in /bin of the image (docs/studies/S04, S06, S07, S11, S12).
+#   hostbin_dir (built by host/build_host.sh): puts cluster_app, shm_show, shm_latest, audio_sink, warning_player, shm_host and touch_probe in /bin of the image (docs/studies/S04, S06, S07, S11, S12).
 #   The image also carries the SDP's sound server io-snd, its USB driver, mixer and splitter libraries, libasound, aplay and the SDP's io_snd_usb.conf, for the guest's audio (S11).
 #   needs the SDP environment (source <sdp>/qnxsdp-env.sh) and a Pi 4 BSP on which `make` was already run.
 set -euo pipefail
@@ -175,7 +175,7 @@ EOF
 cd "$OUT"
 if [ -n "$HOSTBIN" ]; then
   # in the image, not on the SD card: the FAT partition has no execute permission
-  for t in cluster_app shm_show shm_latest audio_sink vehicle_view shm_host touch_probe; do
+  for t in cluster_app shm_show shm_latest audio_sink warning_player vehicle_view shm_host touch_probe; do
     [ -x "$HOSTBIN/$t" ] || { echo "$HOSTBIN/$t not found"; exit 1; }
     printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$HOSTBIN")/$t" >> "$BUILD"
   done

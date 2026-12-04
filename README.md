@@ -6,7 +6,7 @@ from safety requirements and built for the
 
 > **Status on 2026-12-03: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
 > stability control, an auditor, an instrument cluster and a Linux infotainment under the QNX Hypervisor. A second ESP32 board stands in for the vehicle and the
-> remote and runs **63 fault injection tests: all pass** on the Pi, from its card, after the work of 2026-12-03 (of the first 58, 50 passed and 8 failed before them). **The vehicle and the remote firmware are not written**, so the safety functions have only seen
+> remote and runs **63 fault injection tests: all pass** on the Pi, from its card, last on 2026-12-04 with the first warning sounds; after the work of 2026-12-03 (of the first 58, 50 passed and 8 failed before them). **The vehicle and the remote firmware are not written**, so the safety functions have only seen
 > made-up data. Nothing here is certified or safe for use on a vehicle.
 
 **On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
@@ -34,7 +34,7 @@ decided for the submission.
   |                                                     |                                            |
   |  instrument cluster (7 inch) <----------------------+                                            |
   |  auditor (read-only record)  <----------------------+             partition guardian* (host      |
-  |  warning sounds*                                                   process, watches the guest)   |
+  |  warning sounds                                                    process, watches the guest)   |
   +--------------------------------------------------------------------------------------------------+
 ```
 
@@ -43,7 +43,7 @@ decided for the submission.
 | **Cockpit** | two screens behind one printed surround | both screens run; the surround is printed and nearly ready |
 | **Instrument cluster** ([qnx/hypervisor](qnx/hypervisor/README.md)) | the live vehicle state and every warning of the safety functions, correct even if the infotainment fails | shows the live vehicle state, a lost link, and telltales for emergency braking and the stability control |
 | **Infotainment** ([design](docs/architecture/infotainment_design.md)) | music with a visualiser, a vehicle attitude display, a log screen during fault tests; to be decided: a rear-steering mode (agility, comfort, auto) sent as a request | layout with touch, MP3 music and visualiser; attitude display on the vehicle's data, copied to Linux by QNX (no heading); a log screen in development builds; no requests |
-| **Warnings** ([rules](docs/architecture/driver_warnings.md)) | sounds from the QNX side that win over the music, telltales and messages | telltales and messages for emergency braking and the stability control; no sound |
+| **Warnings** ([rules](docs/architecture/driver_warnings.md)) | sounds from the QNX side that win over the music, telltales and messages | since 2026-12-04: warning sounds from QNX with the music lowered, blinking telltales (injected data; the safety monitor's loss and the braking override are not told) |
 | **Safety core** ([qnx/safety_core](qnx/safety_core/README.md)) | throttle, brake, gear, front and rear steering, warnings; to be decided: cruise control | frame checks, safe state, gear taken over at standstill, drive command; no cruise control, trim, blinkers or horn |
 | **Emergency braking** ([note](docs/architecture/emergency_braking.md)) | brakes for an obstacle ahead or behind, with a driver override, on the truck | built; injected data only |
 | **Rear-steering stability** ([note](docs/architecture/stability_control.md)) | corrects oversteer with the rear wheels, understeer with the brake, on the truck | built; injected data only; every threshold is a guess |
@@ -162,7 +162,7 @@ The safety analysis covers four vehicle-level functions:
 |---|---|---|
 | Longitudinal control, cruise control and emergency braking | Throttle and brake command path, cruise control (automatic speed holding, with driver override and cancel conditions), and automatic braking that can override the driver when an obstacle is detected | command path and emergency braking; no cruise control |
 | Gear and drive-mode selection | Park, Reverse, Neutral and Drive requests, with rules about when a change is allowed and who may request it | gear taken over only at a standstill |
-| Driver warnings and telltales | Faults and hazards shown on the cluster and signalled by sound; they stay correct if the infotainment fails | the cluster shows vehicle faults, a lost link, and what emergency braking and the stability control do or cannot do; no warning sound |
+| Driver warnings and telltales | Faults and hazards shown on the cluster and signalled by sound; they stay correct if the infotainment fails | the cluster shows vehicle faults, a lost link, and what emergency braking and the stability control do or cannot do; warning sounds from QNX since 2026-12-04 |
 | Steering command path | Steering demand from the driver or remote through the software to the actuator, with limits and loss-of-link behaviour | front command path and rear-steering stability control; no trim |
 
 Beyond these, an infotainment system runs on Linux and is **not** safety related.

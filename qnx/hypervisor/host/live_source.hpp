@@ -11,18 +11,20 @@
 #include <string>
 
 #include "../ui/cluster/cluster_scene.hpp"
+#include "driver_warnings.hpp"
 #include "../../guardian/guardian_state.hpp"
 #include "../../safety_core/vehicle_state.hpp"
 
 namespace sdv::host {
 
-constexpr double kStaleAfterMs = 1000.0;   // a state older than this (host clock) is not current
+constexpr uint64_t kLampCheckMs = 3000U;   // the safety functions' telltales are lit this long after the cluster starts, as a check
 constexpr uint64_t kAttachRetryMs = 500U;  // how often a missing region is looked for
 
 /* The cluster state for the region contents at `nowMs` (the host's monotonic clock, the one `publishedAtMs` uses). `previous` carries what accumulates
- * (trip distance, frame count) and `dtS` is the time since the last call. Pure: no I/O, so it is tested on the laptop. */
+ * (trip distance, frame count) and `dtS` is the time since the last call; `warnings` holds the rules for the safety functions' telltales and their history.
+ * Pure: no I/O, so it is tested on the laptop. */
 sdv::cluster::ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, double dtS, const sdv::cluster::ClusterState& previous,
-                                          std::string& messageStorage, bool infotainmentOff = false);
+                                          DriverWarnings& warnings, std::string& messageStorage, bool infotainmentOff = false);
 
 class LiveSource {
 public:
@@ -42,6 +44,8 @@ private:
     bool waitingReported_ = false;
     sdv::cluster::ClusterState state_{};
     std::string message_{};
+    DriverWarnings warnings_{};
+    uint64_t startedMs_ = 0U;
 };
 
 }  // namespace sdv::host

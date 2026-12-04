@@ -16,7 +16,7 @@ namespace sdv::cluster {
 constexpr int kWidth = 1024;
 constexpr int kHeight = 600;
 
-/* A safety function on the telltales: quiet, acting now, or not able to act. */
+/* A safety function on the telltales: quiet; acting now or about to (it blinks); or not able to act (steady, struck through). */
 enum class Telltale : int { Quiet = 0, Acting = 1, Unavailable = 2 };
 
 struct ClusterState {
@@ -39,6 +39,9 @@ struct ClusterState {
     const char* message{""};      // up to about 14 characters, shown in the panel
     Telltale emergencyBraking{Telltale::Quiet};
     Telltale stability{Telltale::Quiet};
+    bool emergencyLit{true};      // while Acting: the blink's lit half
+    bool stabilityLit{true};
+    bool lampCheck{false};        // both safety telltales lit, as a check after the start
     bool liveData{false};         // read from the safety core; false: made up by the cluster itself, which the footer then says
     unsigned long frame{0U};
     double tripKm{0.0};

@@ -54,15 +54,23 @@ Region& filled(uint64_t atMs, uint8_t lights, uint8_t warnings, uint16_t speedMm
     return region;
 }
 
+/* The telltales' rules without a history, for a single reading of a region. */
+sdv::host::DriverWarnings& freshRules()
+{
+    static sdv::host::DriverWarnings rules;
+    rules = sdv::host::DriverWarnings{};
+    return rules;
+}
+
 /* The guardian's switching off is told to the driver, below the safety messages. */
 void testInfotainmentOff()
 {
     std::string message;
-    const ClusterState off = sdv::host::toClusterState(filled(1000U, 0U, 0U, 0U), 1010U, 0.1, ClusterState{}, message, true);
+    const ClusterState off = sdv::host::toClusterState(filled(1000U, 0U, 0U, 0U), 1010U, 0.1, ClusterState{}, freshRules(), message, true);
     check(std::string(off.message) == "INFOTAINM. OFF", "infotainment switched off: the cluster says so");
     check(off.liveData && !ClusterState{}.liveData, "a state read from the core is marked as live data, so that the footer does not call it random");
     std::string other;
-    const ClusterState braking = sdv::host::toClusterState(filled(1000U, 0x10U, 0U, 0U), 1010U, 0.1, ClusterState{}, other, true);
+    const ClusterState braking = sdv::host::toClusterState(filled(1000U, 0x10U, 0U, 0U), 1010U, 0.1, ClusterState{}, freshRules(), other, true);
     check(std::string(braking.message) == "BRAKING", "infotainment switched off: braking is still shown first");
 }
 
@@ -74,7 +82,7 @@ void testTelltales()
         Region& region = filled(nowMs - 10U, 0U, 0U, 5000U);
         publish(region.assist, report, atMs);
         static std::string message;
-        return sdv::host::toClusterState(region, nowMs, 0.1, ClusterState{}, message);
+        return sdv::host::toClusterState(region, nowMs, 0.1, ClusterState{}, freshRules(), message);
     };
     AssistReport braking;
     braking.emergencyBraking = 1U;
@@ -90,6 +98,12 @@ void testTelltales()
     s = shown(blind, 5000U, 5010U);
     check((s.emergencyBraking == Telltale::Unavailable) && (s.stability == Telltale::Unavailable) && (std::string(s.message) == "AEB OFF"),
           "functions that cannot act are shown as such");
+    AssistReport coming;
+    coming.emergencyWarning = 1U;
+    s = shown(coming, 5000U, 5010U);
+    check((s.emergencyBraking == Telltale::Acting) && s.emergencyLit && (std::string(s.message) != "AEB BRAKING"), "about to brake: the emergency braking telltale blinks, lit first, with no braking message");
+    s = shown(coming, 5500U, 5510U);
+    check((s.emergencyBraking == Telltale::Acting) && !s.emergencyLit, "about to brake: dark in the second half of its second");
     s = shown(braking, 1000U, 5010U);
     check(s.emergencyBraking == Telltale::Quiet, "an old report of the core lights nothing");
 }
@@ -192,47 +206,47 @@ int main()
 
     {
         const Region& region = filled(10000, 0x04 | 0x01, 0, 1000);
-        const ClusterState s = sdv::host::toClusterState(region, 10100, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(region, 10100, 0.1, none, freshRules(), text);
         check(s.linkOk && near(s.speedKmh, 3.6) && near(s.rpm, 3000.0) && near(s.batteryPct, 80.0) && (s.gear == 'D'),
               "fresh data: 1000 mm/s, full-size, is 3.6 km/h on the cluster; rpm, battery and gear are copied");
         check(s.lowBeamOn && !s.highBeamOn && s.turnLeft && !s.turnRight && !s.brakeOn, "fresh data: the light bits map to the icons");
         check(std::string(s.message) == "DRIVING", "fresh data: moving, no warning: DRIVING");
     }
     {
-        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x10, 0x02, 1000), 10100, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x10, 0x02, 1000), 10100, 0.1, none, freshRules(), text);
         check(s.obstacleOn && s.brakeOn && std::string(s.message) == "OBSTACLE AHEAD", "the obstacle warning has the highest message priority");
     }
     {
-        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x04, 1000), 10100, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x04, 1000), 10100, 0.1, none, freshRules(), text);
         check(s.faultOn && std::string(s.message) == "CHECK SYSTEM", "a fault shows CHECK SYSTEM");
     }
     {
-        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x00, 1000, 42, 0), 10100, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x00, 1000, 42, 0), 10100, 0.1, none, freshRules(), text);
         check(std::string(s.message) == "T42 B0 S-20", "the driver's demands from the remote are shown when nothing more urgent is");
     }
     {
-        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x00, 0), 10100, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x00, 0), 10100, 0.1, none, freshRules(), text);
         check(std::string(s.message) == "READY", "stopped, no warning: READY");
     }
     {
-        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x20, 0x00, 500), 10000, 0.1, none, text);
-        const ClusterState t = sdv::host::toClusterState(filled(10000, 0x20, 0x00, 500), 10400, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x20, 0x00, 500), 10000, 0.1, none, freshRules(), text);
+        const ClusterState t = sdv::host::toClusterState(filled(10000, 0x20, 0x00, 500), 10400, 0.1, none, freshRules(), text);
         check(!s.turnLeft && !s.turnRight && t.turnLeft && t.turnRight, "hazard lights blink both indicators together (off at 10000 ms, on at 10400 ms: the phase is the host clock / 400 ms)");
     }
     {
-        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x04, 0x00, 1000), 11500, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x04, 0x00, 1000), 11500, 0.1, none, freshRules(), text);
         check(!s.linkOk && near(s.speedKmh, 0.0) && !s.lowBeamOn && (std::string(s.message) == "NO LINK"), "data older than a second is stale: no link, zero speed, NO LINK");
     }
     {
         Region empty;
         initialise(empty);
-        const ClusterState s = sdv::host::toClusterState(empty, 10000, 0.1, none, text);
+        const ClusterState s = sdv::host::toClusterState(empty, 10000, 0.1, none, freshRules(), text);
         check(!s.linkOk && (std::string(s.message) == "NO LINK"), "nothing published yet: no link");
     }
     {
         ClusterState previous{};
         previous.tripKm = 1.0;
-        const ClusterState s = sdv::host::toClusterState(filled(10000, 0, 0, 1000), 10100, 3600.0, previous, text);
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0, 0, 1000), 10100, 3600.0, previous, freshRules(), text);
         check(near(s.tripKm, 1.0 + 3.6), "the trip distance accumulates: 3.6 km/h for an hour adds 3.6 km");
     }
     testInfotainmentOff();

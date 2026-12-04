@@ -32,6 +32,8 @@ SCALARS = {
     "aeb.override_max_pct": ("std::uint32_t", 50, 95),
     "aeb.override_sequence_s": ("float", 0.5, 10.0),
     "aeb.override_s": ("float", 0.5, 30.0),
+    "aeb.warn_distance_factor": ("float", 1.2, 4.0),
+    "aeb.warn_lead_s": ("float", 0.8, 3.0),
     "stability.grip_lat_max_mps2": ("float", 1.0, 200.0),
     "stability.min_speed_mps": ("float", 0.5, 50.0),
     "stability.accel_gate_mps2": ("float", 0.1, 100.0),

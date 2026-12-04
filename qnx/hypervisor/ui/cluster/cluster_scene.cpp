@@ -250,17 +250,18 @@ void ClusterScene::drawIcons(const Canvas& f, const ClusterState* s, bool litOnl
         int x{0};
         const char* name{""};
         Telltale state{Telltale::Quiet};
-        Colour acting{0U};
+        bool blinkLit{true};
     };
-    const std::array<Function, 2> functions{{{kEmergencyX, "AEB", (s != nullptr) ? s->emergencyBraking : Telltale::Quiet, kRed},
-                                             {kStabilityX, "ESC", (s != nullptr) ? s->stability : Telltale::Quiet, kAmber}}};
+    const bool check = (s != nullptr) && s->lampCheck;
+    const std::array<Function, 2> functions{{{kEmergencyX, "AEB", (s != nullptr) ? s->emergencyBraking : Telltale::Quiet, (s == nullptr) || s->emergencyLit},
+                                             {kStabilityX, "ESC", (s != nullptr) ? s->stability : Telltale::Quiet, (s == nullptr) || s->stabilityLit}}};
     for (const Function& function : functions) {
         if (!litOnly) {
             telltale(f, icon_, function.x, 540, function.name, kFaint, false);
-        } else if (function.state == Telltale::Acting) {
-            telltale(f, icon_, function.x, 540, function.name, function.acting, false);
         } else if (function.state == Telltale::Unavailable) {
             telltale(f, icon_, function.x, 540, function.name, kAmber, true);
+        } else if (check || ((function.state == Telltale::Acting) && function.blinkLit)) {
+            telltale(f, icon_, function.x, 540, function.name, kAmber, false);
         }
     }
 }

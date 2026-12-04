@@ -46,7 +46,7 @@ The rules were written for this version; they are not yet in `link_frame.md` as 
 
 On top of the answer of "Answering back" two functions can add brake, remove the throttle and set the rear wheels: [emergency braking](../../docs/architecture/emergency_braking.md)
 and the [rear-steering stability control](../../docs/architecture/stability_control.md). What depends on the vehicle is in [one table](../../docs/architecture/calibration.md),
-compiled in; the core prints how many values are still guesses. Both have been tested on injected data only (laptop, and the Pi over the radio, from memory and from its card,
+compiled in; the core prints how many values are still guesses. Since 2026-12-04 emergency braking also reports when it is about to brake ([driver warnings](../../docs/architecture/driver_warnings.md)). Both have been tested on injected data only (laptop, and the Pi over the radio, from memory and from its card,
 2026-12-02), and are **enabled in every build**: with guessed parameters
 the core must not drive a vehicle. The region has a slot for the motion frame (version 6), so the cluster, the auditor and the fault agent must be rebuilt with it.
 
@@ -56,7 +56,7 @@ One writer (the core), any number of read-only readers. **The core does not deci
 process's memory and publishes each accepted frame into both, so that a program that gets a writable mapping of the shared one deceives its readers, not the core. Sequence-locked slots for the last accepted frame of each kind (vehicle state, type 1; the vehicle's drive state,
 type 2; the remote's demands, type 3; the gateway's own status, type 16), each with `publishedAtMs`, the host's monotonic clock at the write, which a reader uses to tell a state that stopped updating from a current one.
 A slot with the last accepted frame of any kind (unit, type, counter, sender time and test tag; region version 4) is what [the auditor](../auditor/README.md) joins to an injection record. One slot each for the vehicle's and the remote's latest test tag (`testCode`, region version 5, 2026-11-27; written by a development build only) lets whatever carries out a fault read the test code ([fault_injection.md](../../docs/architecture/fault_injection.md)); the core never reads it. Then the counters: accepted, frames missing, sender restarts, bytes read, and the refusals by reason (link decoding and the core's own checks). The header
-carries a magic, a version (9 since 2026-12-03, with the refusal reason `late`, the core's process number for the [core watch](../core_watch/README.md) and what the
+carries a magic, a version (10 since 2026-12-04, with the warning before emergency braking in the report of the safety functions; 9 since 2026-12-03, with the refusal reason `late`, the core's process number for the [core watch](../core_watch/README.md) and what the
 safety functions did in the last command, for the cluster) and the size, written last. The slot read copies bytes the writer may be writing and retries; this is a data race in the strict
 C++ sense, accepted as in the S14 test and noted in the header.
 

@@ -13,7 +13,7 @@ Status on 2026-12-03. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [~] Partition guardian: first version; floods of the shared rings and its own supervision not covered
 - [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control (on the card; seen on the panel)
 - [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; the injector's pitch and roll are made up)
-- [ ] Warning sounds: [rules recorded](../architecture/driver_warnings.md), mixing over the music tried; nothing built (open: latching and a state that switches emergency braking off)
+- [~] Warning sounds ([rules and what is built](../architecture/driver_warnings.md)): built and heard on the Pi; not told: the safety monitor's loss, the 10 s braking override; open: latching and a state that switches emergency braking off
 - [x] Log screen: the Logs application, development builds only (on the card; seen on the panel)
 - [ ] Requests from Linux
 - [ ] Gateway takes over when the core fails

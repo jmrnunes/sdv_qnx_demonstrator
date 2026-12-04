@@ -25,5 +25,6 @@ author's.
 Not covered: obstacles to the side, a blind distance sensor that reports "nothing there", and any behaviour of a real sensor. The cluster shows its telltale and a message since 2026-12-03, struck through with
 "AEB OFF" while the function cannot act.
 
-**Open:** the warning sound ([rules](driver_warnings.md)), and the telling of the 10 s without braking (the command does not report the
-function as unavailable during them).
+Since 2026-12-04 the core also says when it is **about to brake**, and the host sounds the warnings ([driver_warnings.md](driver_warnings.md)).
+
+**Open:** the telling of the 10 s without braking (the command does not report the function as unavailable during them).

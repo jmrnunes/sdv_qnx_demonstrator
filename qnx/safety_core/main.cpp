@@ -165,7 +165,7 @@ int main(int argc, char** argv)
         if (isDevice && timing.due(nowMs, own.motion.sequence.load(std::memory_order_relaxed))) {
             sdv::core::Decision decision = sdv::core::decide(own, nowMs, memory);
             assist.apply(own, nowMs, decision.command);
-            sdv::core::publish(region->assist, sdv::core::reportOf(decision.command), nowMs);
+            sdv::core::publish(region->assist, assist.report(decision.command), nowMs);
             std::array<uint8_t, sdv::link::kMaxWireSize> wire{};
             uint16_t testTag = 0U;
 #ifdef SDV_FAULT_INJECTION

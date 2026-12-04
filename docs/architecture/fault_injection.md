@@ -596,6 +596,15 @@ An earlier run on the same day, with the tests started another way, showed that 
 gateway's status frames carry none. The auditor now follows the tag per unit; a run of two tests with the changed auditor, from the Pi's memory, logged one start
 and one end for each.
 
+### With the driver warnings, from memory (2026-12-04)
+
+The safety core with the "about to brake" stage and the host with the [warning program](driver_warnings.md), run from the Pi's memory with the card's Linux
+guest: one run of all tests, **63 pass**. Test 4 took 0.488 s (limit 0.55 s), tests 26 and 27 0.343 s each (limit 0.39 s). Warning sounds played during the run,
+which has no test of its own for them: no test judges a warning.
+
+The same build (with the music's queue capped) was then written to the card and the Pi restarted from it: one run of all tests, **63 pass**. Test 4 took
+0.499 s, tests 26 and 27 0.355 s and 0.360 s.
+
 ## 6. Not done
 
 - The one-way copy of the test code and the logs to the Linux guest; load from inside the Linux guest.

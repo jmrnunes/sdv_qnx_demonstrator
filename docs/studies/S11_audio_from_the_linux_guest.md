@@ -65,6 +65,9 @@ For the warning sounds (risk R22): can the host play a sound of its own while th
   music resumed, before the beeps.
 - Not tested: the music at full level, a long run, a warning while the guest is hung. How well the beeps stand out against the music was not recorded.
 
+Since the same day the warning sounds are built ([driver_warnings.md](../architecture/driver_warnings.md)): `audio_sink` lowers the music while the warning program
+asks, and writes at most 0.25 s ahead of the card (it had reached 607 ms).
+
 ## Not done / open
 
 - **Started at boot**: `host/demo.sh` starts `io-snd` and then `audio_sink` last, in the background, 15 s after the scene (`SOUND_DELAY`), and the scene never waits for them. The host image carries `io-snd`, `aplay`, `libasound`, the dongle's driver and the SDP's `io_snd_usb.conf` (`make_host_ifs.sh`). Checked on the Pi after a reboot from the card: `io-snd` returned 0 and stayed up, `/dev/snd` appeared, `audio_sink` mapped the region, and the author confirmed that the sound plays and the touch works.

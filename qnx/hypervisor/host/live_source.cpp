@@ -40,9 +40,24 @@ bool fresh(bool haveState, uint64_t publishedAtMs, uint64_t nowMs) noexcept
     return haveState && (nowMs >= publishedAtMs) && (static_cast<double>(nowMs - publishedAtMs) <= kStaleAfterMs);
 }
 
+sdv::cluster::Telltale telltale(Lamp lamp) noexcept
+{
+    switch (lamp) {
+        case Lamp::AboutToBrake:
+        case Lamp::Acting:
+            return sdv::cluster::Telltale::Acting;
+        case Lamp::Failed:
+            return sdv::cluster::Telltale::Unavailable;
+        case Lamp::Off:
+            break;
+    }
+    return sdv::cluster::Telltale::Quiet;
+}
+
 }  // namespace
 
-ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, double dtS, const ClusterState& previous, std::string& messageStorage, bool infotainmentOff)
+ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, double dtS, const ClusterState& previous, DriverWarnings& warnings,
+                            std::string& messageStorage, bool infotainmentOff)
 {
     VehicleState vehicle;
     DriveState drive;
@@ -61,20 +76,11 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
     s.liveData = true;
     s.linkOk = vehicleFresh && driveFresh;
     ++s.frame;
-    sdv::core::AssistReport assist;
-    uint64_t assistAtMs = 0U;
-    const bool haveAssist = sdv::core::readConsistent(region.assist, assist, assistAtMs) && fresh(true, assistAtMs, nowMs);
-    const auto told = [haveAssist](uint8_t acting, uint8_t unavailable) {
-        if (!haveAssist) {
-            return sdv::cluster::Telltale::Quiet;
-        }
-        if (acting != 0U) {
-            return sdv::cluster::Telltale::Acting;
-        }
-        return (unavailable != 0U) ? sdv::cluster::Telltale::Unavailable : sdv::cluster::Telltale::Quiet;
-    };
-    s.emergencyBraking = told(assist.emergencyBraking, assist.emergencyUnavailable);
-    s.stability = told(assist.stabilityActing, assist.stabilityUnavailable);
+    const Warnings told = warnings.step(readWarningInput(region, nowMs), nowMs);
+    s.emergencyBraking = telltale(told.emergency);
+    s.stability = telltale(told.stability);
+    s.emergencyLit = emergencyLampLit(told.emergency, nowMs);
+    s.stabilityLit = stabilityLampLit(told.stability, nowMs);
     if (!s.linkOk) {   // stale or missing: show that, do not keep drawing the last values as current
         s.speedKmh = 0.0;
         s.rpm = 0.0;
@@ -101,7 +107,7 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
     s.faultOn = (drive.warnings & kWarnFault) != 0U;
     s.batteryWarn = (drive.warnings & kWarnBattery) != 0U;
 
-    if (s.emergencyBraking == sdv::cluster::Telltale::Acting) {
+    if (told.emergency == Lamp::Acting) {
         messageStorage = "AEB BRAKING";
     } else if (s.obstacleOn) {
         messageStorage = "OBSTACLE AHEAD";
@@ -197,7 +203,7 @@ sdv::cluster::ClusterState LiveSource::update(double dtS, double socTempC)
         }
     }
     if (region_ != nullptr) {
-        state_ = toClusterState(*region_, nowMs, dtS, state_, message_, infotainmentOff());
+        state_ = toClusterState(*region_, nowMs, dtS, state_, warnings_, message_, infotainmentOff());
     } else {
         state_.liveData = true;
         state_.linkOk = false;
@@ -205,6 +211,8 @@ sdv::cluster::ClusterState LiveSource::update(double dtS, double socTempC)
         state_.message = "NO LINK";
     }
     state_.socTempC = socTempC;
+    startedMs_ = (startedMs_ == 0U) ? nowMs : startedMs_;
+    state_.lampCheck = (nowMs - startedMs_) < kLampCheckMs;
     return state_;
 }
 
