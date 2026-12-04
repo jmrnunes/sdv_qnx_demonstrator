@@ -55,6 +55,16 @@ QNX host, which owns the USB sound dongle, through a shared-memory ring like the
   So audio did **not** make the cluster worse, in two runs in opposite orders. The slower phase was the one **without** audio both times, the same kind of dip as in [S07](S07_boot_to_scene_priorities_and_guest_faults.md) (cluster at 30 fps for 20 to 45 s, mechanism unknown). The order of the phases (time since the guest started) therefore does not explain it. **Why the cluster is steadier while the sink and `aplay` run is not known**; it was not investigated (a possible next test: replace the sink by a process that only wakes up periodically, to see whether any running host process has the same effect). Two runs are too few to say more.
 - Raw data: the cluster log and the sink log of the run are kept outside the repository (author's working folder).
 
+## A second sound over the music (2026-12-04, Raspberry Pi 4)
+
+For the warning sounds (risk R22): can the host play a sound of its own while the guest's music plays? The SDP's USB configuration switches on `io-snd`'s software mixer.
+
+- Two files of silence, 44.1 kHz and 48 kHz, played with `aplay` at the same time (beside the idle `aplay` of `audio_sink`): both ran their full length without an error.
+- With the music application playing, six beeps (1 kHz, 200 ms on, 150 ms off, a quarter of full scale, 44.1 kHz stereo WAV) played with a second `aplay`: **the author heard them.**
+  The sink counted no gaps and delivered the full 10 s of audio in the following 10 s report. One `underrun` message of `aplay` appeared in the sink's log as the
+  music resumed, before the beeps.
+- Not tested: the music at full level, a long run, a warning while the guest is hung. How well the beeps stand out against the music was not recorded.
+
 ## Not done / open
 
 - **Started at boot**: `host/demo.sh` starts `io-snd` and then `audio_sink` last, in the background, 15 s after the scene (`SOUND_DELAY`), and the scene never waits for them. The host image carries `io-snd`, `aplay`, `libasound`, the dongle's driver and the SDP's `io_snd_usb.conf` (`make_host_ifs.sh`). Checked on the Pi after a reboot from the card: `io-snd` returned 0 and stayed up, `/dev/snd` appeared, `audio_sink` mapped the region, and the author confirmed that the sound plays and the touch works.

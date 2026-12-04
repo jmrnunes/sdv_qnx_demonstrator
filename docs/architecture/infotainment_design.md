@@ -49,6 +49,7 @@ is marked in each section. The first version of the screen is built from this no
   the drawn one later.
 - It controls the sound of the infotainment **only**. Warning sounds (README section 4) are not
   controlled by it, and turning the music down must never make a warning inaudible.
+- While a warning sounds, the music is lowered (decided 2026-12-04; not built; [driver_warnings.md](driver_warnings.md)).
 
 **Built for the first version** ([S11](../studies/S11_audio_from_the_linux_guest.md)): the music application's play state and the knob's level go
 to the host through a shared-memory ring; the host plays the sound through the USB sound dongle and applies the level. The Linux guest owns the media, the
