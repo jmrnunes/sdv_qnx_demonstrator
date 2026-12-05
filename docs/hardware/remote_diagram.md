@@ -2,7 +2,8 @@
 
 Status: draft, 2026-11-04; joystick updated 2026-12-02. The remote is an ESP32 with an ADS1115 that reads three
 potentiometers and a steering trim potentiometer, an analog joystick used as a digital one,
-and a recentre button. The ESP32
+and a recentre button. Cruise control is not on the remote: it is proposed on the infotainment
+([cruise_control.md](../architecture/cruise_control.md), 2026-12-05). The ESP32
 pin plan is in [remote_pinout.md](remote_pinout.md). It is powered from a slim power bank through the dev
 board's USB port, and the board's own regulator makes the 3.3 V. The battery level is
 not monitored. To program the ESP32 over its USB port, unplug the power bank first.
@@ -16,8 +17,8 @@ bank is tested with the remote running. See section 6 of the [README](../../READ
   │ JOYSTICK  │  │ THROTTLE / │  │  STEERING  │  │    PRND    │
   │ up/down:  │  │   BRAKE    │  │   WHEEL    │  │   LEVER    │
   │  blinkers │  │  (trigger) │  │            │  │            │
-  │ fwd/back: │  │            │  │            │  │            │
-  │  cruise   │  │            │  │            │  │            │
+  │ fwd: low  │  │            │  │            │  │            │
+  │ back: high│  │            │  │            │  │            │
   │ press:    │  │            │  │            │  │            │
   │  horn     │  │ potentio-  │  │ potentio-  │  │ potentio-  │
   │ (2 axes + │  │ meter      │  │ meter      │  │ meter      │

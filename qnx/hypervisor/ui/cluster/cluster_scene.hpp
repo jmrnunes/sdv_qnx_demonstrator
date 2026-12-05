@@ -43,6 +43,11 @@ struct ClusterState {
     bool stabilityLit{true};
     bool lampCheck{false};        // both safety telltales lit, as a check after the start
     bool liveData{false};         // read from the safety core; false: made up by the cluster itself, which the footer then says
+    int cruiseKmh{0};             // the set speed while cruise control is on; 0: off
+    const char* cruiseNote{""};   // beside it: what it is doing, or that it ended
+    bool cruiseRefused{false};    // the newest of them was a request not granted
+    unsigned cruiseEvents{0U};    // the core's count of ends and refusals, as last seen ...
+    unsigned long long cruiseNoteUntilMs{0U};   // ... and until when the new one is told
     unsigned long frame{0U};
     double tripKm{0.0};
 };

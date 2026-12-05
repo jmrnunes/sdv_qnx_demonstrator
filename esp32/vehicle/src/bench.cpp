@@ -1,7 +1,8 @@
 /* The vehicle on the table (development only): on the radio as the vehicle (unit 1), in the message types in use today (docs/architecture/link_frame.md), obeying
  * the safety core's drive commands. What the table has is real: the two front distances, the battery voltage when a pack is on the monitor, and on request the
  * motion sensor. What it has not is made up: the speed (and with it the gear box and motor speed) comes from the model the fault injector uses
- * (esp32/common/sim_signals.hpp), driven by the core's commands; the rear corners report nothing there. Distances are sent at full size (the model's scale).
+ * (esp32/common/sim_signals.hpp), driven by the core's commands; the rear corners report nothing there, and the model's own obstacle and fault warnings are not
+ * sent. Distances are sent at full size (the model's scale).
  * With a pack on the monitor the level sent is the fuel gauge's (battery_gauge.hpp): a low pack is reported, caps the throttle and at last takes the motor's
  * drive away; steering, brakes and lights go on.
  * Faults of the test catalogue (injection/catalogue.hpp) can be put into what it reads and sends, with the injector board's own code (esp32/common/
@@ -185,6 +186,10 @@ void readPack(uint32_t nowMs)
 
 bool alone(uint32_t nowMs) { return (commands == 0) || ((nowMs - commandAtMs) > sim::SimVehicle::kCommandTimeoutMs); }
 
+/* The simulated vehicle raises an obstacle and a fault warning at times of its own, so that a screen showing it looks like a vehicle. This one has real distances
+ * and no fault to report, so neither is sent: what the cluster warns of is then the core's or the pack's. */
+void withoutModelWarnings(frames::Frame& drive) { drive.payload[6] = static_cast<uint8_t>(drive.payload[6] & ~(sim::kWarnObstacle | sim::kWarnFault)); }
+
 /* The pack's level and its stage in the drive frame, in place of the model's; without a pack, and not found empty before, the model's stay. */
 void reportPack(frames::Frame& drive)
 {
@@ -319,6 +324,7 @@ void sendState(uint32_t nowMs, uint32_t period)
 
     if (withDrive) {
         frames::Frame drive = model.drive(nowMs);
+        withoutModelWarnings(drive);
         reportPack(drive);
         send(drive, nowMs);
     }

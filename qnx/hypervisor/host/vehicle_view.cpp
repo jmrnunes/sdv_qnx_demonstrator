@@ -1,6 +1,7 @@
-/* Gives the Linux guest the vehicle's motion (C++17, QNX): reads the safety core's region, read-only, and writes a copy of the few values the attitude screen
- * needs into the region the guest made for it (tests/shm_vehicle.h), 30 times a second. One way: nothing is read back from the guest but the fact that its
- * region is ready.   vehicle_view <guest-region-name>     e.g. QVMSHM-lxvehicle */
+/* Gives the Linux guest the vehicle's motion and cruise control (C++17, QNX): reads the safety core's region, read-only, and writes a copy of the few values the
+ * screens need into the region the guest made for it (tests/shm_vehicle.h), 30 times a second. Read back from the guest are the fact that its region is ready and
+ * what it proposes about cruise control, which is checked (cruise_proposals.hpp) and written where the safety core reads it (safety_core/cruise_request.hpp).
+ *   vehicle_view <guest-region-name>     e.g. QVMSHM-lxvehicle */
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -10,6 +11,8 @@
 #include <cstdio>
 #include <ctime>
 
+#include "../../safety_core/cruise_request.hpp"
+#include "cruise_proposals.hpp"
 #include "guest_view.hpp"
 #include "mapped_region.hpp"
 
@@ -40,6 +43,21 @@ const sdv::core::Region* mapCore() noexcept
     return (mapped == MAP_FAILED) ? nullptr : static_cast<const sdv::core::Region*>(mapped);
 }
 
+/* The object the safety core reads the proposals from: made here, or taken over from a program before. */
+sdv::core::CruiseRequestWord* openRequest() noexcept
+{
+    const int fd = shm_open(sdv::core::kCruiseRequestName, O_RDWR | O_CREAT, 0644);
+    if (fd < 0) {
+        return nullptr;
+    }
+    void* mapped = MAP_FAILED;
+    if (ftruncate(fd, static_cast<off_t>(sizeof(sdv::core::CruiseRequestWord))) == 0) {
+        mapped = mmap(nullptr, sizeof(sdv::core::CruiseRequestWord), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    }
+    close(fd);
+    return (mapped == MAP_FAILED) ? nullptr : static_cast<sdv::core::CruiseRequestWord*>(mapped);   // a new object is zero: nothing proposed
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -50,6 +68,11 @@ int main(int argc, char** argv)
     }
     const sdv::core::Region* core = nullptr;
     sdv::host::MappedRegion guest;
+    sdv::core::CruiseRequestWord* const request = openRequest();
+    if (request == nullptr) {
+        std::fprintf(stderr, "vehicle_view: no object for the proposals about cruise control\n");
+    }
+    sdv::host::CruiseProposalFilter proposals((request != nullptr) ? (request->word.load() >> 16U) : 0U);
     uint64_t nextLookMs = 0U;
     for (;;) {
         const uint64_t nowMs = monotonicMs();
@@ -64,6 +87,7 @@ int main(int argc, char** argv)
                 sdv::host::MappedRegion fresh;
                 if (fresh.map(argv[1], sizeof(shm_vehicle), true, true)) {
                     guest = static_cast<sdv::host::MappedRegion&&>(fresh);
+                    proposals.newGuest();
                     std::printf("vehicle_view: writing into the guest's region %s\n", argv[1]);
                     std::fflush(stdout);
                 }
@@ -73,6 +97,10 @@ int main(int argc, char** argv)
             shm_vehicle* const view = guest.at<shm_vehicle>(0U);
             if (view->magic == SHM_VEHICLE_MAGIC) {
                 sdv::host::updateGuestView(((core != nullptr) && sdv::core::looksValid(*core)) ? core : nullptr, nowMs, *view);
+                std::uint32_t word = 0U;
+                if ((request != nullptr) && proposals.take(view->cruise_request, nowMs, word)) {
+                    request->word.store(word, std::memory_order_release);
+                }
             }
         }
         const timespec pause{0, kPeriodNs};

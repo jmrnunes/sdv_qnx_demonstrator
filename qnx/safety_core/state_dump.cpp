@@ -79,6 +79,17 @@ int main(int argc, char** argv)
         } else {
             std::printf("gateway  no state yet\n");
         }
+        sdv::core::AssistReport assist;
+        sdv::core::CruiseReport cruise;
+        uint64_t assistAtMs = 0U;
+        uint64_t cruiseAtMs = 0U;
+        if (sdv::core::readConsistent(region.assist, assist, assistAtMs) && sdv::core::readConsistent(region.cruise, cruise, cruiseAtMs)) {
+            std::printf("safety   braking %u (about to %u, unavailable %u)  stability acting %u (unavailable %u)  cruise active %u set %u aim %u km/h flags %02X  last end or refusal %u (count %u)\n",
+                        assist.emergencyBraking, assist.emergencyWarning, assist.emergencyUnavailable, assist.stabilityActing, assist.stabilityUnavailable, cruise.active, cruise.setKmh,
+                        cruise.targetKmh, cruise.flags, static_cast<unsigned>(cruise.why), cruise.events);
+        } else {
+            std::printf("safety   no report yet\n");
+        }
         std::printf("core     accepted %llu, frames missing %llu, sender restarts %llu, commands sent %llu (failed %llu), command mode %u (0 normal, 1 remote stale, 2 vehicle stale)\n",
                     static_cast<unsigned long long>(region.counters.accepted.load()), static_cast<unsigned long long>(region.counters.framesMissing.load()),
                     static_cast<unsigned long long>(region.counters.senderRestarts.load()), static_cast<unsigned long long>(region.counters.commandsSent.load()),

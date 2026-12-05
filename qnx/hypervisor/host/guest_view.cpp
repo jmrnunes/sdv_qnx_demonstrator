@@ -10,6 +10,15 @@ void updateGuestView(const sdv::core::Region* core, uint64_t nowMs, shm_vehicle&
     uint64_t atMs = 0U;
     const bool current = (core != nullptr) && sdv::core::readConsistent(core->motion, motion, atMs) && (nowMs >= atMs) && ((nowMs - atMs) <= kViewStaleMs) &&
                          ((motion.validity & sdv::core::kMotionAccelValid) != 0U);
+    sdv::core::VehicleState vehicle;
+    sdv::core::CruiseReport cruise;
+    uint64_t vehicleAtMs = 0U;
+    uint64_t cruiseAtMs = 0U;
+    const bool driving = (core != nullptr) && sdv::core::readConsistent(core->vehicle, vehicle, vehicleAtMs) && (nowMs >= vehicleAtMs) && ((nowMs - vehicleAtMs) <= kViewStaleMs) &&
+                         sdv::core::readConsistent(core->cruise, cruise, cruiseAtMs) && (nowMs >= cruiseAtMs) && ((nowMs - cruiseAtMs) <= kViewStaleMs);
+    if (!driving) {
+        cruise = sdv::core::CruiseReport{};
+    }
     const uint32_t sequence = view.sequence | 1U;   // odd from here: also if a writer before this one was ended halfway
     view.sequence = sequence;
     std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -18,6 +27,14 @@ void updateGuestView(const sdv::core::Region* core, uint64_t nowMs, shm_vehicle&
     view.roll_deci_deg = current ? motion.rollDeciDeg : 0;
     view.accel_x_cm_s2 = current ? motion.accelCmPerS2[0] : 0;
     view.accel_y_cm_s2 = current ? motion.accelCmPerS2[1] : 0;
+    view.drive_valid = driving ? 1U : 0U;
+    view.speed_kmh = driving ? ((static_cast<uint32_t>(vehicle.speedMmPerS) * 36U) + 5000U) / 10000U : 0U;
+    view.cruise_active = cruise.active;
+    view.cruise_set_kmh = cruise.setKmh;
+    view.cruise_target_kmh = cruise.targetKmh;
+    view.cruise_flags = cruise.flags;
+    view.cruise_why = static_cast<uint32_t>(cruise.why);
+    view.cruise_events = cruise.events;
     view.beat = view.beat + 1U;
     std::atomic_thread_fence(std::memory_order_seq_cst);
     view.sequence = sequence + 1U;

@@ -8,8 +8,8 @@
 
 namespace sdv::calibration {
 
-constexpr std::uint32_t kParameterCount = 54U;
-constexpr std::uint32_t kGuessCount = 51U;   // parameters not measured yet
+constexpr std::uint32_t kParameterCount = 70U;
+constexpr std::uint32_t kGuessCount = 67U;   // parameters not measured yet
 
 /* The vehicle at full size: the model's measurements times the scale. */
 constexpr float kVehicleWheelbaseM = 4.2F;
@@ -33,6 +33,22 @@ constexpr float kAebOverrideSequenceS = 3.0F;   // s, guess
 constexpr float kAebOverrideS = 10.0F;   // s, guess
 constexpr float kAebWarnDistanceFactor = 2.0F;   // -, guess
 constexpr float kAebWarnLeadS = 1.0F;   // s, guess
+constexpr std::uint32_t kCruiseMinKmh = 20U;   // km/h, guess
+constexpr std::uint32_t kCruiseMaxKmh = 60U;   // km/h, guess
+constexpr std::uint32_t kCruiseSuggestMaxKmh = 15U;   // km/h, guess
+constexpr float kCruiseThrottlePerKmh = 1.54F;   // % per km/h, guess
+constexpr float kCruiseKp = 0.8F;   // % per km/h, guess
+constexpr float kCruiseKi = 0.6F;   // % per km/h per s, guess
+constexpr float kCruiseRisePctPerS = 25.0F;   // % per s, guess
+constexpr float kCruiseTargetRateKmhps = 2.0F;   // km/h per s, guess
+constexpr std::uint32_t kCruiseReduceMaxPct = 10U;   // %, guess
+constexpr float kCruiseFollowClosingPct = 4.0F;   // % of own speed, guess
+constexpr float kCruiseFollowConfirmS = 0.5F;   // s, guess
+constexpr float kCruiseFollowRangeM = 40.0F;   // m, guess
+constexpr float kCruiseFollowReleaseS = 3.0F;   // s, guess
+constexpr float kCruiseSlopeDeg = 4.0F;   // deg, guess
+constexpr float kCruiseSlopeConfirmS = 2.0F;   // s, guess
+constexpr float kCruiseClimbRatePctPerS = 1.0F;   // % per s, guess
 constexpr float kStabilityGripLatMaxMps2 = 70.0F;   // m/s2, guess
 constexpr float kStabilityMinSpeedMps = 12.0F;   // m/s, guess
 constexpr float kStabilityAccelGateMps2 = 17.7F;   // m/s2, guess

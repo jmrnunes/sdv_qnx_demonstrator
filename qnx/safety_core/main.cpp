@@ -24,8 +24,10 @@
 #include <new>
 
 #include "assist.hpp"
+#include "body_controls.hpp"
 #include "calibration_values.hpp"
 #include "control_logic.hpp"
+#include "cruise_port.hpp"
 #ifdef SDV_FAULT_INJECTION
 #include "fault_echo.hpp"
 #include "request_relay.hpp"
@@ -124,6 +126,9 @@ int main(int argc, char** argv)
     static Region own;   // what the core decides from: the process's own memory, which no other program maps
     sdv::core::SafetyCore core(own, *region);
     sdv::core::Assist assist;
+    sdv::core::BodyControls body;
+    sdv::core::CruiseControl cruise;
+    sdv::core::CruisePort cruisePort;
     sdv::core::DecisionMemory memory;
     std::printf("safety_core: calibration: %u of %u parameters are guesses, not measured\n", static_cast<unsigned>(sdv::calibration::kGuessCount),
                 static_cast<unsigned>(sdv::calibration::kParameterCount));
@@ -167,7 +172,12 @@ int main(int argc, char** argv)
         if (isDevice && timing.due(nowMs, own.motion.sequence.load(std::memory_order_relaxed))) {
             sdv::core::Decision decision = sdv::core::decide(own, nowMs, memory);
             assist.apply(own, nowMs, decision.command);
-            sdv::core::publish(region->assist, assist.report(decision.command), nowMs);
+            body.apply(own, nowMs, decision.command);
+            const sdv::core::AssistReport assisted = assist.report(decision.command);
+            sdv::core::publish(region->assist, assisted, nowMs);
+            cruisePort.poll(nowMs, cruise);
+            cruise.apply(own, nowMs, decision.mode, assisted, decision.command);
+            sdv::core::publish(region->cruise, cruise.report(), nowMs);
             std::array<uint8_t, sdv::link::kMaxWireSize> wire{};
             uint16_t testTag = 0U;
 #ifdef SDV_FAULT_INJECTION

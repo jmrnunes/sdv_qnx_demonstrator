@@ -9,6 +9,8 @@ namespace {
 constexpr uint8_t kRight = 0;
 constexpr uint8_t kLeft = 1;
 constexpr uint8_t kBrake = 2;
+constexpr uint8_t kLowBeam = 3;                 // dimmed it is also the front presence light
+constexpr uint8_t kHighBeam = 4;
 constexpr uint8_t kReverse = 6;
 constexpr uint8_t kRearServo = 13;
 constexpr uint8_t kFrontServo = 15;
@@ -36,8 +38,12 @@ void Outputs::apply(const sdv::sim::DriveCommand& command, bool alone, char gear
 {
     const bool hazard = alone || ((command.flags & sdv::sim::kFlagHazard) != 0);
     const uint16_t blink = (hazard && (((nowMs / kBlinkHalfMs) % 2) == 0)) ? kPcaFull : 0;
-    light(kRight, blink);
-    light(kLeft, blink);
+    const uint8_t body = alone ? static_cast<uint8_t>(0) : command.body;
+    const bool blinkLit = ((nowMs / kBlinkHalfMs) % 2) == 0;
+    light(kRight, (hazard ? (blink != 0) : (blinkLit && ((body & sdv::sim::kBodyRightIndicator) != 0))) ? kPcaFull : 0);
+    light(kLeft, (hazard ? (blink != 0) : (blinkLit && ((body & sdv::sim::kBodyLeftIndicator) != 0))) ? kPcaFull : 0);
+    light(kLowBeam, ((command.body & sdv::sim::kBodyLowBeam) != 0) ? kPcaFull : kPresence);   // kept when alone, as the core keeps it
+    light(kHighBeam, ((body & sdv::sim::kBodyHighBeam) != 0) ? kPcaFull : 0);
     light(kBrake, (alone || (command.brakePct > 0)) ? kPcaFull : kPresence);
     light(kReverse, (gear == 'R') ? kPcaFull : 0);
     if (!servos_) {

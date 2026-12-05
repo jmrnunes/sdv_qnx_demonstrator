@@ -57,12 +57,26 @@ struct DriveCommand {
     int16_t rearAngleDeciDeg = 0;   // the rear wheels' angle in 0.1 degree, positive left; the vehicle turns it into a servo position. Only the safety core
                                     // moves it (assist.hpp)
     uint8_t assistState = 0U;     // the stability control's StabilityState
+    uint8_t body = 0U;            // lights and horn: the kBody bits below (body_controls.hpp)
 };
 constexpr uint8_t kFlagHazard = 0x01U;
 constexpr uint8_t kFlagSafeState = 0x02U;               // the core has taken the throttle away
 constexpr uint8_t kFlagEmergencyBraking = 0x04U;        // the core is braking for an obstacle
 constexpr uint8_t kFlagEmergencyUnavailable = 0x08U;    // it cannot see the path: the driver is to be told
 constexpr uint8_t kFlagStabilityUnavailable = 0x10U;    // the stability control cannot act: the driver is to be told
+
+constexpr uint8_t kBodyLeftIndicator = 0x01U;
+constexpr uint8_t kBodyRightIndicator = 0x02U;
+constexpr uint8_t kBodyLowBeam = 0x04U;
+constexpr uint8_t kBodyHighBeam = 0x08U;
+constexpr uint8_t kBodyHorn = 0x10U;
+
+/* Bits of the remote demands' buttons byte (link_frame.md, type 3). */
+constexpr uint8_t kButtonHorn = 0x02U;
+constexpr uint8_t kButtonJoyUp = 0x08U;
+constexpr uint8_t kButtonJoyDown = 0x10U;
+constexpr uint8_t kButtonJoyForward = 0x20U;
+constexpr uint8_t kButtonJoyBack = 0x40U;
 
 struct Decision {
     DriveCommand command;

@@ -29,15 +29,16 @@ same in `esp32/remote`; console: `pio device monitor` (opening it restarts the b
 
 **Vehicle, `bringup`** (`help`): `scan` and `check` (both I2C buses; what can be judged without a person), `sensors`, `watch`, `light`, `servo`, `beep`, `display`.
 
-**Vehicle, `bench`:** real are the two front distances (each the middle of its last three readings, since single stray echoes were seen; sent at the model's
+**Vehicle, `bench`:** real are the two front distances (each the middle of its last five readings, since stray echoes were seen; a real change is passed on two readings late; sent at the model's
 scale), the battery voltage when a pack is on the monitor (shown as a fuel gauge that warns, caps the throttle and at last stops the motor drive:
 [driver warnings](../docs/architecture/driver_warnings.md#4-the-vehicles-low-battery-since-2026-12-05); `battery <volts>` pretends a voltage, `battery real` ends
 that), and on request the motion sensor (`motion sensor`; its axes against the vehicle's are assumed).
-Made up are the speed and what follows from it, by the model of the injector board, driven by the core's commands; the rear corners report nothing there. The
+Made up are the speed and what follows from it, by the model of the injector board, driven by the core's commands; the rear corners report nothing there, and the model's own obstacle and fault warnings are not
+sent. The
 display shows the distances, the voltage, the speed and the core's command. The brake, indicator and reversing lights follow the command; the two steering
 servos only after `servos on` (their middle, travel and directions are not calibrated).
 
-**Remote, `bench`** (`?`): `t`, `b`, `s`, `g p|r|n|d`, `hazard`, `horn`, `rally`, `stop`.
+**Remote, `bench`** (`?`): `t`, `b`, `s`, `g p|r|n|d`, `hazard`, `horn`, `rally`, `joy up|down|fwd|back` (one push of the joystick), `stop`.
 
 **Sensors on the table:** the left front sensor once reported 17 cm in about one reading in six until the space in front of the sensors was changed; the cause
 was not established.

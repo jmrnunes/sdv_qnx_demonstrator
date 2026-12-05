@@ -45,7 +45,7 @@ constexpr uint8_t kTypeDriveCommand = 4;
 constexpr uint8_t kVehicleStateLength = 11;
 constexpr uint8_t kVehicleDriveLength = 7;
 constexpr uint8_t kRemoteDemandsLength = 5;
-constexpr uint8_t kDriveCommandLength = 8;
+constexpr uint8_t kDriveCommandLength = 9;
 /* Type 6, from the core's unit, in development builds of the Pi only: a request from the infotainment to run the fault injection on the vehicle set. Payload:
  * what (TestRequest), and a number that changes with every new request, since each is sent several times. */
 constexpr uint8_t kTypeTestRequest = 6;
@@ -83,6 +83,17 @@ constexpr uint8_t kFlagStabilityUnavailable = 0x10;
 constexpr uint8_t kButtonHazard = 0x01;
 constexpr uint8_t kButtonHorn = 0x02;
 constexpr uint8_t kButtonRally = 0x04;
+constexpr uint8_t kButtonJoyUp = 0x08;        // the joystick, momentary: what it does is the safety core's (body_controls.hpp)
+constexpr uint8_t kButtonJoyDown = 0x10;
+constexpr uint8_t kButtonJoyForward = 0x20;
+constexpr uint8_t kButtonJoyBack = 0x40;
+
+/* Bits of the body byte of type 4: lights and horn. */
+constexpr uint8_t kBodyLeftIndicator = 0x01;
+constexpr uint8_t kBodyRightIndicator = 0x02;
+constexpr uint8_t kBodyLowBeam = 0x04;
+constexpr uint8_t kBodyHighBeam = 0x08;
+constexpr uint8_t kBodyHorn = 0x10;
 
 constexpr uint16_t kNothingThereMm = 0xFFFF;   // a corner distance with nothing within range
 
@@ -117,6 +128,7 @@ struct DriveCommand {
     uint8_t flags = 0;
     int16_t rearAngleDeciDeg = 0;
     uint8_t assistState = 0;
+    uint8_t body = 0;
 };
 
 /* Fills a Frame of unit 3, type 4 (the caller sets counter and timestamp), and reads one back (false if the frame is not a drive command). */

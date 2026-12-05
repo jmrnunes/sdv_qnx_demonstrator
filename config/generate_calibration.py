@@ -34,6 +34,22 @@ SCALARS = {
     "aeb.override_s": ("float", 0.5, 30.0),
     "aeb.warn_distance_factor": ("float", 1.2, 4.0),
     "aeb.warn_lead_s": ("float", 0.8, 3.0),
+    "cruise.min_kmh": ("std::uint32_t", 5, 60),
+    "cruise.max_kmh": ("std::uint32_t", 30, 150),
+    "cruise.suggest_max_kmh": ("std::uint32_t", 1, 30),
+    "cruise.throttle_per_kmh": ("float", 0.1, 10.0),
+    "cruise.kp": ("float", 0.0, 10.0),
+    "cruise.ki": ("float", 0.0, 10.0),
+    "cruise.rise_pct_per_s": ("float", 1.0, 200.0),
+    "cruise.target_rate_kmhps": ("float", 0.2, 20.0),
+    "cruise.reduce_max_pct": ("std::uint32_t", 0, 30),
+    "cruise.follow_closing_pct": ("float", 1.0, 20.0),
+    "cruise.follow_confirm_s": ("float", 0.0, 3.0),
+    "cruise.follow_range_m": ("float", 5.0, 200.0),
+    "cruise.follow_release_s": ("float", 0.5, 20.0),
+    "cruise.slope_deg": ("float", 1.0, 20.0),
+    "cruise.slope_confirm_s": ("float", 0.2, 10.0),
+    "cruise.climb_rate_pct_per_s": ("float", 0.1, 10.0),
     "stability.grip_lat_max_mps2": ("float", 1.0, 200.0),
     "stability.min_speed_mps": ("float", 0.5, 50.0),
     "stability.accel_gate_mps2": ("float", 0.1, 100.0),
@@ -71,7 +87,7 @@ SCALARS = {
     "stability.oscillation_hold_s": ("float", 0.5, 30.0),
 }
 # pairs that must be in this order (first below second)
-ORDERED = (("stability.ratio_off", "stability.ratio_high"), ("stability.ratio_on", "stability.ratio_off"),
+ORDERED = (("cruise.min_kmh", "cruise.max_kmh"), ("stability.ratio_off", "stability.ratio_high"), ("stability.ratio_on", "stability.ratio_off"),
            ("stability.angle_off_deg", "stability.angle_on_deg"), ("stability.angle_on_deg", "stability.rally_angle_on_deg"),
            ("stability.yaw_off_fraction", "stability.yaw_on_fraction"), ("stability.accel_gate_mps2", "stability.accel_range_mps2"))
 

@@ -23,6 +23,7 @@ constexpr uint8_t kLightLowBeam = 0x04;
 constexpr uint8_t kLightHighBeam = 0x08;
 constexpr uint8_t kLightBrake = 0x10;
 constexpr uint8_t kLightHazard = 0x20;
+constexpr uint64_t kCruiseNoteMs = 3000U;   // an end or a refusal of cruise control is told this long
 constexpr uint8_t kWarnAbs = 0x01;
 constexpr uint8_t kWarnObstacle = 0x02;
 constexpr uint8_t kWarnFault = 0x04;
@@ -53,6 +54,36 @@ sdv::cluster::Telltale telltale(Lamp lamp) noexcept
     return sdv::cluster::Telltale::Quiet;
 }
 
+/* Cruise control on the cluster: the set speed while it is on, what it is doing, and for a moment that it ended or was refused. */
+void showCruise(const sdv::core::Region& region, uint64_t nowMs, ClusterState& s) noexcept
+{
+    sdv::core::CruiseReport cruise;
+    uint64_t atMs = 0U;
+    const bool have = sdv::core::readConsistent(region.cruise, cruise, atMs);
+    s.cruiseNote = "";
+    if (!fresh(have, atMs, nowMs)) {
+        s.cruiseKmh = 0;
+        return;
+    }
+    if (cruise.events != s.cruiseEvents) {
+        s.cruiseRefused = (cruise.active == 0U) && (s.cruiseKmh == 0);   // it was off before: a request that was not granted
+        s.cruiseEvents = cruise.events;
+        s.cruiseNoteUntilMs = nowMs + kCruiseNoteMs;
+    }
+    s.cruiseKmh = (cruise.active != 0U) ? static_cast<int>(cruise.setKmh) : 0;
+    if (nowMs < s.cruiseNoteUntilMs) {
+        s.cruiseNote = (cruise.active != 0U) ? "SPEED NOT TAKEN" : (s.cruiseRefused ? "CRUISE NOT SET" : "CRUISE OFF");
+    } else if ((cruise.flags & sdv::core::kCruiseCharging) != 0U) {
+        s.cruiseNote = "CHARGING";
+    } else if ((cruise.flags & sdv::core::kCruiseFollowing) != 0U) {
+        s.cruiseNote = "FOLLOWING";
+    } else if ((cruise.flags & sdv::core::kCruiseClimbing) != 0U) {
+        s.cruiseNote = "ECO CLIMB";
+    } else {
+        // holding: nothing to add
+    }
+}
+
 }  // namespace
 
 ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, double dtS, const ClusterState& previous, DriverWarnings& warnings,
@@ -80,6 +111,7 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
     s.stability = telltale(told.stability);
     s.emergencyLit = emergencyLampLit(told.emergency, nowMs);
     s.stabilityLit = stabilityLampLit(told.stability, nowMs);
+    showCruise(region, nowMs, s);
     if (!s.linkOk) {   // stale or missing: show that, do not keep drawing the last values as current
         s.speedKmh = 0.0;
         s.rpm = 0.0;

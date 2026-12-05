@@ -174,6 +174,7 @@ size_t encodeCommand(const DriveCommand& command, uint32_t counter, uint32_t tim
     frame.payload[4] = command.flags;
     sdv::link::putLe16(&frame.payload[5], static_cast<uint16_t>(command.rearAngleDeciDeg));
     frame.payload[7] = command.assistState;
+    frame.payload[8] = command.body;
     return sdv::link::encodeWire(frame, out, capacity);
 }
 

@@ -15,10 +15,12 @@ Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; pitch and roll simulated by the injector, their signs not yet decided)
 - [~] Warning sounds ([rules and what is built](../architecture/driver_warnings.md)): built and heard on the Pi; not told: the safety monitor's loss, the 10 s braking override; open: latching and a state that switches emergency braking off
 - [x] Log screen: the Logs application, development builds only; single messages lost outside tests are counted, not listed (on the card)
-- [ ] Safety core: turn indicators, horn and steering trim
-- [ ] Requests from Linux
+- [~] Safety core: turn indicators, beams and horn from the joystick (built 2026-12-05; seen on the cluster; the bench vehicle has no horn); steering trim not
+- [~] Requests from Linux: only the cruise control proposals and, in development builds, the fault injection's buttons
 - [ ] Gateway takes over when the core fails
-- [ ] **?** Cruise control
+- [~] Cruise control, proposed on the infotainment and decided by the core ([cruise_control.md](../architecture/cruise_control.md)): built 2026-12-05, on the
+  Pi's card (without the 0.5 s wait before "following", added that day after the first table test); holding, the arrows and the brake tried on the table;
+  following and slopes not; its way from Linux into the core is not in the failure analysis
 - [ ] **?** Rear-steering mode
 - [ ] Flood checks in the guardian
 

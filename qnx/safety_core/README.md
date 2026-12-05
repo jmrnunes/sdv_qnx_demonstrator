@@ -49,6 +49,11 @@ Known limits: frames recorded just after a sender started and replayed during a 
 more slowly than the drift allowance, is not seen. The 32-bit counter is not expected to wrap. Whether a gap is acceptable is for the safety functions to decide.
 The rules were written for this version; they are not yet in `link_frame.md` as a requirement.
 
+## Lights and cruise control (2026-12-05)
+
+`body_controls.hpp` keeps the lights' state from the remote's joystick; `cruise.hpp` holds a speed when the infotainment proposes it and the conditions allow,
+read from `cruise_port.hpp`: [cruise_control.md](../../docs/architecture/cruise_control.md). Both change the command after the safety functions have had theirs.
+
 ## Safety functions (`assist.hpp`, 2026-12-02)
 
 On top of the answer of "Answering back" two functions can add brake, remove the throttle and set the rear wheels: [emergency braking](../../docs/architecture/emergency_braking.md)

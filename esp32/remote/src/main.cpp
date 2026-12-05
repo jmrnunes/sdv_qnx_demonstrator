@@ -25,6 +25,7 @@ namespace {
 constexpr uint32_t kBaud = 115200;
 constexpr uint32_t kPeriodMs = 30;
 constexpr uint8_t kLedPin = 2;
+constexpr uint32_t kPushMs = 150;   // a push of the joystick lasts this long: several frames, so that a lost one does not lose it
 
 sdv::remote::Demands demands;
 uint32_t counter = 0;
@@ -101,7 +102,8 @@ void sendDemands(uint32_t nowMs)
     frame.payload[1] = asked.brakePct;
     frame.payload[2] = static_cast<uint8_t>(asked.steeringPct);
     frame.payload[3] = asked.gear;
-    frame.payload[4] = static_cast<uint8_t>((asked.hazard ? sim::kButtonHazard : 0) | (demands.horn ? sim::kButtonHorn : 0) | (asked.rally ? sim::kButtonRally : 0));
+    const uint8_t joystick = ((nowMs - demands.joystickAtMs) < kPushMs) ? demands.joystick : static_cast<uint8_t>(0);
+    frame.payload[4] = static_cast<uint8_t>((asked.hazard ? sim::kButtonHazard : 0) | (demands.horn ? sim::kButtonHorn : 0) | (asked.rally ? sim::kButtonRally : 0) | joystick);
 
     sdv::injection::Packet packet;
     bool sent = true;

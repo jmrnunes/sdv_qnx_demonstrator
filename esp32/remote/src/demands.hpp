@@ -13,6 +13,8 @@ struct Demands {
     bool hazard = false;
     bool horn = false;
     bool rally = false;
+    uint8_t joystick = 0;      // the push not yet sent as long as one lasts: a sim::kButtonJoy bit
+    uint32_t joystickAtMs = 0; // when it was made
 };
 
 }  // namespace sdv::remote

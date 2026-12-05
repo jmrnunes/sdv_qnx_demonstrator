@@ -288,6 +288,7 @@ Frame driveCommandFrame(const DriveCommand& command)
     f.payload[4] = command.flags;
     sdv::link::putLe16(f.payload.data() + 5, static_cast<uint16_t>(command.rearAngleDeciDeg));
     f.payload[7] = command.assistState;
+    f.payload[8] = command.body;
     return f;
 }
 
@@ -303,6 +304,7 @@ bool readDriveCommand(const Frame& frame, DriveCommand& command)
     command.flags = frame.payload[4];
     command.rearAngleDeciDeg = static_cast<int16_t>(sdv::link::getLe16(frame.payload.data() + 5));
     command.assistState = frame.payload[7];
+    command.body = frame.payload[8];
     return true;
 }
 
@@ -389,10 +391,23 @@ Frame SimVehicle::state(uint32_t nowMs)
 Frame SimVehicle::drive(uint32_t nowMs)
 {
     advance(nowMs);
-    Frame f = vehicleDrive(nowMs);   // battery, temperature and the time-based lights as before
+    Frame f = vehicleDrive(nowMs);   // battery and temperature as before; the lights are the core's
     f.payload[0] = gear_;
     sdv::link::putLe16(f.payload.data() + 1, static_cast<uint16_t>(static_cast<uint32_t>(speedMmPerS_) / 3U));
-    uint8_t lights = static_cast<uint8_t>(f.payload[5] & ~(kLightBrake | kLightHazard));
+    uint8_t lights = 0;
+    const bool blinkLit = ((nowMs / 400U) % 2U) == 0U;
+    if (blinkLit && (command_.body & kBodyLeftIndicator) != 0U) {
+        lights |= kLightLeftBlinker;
+    }
+    if (blinkLit && (command_.body & kBodyRightIndicator) != 0U) {
+        lights |= kLightRightBlinker;
+    }
+    if ((command_.body & kBodyLowBeam) != 0U) {
+        lights |= kLightLowBeam;
+    }
+    if ((command_.body & kBodyHighBeam) != 0U) {
+        lights |= kLightHighBeam;
+    }
     const bool braking = ownSafeState_ || command_.brakePct > 0U;
     if (braking) {
         lights |= kLightBrake;

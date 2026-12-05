@@ -351,6 +351,15 @@ void ClusterScene::draw(const Canvas& f, const ClusterState& s) const
     sub_.drawCentered(f, static_cast<float>(kRightCx), 449.0F, kLabel, "TRIP");
     /* Information area: the message. */
     msg_.drawCentered(f, 512.0F, 170.0F, (s.obstacleOn || s.brakeOn || (s.emergencyBraking != Telltale::Quiet) || (s.stability != Telltale::Quiet)) ? kAmber : kWhite, (s.message != nullptr) ? s.message : "");
+    const char* const note = (s.cruiseNote != nullptr) ? s.cruiseNote : "";
+    if (s.cruiseKmh > 0) {
+        sdv::ui::TextBuffer<32> cruise;
+        cruise.append("CRUISE ").appendInt(s.cruiseKmh);
+        cap_.drawCentered(f, 512.0F, 214.0F, rgb(70U, 210U, 110U), cruise.c_str());
+    }
+    if (note[0] != '\0') {
+        cap_.drawCentered(f, 512.0F, 242.0F, kAmber, note);
+    }
     /* Turn signals and warning lights. */
     f.triangle(304.0F, 40.0F, 336.0F, 24.0F, 336.0F, 56.0F, s.turnLeft ? kGreen : kFaint);
     f.triangle(720.0F, 40.0F, 688.0F, 24.0F, 688.0F, 56.0F, s.turnRight ? kGreen : kFaint);

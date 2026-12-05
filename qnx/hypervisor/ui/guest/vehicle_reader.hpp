@@ -1,4 +1,4 @@
-/* The vehicle's motion as the host gives it to this guest (tests/shm_vehicle.h; C++17, no operating system calls, so the laptop test uses it too), turned into
+/* The vehicle's motion, speed and cruise control as the host gives them to this guest (tests/shm_vehicle.h; C++17, no operating system calls, so the laptop test uses it too), turned into
  * what the attitude screen shows. */
 #ifndef SDV_GUEST_VEHICLE_READER_HPP
 #define SDV_GUEST_VEHICLE_READER_HPP
@@ -6,6 +6,7 @@
 
 #include "../../tests/shm_vehicle.h"
 #include "attitude.hpp"
+#include "cruise_app.hpp"
 
 namespace sdv::ui {
 
@@ -18,10 +19,16 @@ public:
 
     /* The state at `now` (seconds, any steady clock). */
     AttitudeData read(double now) noexcept;
+    /* Speed and cruise control as of the last read(). */
+    const CruiseData& cruise() const noexcept { return cruiseNow_; }
+    /* Hands a proposal about cruise control to the host. */
+    void propose(std::uint32_t word) noexcept { region_.cruise_request = word; }
 
 private:
     shm_vehicle& region_;
     AttitudeData last_{};
+    CruiseData cruise_{};
+    CruiseData cruiseNow_{};
     std::uint32_t beat_{0U};
     double beatAt_{0.0};
     bool heard_{false};

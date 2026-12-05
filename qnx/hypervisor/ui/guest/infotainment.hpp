@@ -3,7 +3,8 @@
  *   - a column on the left, the full height of the screen, that never changes place or look: volume knob, home, back,
  *     open applications and the hazard button at the bottom;
  *   - a bar of application icons along the bottom, to the right of the column;
- *   - the main area with the open application (music, attitude, or a placeholder), the list of open applications, or the home screen.
+ *   - the main area with the open application (music, attitude, or a placeholder), the list of open applications, or the home screen, which has a button
+ *     for cruise control: it proposes to switch it on and opens its view (cruise_app.hpp).
  * The class owns the applications and the state of the shell, handles the touch events and draws. No operating-system calls, so the
  * same code runs in the Linux guest and in the self test on the laptop. drawBackground() draws what never changes (once, slow, smooth
  * edges); draw() draws the rest on a copy of it every frame. The pictograms are drawn for this project (placeholders until chosen
@@ -14,6 +15,7 @@
 
 #include "application.hpp"
 #include "attitude.hpp"
+#include "cruise_app.hpp"
 #include "fonts.hpp"
 #include "layout.hpp"
 #ifdef SDV_LOG_APP
@@ -71,6 +73,8 @@ public:
     bool isOpen(int app) const noexcept { return open_[static_cast<std::size_t>(app)]; }
     MusicApp& music() noexcept { return music_; }
     AttitudeApp& attitude() noexcept { return attitude_; }
+    CruiseApp& cruise() noexcept { return cruise_; }
+    bool cruiseShown() const noexcept { return cruiseShown_; }
 #ifdef SDV_LOG_APP
     LogsApp& logs() noexcept { return logs_; }
 #endif
@@ -78,6 +82,9 @@ public:
     /* Where the buttons of the bar are (the self test presses them). */
     static int slotX(int i) noexcept { return kAreaX + ((kAreaWidth * i) / kAppCount); }
     static int slotWidth() noexcept { return kAreaWidth / kAppCount; }
+    static constexpr int kCruiseIconX = 1170;            // the home screen's button for cruise control
+    static constexpr int kCruiseIconY = 590;
+    static constexpr int kCruiseIconR = 62;
 
 private:
     enum class Drag { None, Knob, App };
@@ -86,6 +93,7 @@ private:
     void drawColumn(const Canvas& canvas) const;
     void drawBar(const Canvas& canvas) const;
     void drawHome(const Canvas& canvas) const;
+    void drawCruiseButton(const Canvas& canvas) const;
     void drawSwitcher(const Canvas& canvas) const;
     static int cardX(int k) noexcept { return kAreaX + 60 + (k * 290); }   // k-th card of the open-applications list
     static double knobValue(int x, int y) noexcept;
@@ -97,6 +105,8 @@ private:
     PlaceholderApp climate_;
     PlaceholderApp phone_;
     PlaceholderApp settings_;
+    CruiseApp cruise_;                      // not in the bar: opened from the home screen
+    bool cruiseShown_{false};
 #ifdef SDV_LOG_APP
     LogsApp logs_;
 #endif

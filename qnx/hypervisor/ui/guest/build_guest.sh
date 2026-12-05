@@ -16,10 +16,12 @@ printf '#include "roboto_regular.h"\n#include "roboto_medium.h"\n' > "$OUT/gen/f
 SDV_BUILD=${SDV_BUILD:-production}
 case "$SDV_BUILD" in production | development) ;; *) echo "SDV_BUILD must be production or development, not '$SDV_BUILD'"; exit 1 ;; esac
 STRICT="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wold-style-cast -Werror"
-UI="../common/canvas.cpp ../common/font.cpp fonts.cpp attitude.cpp vehicle_reader.cpp music.cpp infotainment.cpp"
+UI="../common/canvas.cpp ../common/font.cpp fonts.cpp attitude.cpp vehicle_reader.cpp cruise_app.cpp music.cpp infotainment.cpp"
 if [ "$SDV_BUILD" = development ]; then STRICT="$STRICT -DSDV_LOG_APP"; UI="$UI logs.cpp log_reader.cpp"; fi
 echo "$SDV_BUILD" > "$OUT/ui_build"
 AUDIO="audio_player.cpp pcm_source.cpp spectrum.cpp"
+CONFIG="$HERE/../../../../config"
+STRICT="$STRICT -I$CONFIG"   # the cruise view knows the range of speeds it may propose
 cd "$HERE"
 gcc -O2 -c ../common/stb_impl.c -o "$OUT/stb_native.o"
 gcc -O2 -c mp3_impl.c -o "$OUT/mp3_native.o"

@@ -363,6 +363,11 @@ int main(int argc, char** argv)
         const double d0 = now();
         if (vehicleReader) {
             ui.attitude().setData(vehicleReader->read(d0));
+            ui.cruise().setData(vehicleReader->cruise());
+            std::uint32_t proposal = 0U;
+            if (ui.cruise().takeProposal(proposal)) {
+                vehicleReader->propose(proposal);
+            }
         }
 #ifdef SDV_LOG_APP
         if (logReader) {

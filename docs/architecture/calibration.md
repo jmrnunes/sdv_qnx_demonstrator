@@ -41,4 +41,5 @@ pitch positive nose up. A pitch rate about y is positive nose down, the opposite
 | 3. Slow circles on a tiled floor | `steering.wheel_table` | at several wheel positions, left and right separately: front angle = atan(2 × wheelbase / circle diameter), diameter at the middle of the rear axle |
 | 4. Straight runs | `brake.full_decel_mps2`, `aeb.reaction_s`, `aeb.margin_m`, `aeb.confirm_samples`, `aeb.warn_distance_factor`, `aeb.warn_lead_s` | full brake from speed; distance sensors against a wall |
 | 5. Hard turns | `stability.grip_lat_max_mps2`, `stability.min_speed_mps` | the largest lateral acceleration reached on the test surface |
-| 6. Tuning, driving | thresholds and gains (`stability.*`) | start small; record motion data and replay what was wrongly detected |
+| 6. Cruise control, driving | `cruise.*` | on the truck, with the real speed sensor; the gains suit only the made-up model today |
+| 7. Tuning, driving | thresholds and gains (`stability.*`) | start small; record motion data and replay what was wrongly detected |

@@ -139,6 +139,7 @@ void Infotainment::open(int app) noexcept
     open_[static_cast<std::size_t>(app)] = true;
     current_ = app;
     switcher_ = false;
+    cruiseShown_ = false;
 }
 
 void Infotainment::touch(int x, int y, TouchPhase phase)
@@ -158,11 +159,13 @@ void Infotainment::touch(int x, int y, TouchPhase phase)
             } else if (inside(x, y, 0, kColumnIconY[0] - 50, kColumnWidth, 100)) {   // home
                 current_ = -1;
                 switcher_ = false;
+                cruiseShown_ = false;
             } else if (inside(x, y, 0, kColumnIconY[1] - 50, kColumnWidth, 100)) {   // back
                 if (switcher_) {
                     switcher_ = false;
                 } else {
                     current_ = -1;
+                    cruiseShown_ = false;
                 }
             } else if (inside(x, y, 0, kColumnIconY[2] - 50, kColumnWidth, 100)) {   // open applications
                 switcher_ = !switcher_;
@@ -194,6 +197,7 @@ void Infotainment::touch(int x, int y, TouchPhase phase)
                 if (inside(x, y, cx, kCardY, kCardW, kCardH)) {
                     current_ = i;
                     switcher_ = false;
+                    cruiseShown_ = false;
                     break;
                 }
             }
@@ -201,8 +205,13 @@ void Infotainment::touch(int x, int y, TouchPhase phase)
             if (apps_[static_cast<std::size_t>(current_)]->touchDown(x, y)) {
                 drag_ = Drag::App;
             }
+        } else if (cruiseShown_) {
+            static_cast<void>(cruise_.touchDown(x, y));
+        } else if (dist(kCruiseIconX, kCruiseIconY) < static_cast<double>(kCruiseIconR)) {   // the home screen's one button
+            cruise_.activate();
+            cruiseShown_ = true;
         } else {
-            // the home screen: nothing to touch
+            // elsewhere on the home screen: nothing to touch
         }
     } else if (phase == TouchPhase::Move) {
         if (drag_ == Drag::Knob) {
@@ -228,6 +237,7 @@ void Infotainment::tick(double now, double dt)
     for (Application* app : apps_) {
         app->tick(now, dt);
     }
+    cruise_.tick(now, dt);
 }
 
 void Infotainment::drawBackground(const Canvas& f) const
@@ -269,7 +279,7 @@ void Infotainment::drawColumn(const Canvas& f) const
     level.appendInt(static_cast<int>((v * 100.0) + 0.5));
     fonts_.sub.drawCentered(f, kx, ky + 68.0F, kDim, level.c_str());
 
-    if ((current_ < 0) && !switcher_) {                                            // which of the three is active
+    if ((current_ < 0) && !switcher_ && !cruiseShown_) {                           // which of the three is active
         f.disc(60.0F, static_cast<float>(kColumnIconY[0]), 46.0F, kText, 0.14F);
     }
     if (switcher_) {
@@ -310,6 +320,29 @@ void Infotainment::drawHome(const Canvas& f) const
     }
     fonts_.title.drawCentered(f, cx, cy, kText, "SDV demonstrator");
     fonts_.sub.drawCentered(f, cx, cy + 40.0F, kDim, "home screen: a placeholder for an image or an animation");
+    drawCruiseButton(f);
+}
+
+/* A round button with a dial and its needle; ringed green with the set speed while cruise control is on. */
+void Infotainment::drawCruiseButton(const Canvas& f) const
+{
+    const CruiseData& data = cruise_.data();
+    const bool on = data.current && data.active;
+    const Colour ring = on ? rgb(70U, 210U, 110U) : kDim;
+    const float x = static_cast<float>(kCruiseIconX);
+    const float y = static_cast<float>(kCruiseIconY);
+    f.disc(x, y, static_cast<float>(kCruiseIconR), kPanelDark);
+    f.fullRing(x, y, static_cast<float>(kCruiseIconR - 4), static_cast<float>(kCruiseIconR), ring);
+    f.ring(kCruiseIconX, kCruiseIconY - 8, 22.0F, 26.0F, 150.0F, 390.0F, kText);
+    f.line(x, y - 8.0F, x + 13.0F, y - 22.0F, 3.0F, on ? ring : kText);
+    f.disc(x, y - 8.0F, 4.0F, kText);
+    TextBuffer<16> label;
+    if (on) {
+        label.appendInt(static_cast<int>(data.setKmh)).append(" km/h");
+    } else {
+        label.append("Cruise");
+    }
+    fonts_.sub.drawCentered(f, x, y + 34.0F, on ? ring : kText, label.c_str());
 }
 
 void Infotainment::drawSwitcher(const Canvas& f) const
@@ -342,6 +375,8 @@ void Infotainment::draw(const Canvas& f) const
         drawSwitcher(f);
     } else if (current_ >= 0) {
         apps_[static_cast<std::size_t>(current_)]->draw(f, fonts_, time_);
+    } else if (cruiseShown_) {
+        cruise_.draw(f, fonts_, time_);
     } else {
         drawHome(f);
     }

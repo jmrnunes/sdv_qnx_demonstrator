@@ -23,7 +23,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 10U;
+constexpr uint32_t kRegionVersion = 11U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -85,7 +85,7 @@ struct RemoteDemands {
     uint8_t brakePct = 0U;
     int8_t steeringPct = 0;      // -100 left to +100 right
     uint8_t gearRequest = 'P';
-    uint8_t buttons = 0U;        // bit 0 hazard lights, bit 1 horn, bit 2 rally mode
+    uint8_t buttons = 0U;        // bit 0 hazard lights, bit 1 horn, bit 2 rally mode, bits 3 to 6 joystick up, down, forward, back
     uint8_t unused[3] = {0U, 0U, 0U};
 };
 
@@ -120,6 +120,23 @@ struct AssistReport {
     uint8_t stabilityUnavailable = 0U;    // the stability control cannot act
     uint8_t emergencyWarning = 0U;        // about to brake for an obstacle; not part of the command, only of this report
     std::array<uint8_t, 3> unused{};
+};
+
+/* Why cruise control last ended, or was not engaged or changed as proposed. */
+enum class CruiseEnd : uint8_t { None, Request, Brake, Gear, Braking, Stability, DataLost, Blind, TooSlow, TooFast, NotHeld, Proposal };
+constexpr uint8_t kCruiseFollowing = 0x01U;   // slower than set behind a slower vehicle
+constexpr uint8_t kCruiseClimbing = 0x02U;    // uphill: allowed to be slower than set
+constexpr uint8_t kCruiseCharging = 0x04U;    // downhill
+
+/* Cruise control as the core has it (cruise.hpp), for whatever shows it. */
+struct CruiseReport {
+    uint8_t active = 0U;
+    uint8_t setKmh = 0U;           // 0 when not engaged
+    uint8_t targetKmh = 0U;        // what is held now
+    uint8_t flags = 0U;            // the kCruise bits above
+    CruiseEnd why = CruiseEnd::None;
+    uint8_t events = 0U;           // counts every end and refusal, so that a reader tells a new one
+    std::array<uint8_t, 2> unused{};
 };
 
 /* The fault injection's test code as a sender's last accepted frame carried it (its test tag; docs/architecture/fault_injection.md): the number of the test
@@ -163,6 +180,7 @@ struct Region {
     Slot<MotionState> motion{};
     Slot<GatewayStatus> gateway{};
     Slot<AssistReport> assist{};
+    Slot<CruiseReport> cruise{};
     Slot<LastFrame> lastFrame{};
     std::array<Slot<TestCode>, kTestCodeSenders> testCode{};
     Counters counters{};

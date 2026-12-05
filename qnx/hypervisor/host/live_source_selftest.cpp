@@ -10,7 +10,9 @@
 #include <new>
 #include <string>
 
+#include "../ui/guest/cruise_app.hpp"
 #include "../ui/guest/vehicle_reader.hpp"
+#include "cruise_proposals.hpp"
 #include "guest_view.hpp"
 #include "live_source.hpp"
 
@@ -123,6 +125,67 @@ void testBattery()
     check(s.batteryWarn && (std::string(s.message) == "BRAKING"), "no motor drive: braking is still shown first");
     s = shown(0x28U, 0U);
     check(std::string(s.message) == "BATTERY EMPTY", "no motor drive: said otherwise");
+}
+
+/* Cruise control on the cluster, and what Linux is given of it and may propose. */
+void testCruise()
+{
+    std::string message;
+    Region& region = filled(1000U, 0U, 0U, 11111U);
+    sdv::core::CruiseReport cruise;
+    cruise.active = 1U;
+    cruise.setKmh = 40U;
+    cruise.targetKmh = 37U;
+    cruise.flags = sdv::core::kCruiseFollowing;
+    publish(region.cruise, cruise, 1000U);
+    ClusterState s = sdv::host::toClusterState(region, 1010U, 0.1, ClusterState{}, freshRules(), message);
+    check((s.cruiseKmh == 40) && (std::string(s.cruiseNote) == "FOLLOWING"), "cruise on the cluster: the set speed, and that it follows");
+    cruise = sdv::core::CruiseReport{};
+    cruise.why = sdv::core::CruiseEnd::DataLost;
+    cruise.events = 1U;
+    publish(region.cruise, cruise, 1020U);
+    s = sdv::host::toClusterState(region, 1030U, 0.1, s, freshRules(), message);
+    check((s.cruiseKmh == 0) && (std::string(s.cruiseNote) == "CRUISE OFF"), "cruise ended: the cluster says so");
+    cruise.events = 2U;
+    publish(region.cruise, cruise, 1040U);
+    s = sdv::host::toClusterState(region, 1050U, 0.1, s, freshRules(), message);
+    check(std::string(s.cruiseNote) == "CRUISE NOT SET", "cruise refused while off: said as not set");
+    publish(region.cruise, cruise, 4100U);
+    s = sdv::host::toClusterState(region, 4110U, 0.1, s, freshRules(), message);
+    check(std::string(s.cruiseNote).empty(), "and only for a moment");
+
+    static shm_vehicle view{};
+    cruise.active = 1U;
+    cruise.setKmh = 45U;
+    Region& other = filled(1000U, 0U, 0U, 11111U);
+    publish(other.cruise, cruise, 1000U);
+    sdv::host::updateGuestView(&other, 1010U, view);
+    sdv::ui::VehicleReader reader(view);
+    sdv::host::updateGuestView(&other, 1020U, view);
+    static_cast<void>(reader.read(1.0));
+    check(reader.cruise().current && reader.cruise().active && (reader.cruise().speedKmh == 40U) && (reader.cruise().setKmh == 45U), "guest view: speed and cruise control reach the reader");
+
+    sdv::ui::CruiseApp app;
+    std::uint32_t word = 0U;
+    app.setData(reader.cruise());
+    app.tick(10.0, 0.03);
+    static_cast<void>(app.touchDown(sdv::ui::CruiseApp::kArrowX + 10, sdv::ui::CruiseApp::kUpY + 10));
+    static_cast<void>(app.touchDown(sdv::ui::CruiseApp::kArrowX + 10, sdv::ui::CruiseApp::kUpY + 10));
+    app.tick(11.5, 0.03);
+    const bool counting = (app.pendingKmh() == 55) && !app.takeProposal(word);
+    app.tick(12.1, 0.03);
+    check(counting && app.takeProposal(word) && (((word >> 8U) & 0xFFU) == SHM_CRUISE_SPEED) && ((word & 0xFFU) == 55U), "cruise view: the arrows count, and two seconds later the speed is proposed");
+    for (int i = 0; i < 9; ++i) {
+        static_cast<void>(app.touchDown(sdv::ui::CruiseApp::kArrowX + 10, sdv::ui::CruiseApp::kUpY + 10));
+    }
+    check(app.pendingKmh() == 60, "cruise view: never beyond the range");
+
+    sdv::host::CruiseProposalFilter filter;
+    std::uint32_t passed = 0U;
+    const bool oldIgnored = !filter.take(word, 100U, passed);
+    const bool taken = filter.take(word + 0x10000U, 200U, passed) && (((passed >> 8U) & 0xFFU) == SHM_CRUISE_SPEED) && ((passed & 0xFFU) == 55U);
+    const bool tooSoon = !filter.take(word + 0x20000U, 250U, passed) && filter.take(word + 0x20000U, 450U, passed);
+    check(oldIgnored && taken && tooSoon && !filter.take(0x00030900U, 900U, passed), "host: only a new, known proposal is passed on, at most five a second");
 }
 
 /* What Linux is given of the vehicle. */
@@ -269,6 +332,7 @@ int main()
     testInfotainmentOff();
     testTelltales();
     testBattery();
+    testCruise();
     testGuestView();
     testVehicleReader();
     testAttach();

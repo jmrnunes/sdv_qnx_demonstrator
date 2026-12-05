@@ -3,7 +3,7 @@
  * drew (tools in docs/studies/S12).
  *   selftest out.ppm [scene]
  * Scenes: 0 home, 1 music playing (list with the real track as first entry, bars from a made-up test spectrum), 2 music scrolled, 3 open-applications list, 4 attitude application, 5 touch sequence (music, scroll, tap,
- * knob, hazard, open applications, back), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch, 13 closing the music card stops the music, 14 music with the real track selected. */
+ * knob, hazard, open applications, back), 17 to 19 cruise control (home screen while on, its view counting a new speed, downhill), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch, 13 closing the music card stops the music, 14 music with the real track selected. */
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -221,6 +221,22 @@ int main(int argc, char** argv)
         logScene(s, scene == 16);
     }
 #endif
+    if ((scene >= 17) && (scene <= 19)) {   // cruise control: its button on the home screen while on, its view while a new speed is counted, and while charging
+        sdv::ui::CruiseData cruise;
+        cruise.current = true;
+        cruise.speedKmh = 40U;
+        cruise.active = true;
+        cruise.setKmh = 40U;
+        cruise.targetKmh = 40U;
+        cruise.flags = (scene == 19) ? 0x04U : 0U;
+        s.cruise().setData(cruise);
+        if (scene >= 18) {
+            press(s, Infotainment::kCruiseIconX, Infotainment::kCruiseIconY);
+        }
+        if (scene == 18) {
+            press(s, sdv::ui::CruiseApp::kArrowX + 40, sdv::ui::CruiseApp::kUpY + 40);
+        }
+    }
     if (scene == 14) {   // the real track is selected and plays
         s.show(kMusic);
         s.setOpen(kMusic, true);

@@ -33,6 +33,7 @@ is marked in each section. The first version of the screen is built from this no
   **Back** goes one step back. **Open applications** shows the applications that are running
   and switches between them.
 - **A bar of application icons along the bottom,** starting to the right of the column, not under it.
+- **Home has one button, for cruise control** (decided and built 2026-12-05; [cruise_control.md](cruise_control.md)); the rest of the home screen is as it was.
 - Some applications may be dummies for now: they open, show that they are placeholders, and do nothing.
 
 **Open**

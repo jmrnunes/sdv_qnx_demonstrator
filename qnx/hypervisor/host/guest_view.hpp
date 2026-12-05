@@ -1,5 +1,5 @@
 /* What of the safety core's data Linux is given (C++17, no operating system calls, so the laptop test uses it): the vehicle's motion, for the attitude screen,
- * and nothing else. vehicle_view.cpp copies it into the guest's region (tests/shm_vehicle.h). */
+ * its speed and cruise control as the core reports it, and nothing else. vehicle_view.cpp copies it into the guest's region (tests/shm_vehicle.h). */
 #ifndef SDV_HOST_GUEST_VIEW_HPP
 #define SDV_HOST_GUEST_VIEW_HPP
 #include <cstdint>

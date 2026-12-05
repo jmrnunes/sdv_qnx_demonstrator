@@ -13,10 +13,12 @@
 #include "frame.hpp"
 #include "agent_logic.hpp"
 #include "assist.hpp"
+#include "body_controls.hpp"
 #include "driving_run.hpp"
 #include "inject_station.hpp"
 #include "calibration_values.hpp"
 #include "control_logic.hpp"
+#include "cruise.hpp"
 #include "fault_report.hpp"
 #include "frame_checker.hpp"
 #include "injector.hpp"
@@ -1356,11 +1358,243 @@ void testSimulatedSignals()
           "sim: gear sequence starts in Park with no speed (the values are consistent with each other)");
 }
 
+/* The lights and the horn from the joystick. */
+void testBodyControls()
+{
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    BodyControls body;
+    uint64_t nowMs = 10000U;
+    const auto with = [&](uint8_t buttons) {
+        RemoteDemands remote;
+        remote.buttons = buttons;
+        nowMs += 30U;
+        publish(region.remote, remote, nowMs);
+        DriveCommand command;
+        body.apply(region, nowMs, command);
+        return command.body;
+    };
+    check(with(kButtonJoyForward) == 0U, "body: a switch held when the remote is first heard is no push");
+    with(0U);
+    check((with(kButtonJoyForward) == kBodyLowBeam) && (with(kButtonJoyForward) == kBodyLowBeam) && (with(0U) == kBodyLowBeam), "body: a push forward switches the low beam on, once however long it lasts");
+    check((with(kButtonJoyBack) == (kBodyLowBeam | kBodyHighBeam)) && (with(0U) == (kBodyLowBeam | kBodyHighBeam)), "body: a pull back switches the high beam on");
+    check(with(kButtonJoyUp) == (kBodyLowBeam | kBodyHighBeam | kBodyLeftIndicator), "body: a push up switches an indicator on");
+    with(0U);
+    check(with(kButtonJoyDown) == (kBodyLowBeam | kBodyHighBeam | kBodyRightIndicator), "body: a push down switches the other on, and the first off");
+    with(0U);
+    check(with(kButtonJoyDown) == (kBodyLowBeam | kBodyHighBeam), "body: the same push again switches it off");
+    check((with(kButtonHorn) & kBodyHorn) != 0U, "body: the horn sounds while the joystick is pressed");
+    check((with(0U) & kBodyHorn) == 0U, "body: and stops with it");
+    with(kButtonJoyUp);
+    DriveCommand command;
+    body.apply(region, nowMs + kStaleAfterMs + 1U, command);
+    check(command.body == kBodyLowBeam, "body: the remote lost: indicators, horn and high beam off, the low beam stays");
+    nowMs += 5000U;
+    check(with(kButtonJoyForward) == kBodyLowBeam, "body: back again, a switch held is no push");
+}
+
+/* Cruise control: a vehicle that follows its throttle as the simulated one does, and what is around it. */
+struct CruiseBench {
+    Cruise cruise{};
+    CruiseInput in{};
+    uint8_t throttle = 0U;
+    CruiseBench()
+    {
+        in.nowMs = 10000U;
+        in.dataCurrent = true;
+        in.gear = 'D';
+        in.speedKmh = 40.0F;
+        in.driverThrottlePct = 62U;
+    }
+    void run(uint32_t forMs, float closingMps = 0.0F)
+    {
+        for (uint32_t t = 0U; t < forMs; t += 30U) {
+            in.nowMs += 30U;
+            ++in.distanceCounter;
+            in.aheadM -= closingMps * 0.03F;
+            throttle = cruise.step(in);
+            if (cruise.report().active != 0U) {
+                const float demand = static_cast<float>(std::max(throttle, in.driverThrottlePct));
+                const float target = demand * 0.648F;
+                in.speedKmh += std::max(-0.13F, std::min(target - in.speedKmh, 1.5F));
+            }
+        }
+    }
+    void engage()
+    {
+        run(60U);
+        cruise.propose(CruiseAsk::On, 0U);
+        run(60U);
+        in.driverThrottlePct = 0U;
+    }
+};
+
+bool near(float value, float wanted, float by) { return std::fabs(value - wanted) <= by; }
+
+void testCruiseHold()
+{
+    CruiseBench b;
+    b.cruise.propose(CruiseAsk::Speed, 50U);
+    b.run(60U);
+    check(b.cruise.report().active == 0U, "cruise: a speed proposed while it is off engages nothing");
+    b.engage();
+    check((b.cruise.report().active == 1U) && (b.cruise.report().setKmh == 40U), "cruise: engaged at the present speed");
+    b.run(20000U);
+    check(near(b.in.speedKmh, 40.0F, 1.0F), "cruise: holds it with the driver's throttle released");
+    b.cruise.propose(CruiseAsk::Speed, 50U);
+    b.run(20000U);
+    check((b.cruise.report().setKmh == 50U) && near(b.in.speedKmh, 50.0F, 1.0F), "cruise: a proposed speed is taken and reached");
+    const uint8_t before = b.cruise.report().events;
+    b.cruise.propose(CruiseAsk::Speed, 20U);
+    b.run(60U);
+    check((b.cruise.report().setKmh == 50U) && (b.cruise.report().why == CruiseEnd::Proposal) && (b.cruise.report().events != before), "cruise: a proposal that jumps too far is refused");
+    b.cruise.propose(CruiseAsk::Speed, 65U);
+    b.run(60U);
+    check(b.cruise.report().setKmh == 50U, "cruise: a proposal above the range is refused");
+    b.in.driverThrottlePct = 80U;
+    b.run(3000U);
+    const bool faster = b.in.speedKmh > 51.0F;
+    b.in.driverThrottlePct = 0U;
+    b.run(20000U);
+    check(faster && (b.cruise.report().active == 1U) && near(b.in.speedKmh, 50.0F, 1.0F), "cruise: the driver's larger throttle goes before it, and it holds again after");
+    b.cruise.propose(CruiseAsk::Off, 0U);
+    b.run(60U);
+    check((b.cruise.report().active == 0U) && (b.throttle == 0U) && (b.cruise.report().why == CruiseEnd::Request), "cruise: off on request");
+}
+
+void testCruiseEnds()
+{
+    struct Case {
+        const char* what;
+        void (*change)(CruiseInput&);
+        CruiseEnd why;
+    };
+    const std::array<Case, 7> cases{{
+        {"cruise: the driver's brake ends it, and keeps it from engaging", [](CruiseInput& i) { i.driverBrakePct = 10U; }, CruiseEnd::Brake},
+        {"cruise: another gear ends it, and keeps it from engaging", [](CruiseInput& i) { i.gear = 'N'; }, CruiseEnd::Gear},
+        {"cruise: emergency braking or its warning ends it, and keeps it from engaging", [](CruiseInput& i) { i.emergency = true; }, CruiseEnd::Braking},
+        {"cruise: the stability control acting ends it, and keeps it from engaging", [](CruiseInput& i) { i.stabilityActing = true; }, CruiseEnd::Stability},
+        {"cruise: lost data end it, and keep it from engaging", [](CruiseInput& i) { i.dataCurrent = false; }, CruiseEnd::DataLost},
+        {"cruise: emergency braking unable to see ends it, and keeps it from engaging", [](CruiseInput& i) { i.blind = true; }, CruiseEnd::Blind},
+        {"cruise: below its range it ends, and does not engage", [](CruiseInput& i) { i.speedKmh = 10.0F; }, CruiseEnd::TooSlow},
+    }};
+    for (const Case& c : cases) {
+        CruiseBench b;
+        b.engage();
+        const bool was = b.cruise.report().active == 1U;
+        c.change(b.in);
+        b.throttle = b.cruise.step(b.in);
+        const bool ended = (b.cruise.report().active == 0U) && (b.throttle == 0U) && (b.cruise.report().why == c.why);
+        b.cruise.propose(CruiseAsk::On, 0U);
+        b.in.nowMs += 30U;
+        b.throttle = b.cruise.step(b.in);
+        check(was && ended && (b.cruise.report().active == 0U) && (b.throttle == 0U), c.what);
+    }
+    CruiseBench held;
+    held.engage();
+    for (int i = 0; i < 400; ++i) {   // something keeps the vehicle at 25 km/h
+        held.in.nowMs += 30U;
+        held.in.speedKmh = 25.0F;
+        held.throttle = held.cruise.step(held.in);
+    }
+    check((held.cruise.report().active == 0U) && (held.cruise.report().why == CruiseEnd::NotHeld), "cruise: a speed it cannot hold ends it");
+}
+
+void testCruiseAdapts()
+{
+    CruiseBench b;
+    b.engage();
+    b.run(10000U);
+    b.in.aheadM = 35.0F;
+    b.run(5000U, 0.8F);   // about 7 % of 40 km/h
+    check(((b.cruise.report().flags & kCruiseFollowing) != 0U) && (b.cruise.report().targetKmh <= 38U) && (b.cruise.report().targetKmh >= 36U), "cruise: behind a slightly slower vehicle the speed comes down to it");
+    b.run(3000U, 0.0F);
+    check((b.cruise.report().flags & kCruiseFollowing) != 0U, "cruise: and stays there while the distance holds");
+    b.in.aheadM = 1000.0F;
+    b.run(10000U);
+    check(((b.cruise.report().flags & kCruiseFollowing) == 0U) && (b.cruise.report().targetKmh == 40U) && (b.cruise.report().setKmh == 40U), "cruise: gone, the set speed returns");
+    b.in.aheadM = 38.0F;
+    b.run(4000U, 4.0F);
+    check(b.cruise.report().targetKmh >= 36U, "cruise: never more than a tenth below the set speed for an obstacle; the rest is emergency braking's");
+    b.in.aheadM = 1000.0F;
+    b.run(10000U);
+    b.in.aheadM = 30.0F;
+    b.run(5000U, 0.2F);
+    check((b.cruise.report().flags & kCruiseFollowing) == 0U, "cruise: an obstacle closing hardly at all changes nothing");
+    b.in.aheadM = 30.0F;
+    b.run(3000U);
+    b.in.aheadM = 28.5F;   // one reading much nearer than those around it
+    b.run(120U);
+    b.in.aheadM = 30.0F;
+    b.run(3000U);
+    check((b.cruise.report().flags & kCruiseFollowing) == 0U, "cruise: a stray reading is not followed");
+
+    CruiseBench hill;
+    hill.engage();
+    hill.in.pitchValid = true;
+    hill.in.pitchDeg = 8.0F;
+    hill.run(1000U);
+    const bool notYet = (hill.cruise.report().flags & kCruiseClimbing) == 0U;
+    hill.run(20000U);
+    check(notYet && ((hill.cruise.report().flags & kCruiseClimbing) != 0U) && (hill.cruise.report().targetKmh == 36U), "cruise: uphill the speed may sag, to a tenth below the set speed");
+    hill.in.pitchDeg = -8.0F;
+    hill.run(15000U);
+    check(((hill.cruise.report().flags & kCruiseCharging) != 0U) && ((hill.cruise.report().flags & kCruiseClimbing) == 0U) && (hill.cruise.report().targetKmh == 40U),
+          "cruise: downhill it says charging, and aims at the set speed");
+}
+
+void testCruiseCommand()
+{
+    CruiseProposals proposals;
+    CruiseAsk what = CruiseAsk::Off;
+    uint8_t kmh = 0U;
+    check(!proposals.take(cruiseWord(5U, CruiseAsk::On, 0U), what, kmh), "cruise: what stands there when the core first looks is old");
+    check(proposals.take(cruiseWord(6U, CruiseAsk::Speed, 45U), what, kmh) && (what == CruiseAsk::Speed) && (kmh == 45U) && !proposals.take(cruiseWord(6U, CruiseAsk::Speed, 45U), what, kmh),
+          "cruise: a new word is taken once");
+    check(!proposals.take(0x00070900U, what, kmh), "cruise: a word that asks for nothing known is nothing");
+
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    CruiseControl control;
+    const auto cycle = [&](uint64_t nowMs, uint8_t brake) {
+        VehicleState v;
+        v.speedMmPerS = 11111U;
+        v.flags = 1U;
+        v.cornerMm = {0xFFFFU, 0xFFFFU, 0xFFFFU, 0xFFFFU};
+        publish(region.vehicle, v, nowMs);
+        DriveState d;
+        d.gear = 'D';
+        publish(region.drive, d, nowMs);
+        RemoteDemands r;
+        r.brakePct = brake;
+        publish(region.remote, r, nowMs);
+        DriveCommand command;
+        command.gear = 'D';
+        command.brakePct = brake;
+        control.apply(region, nowMs, CommandMode::Normal, AssistReport{}, command);
+        return command;
+    };
+    cycle(20000U, 0U);
+    control.propose(CruiseAsk::On, 0U);
+    const DriveCommand holding = cycle(20030U, 0U);
+    check((control.report().active == 1U) && (control.report().setKmh == 40U) && (holding.throttlePct > 50U) && (holding.throttlePct <= kMaxThrottlePct),
+          "cruise: engaged from the region, its throttle is in the command");
+    const DriveCommand braked = cycle(20060U, 40U);
+    check((control.report().active == 0U) && (braked.throttlePct == 0U) && (braked.brakePct == 40U), "cruise: the brake ends it in the same command");
+}
+
 }  // namespace
 
 int main()
 {
     testSafetyFunctions();
+    testBodyControls();
+    testCruiseHold();
+    testCruiseEnds();
+    testCruiseAdapts();
+    testCruiseCommand();
     testCommandTiming();
     testSourceReturn();
     testGearGuard();
