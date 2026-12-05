@@ -64,9 +64,9 @@ void testKinds()
     for (uint32_t i = 0U; i < 100U; ++i) {
         const std::string at = std::to_string(8000U + (i * 20U));
         board->feed(at + "\trefused\treason=[bad CRC] +2 (total " + std::to_string(2U * (i + 1U)) + ")");
-        board->feed(at + "\tframes_missing\t+1 (total " + std::to_string(i + 1U) + ")");
+        board->feed(at + "\tframes_missing\t+2 (total " + std::to_string(2U * (i + 1U)) + ")");
     }
-    check((board->count() == 10U) && has(*board, 9U, SHM_LOG_REACTION, "frame refused: bad CRC  x200  (total 200)") && has(*board, 10U, SHM_LOG_REACTION, "frames missing  x100"),
+    check((board->count() == 10U) && has(*board, 9U, SHM_LOG_REACTION, "frame refused: bad CRC  x200  (total 200)") && has(*board, 10U, SHM_LOG_REACTION, "frames missing  x200"),
           "a flood: counted on its lines, two kinds in turn included");
     board->feed("20000\trefused\treason=[bad CRC] +1 (total 201)");
     check((board->count() == 11U) && has(*board, 11U, SHM_LOG_REACTION, "x1  (total 201)"), "after a pause it is a new line");
@@ -81,9 +81,28 @@ void testKinds()
           "a flaw stands apart; the guardian's restart with its reason in words");
 }
 
+/* The losses of a radio link without acknowledgement: one at a time outside tests they are only counted. */
+void testSingleLosses()
+{
+    const auto board = std::make_unique<LogBoard>();
+    board->feed("1000\tframes_missing\t+1 (total 1)");
+    board->feed("5000\tframes_missing\t+1 (total 2)");
+    check((board->count() == 0U) && (board->singles() == 2U), "losses: one at a time outside tests, counted and not a line");
+    board->feed("9000\tframes_missing\t+2 (total 4)");
+    check((board->count() == 1U) && has(*board, 1U, SHM_LOG_REACTION, "frames missing  x2  (total 4)") && (board->singles() == 2U), "losses: two or more at once are a line");
+    board->feed("20000\ttest_tag\t0 -> 4 at unit 1 type 1 counter 5 sender time 9 ms");
+    board->feed("20100\tframes_missing\t+1 (total 5)");
+    check((board->count() == 4U) && has(*board, 4U, SHM_LOG_REACTION, "frames missing  x1") && (board->singles() == 2U), "losses: during a test every one is a line");
+    board->feed("23000\ttest_tag\t4 -> 0 at unit 1 type 1 counter 9 sender time 9 ms");
+    board->feed("30000\tframes_missing\t+1 (total 6)");
+    check((board->count() == 5U) && (board->singles() == 3U), "losses: after the test, counted again");
+    board->clear();
+    check(board->singles() == 0U, "losses: a record started anew starts the count anew");
+}
+
 bool same(const LogBoard& board, const LogBook& book)
 {
-    bool good = (book.count == board.count()) && (book.test == board.test());
+    bool good = (book.count == board.count()) && (book.test == board.test()) && (book.singles == board.singles());
     for (uint32_t n = 1U; n <= board.count(); ++n) {
         const sdv::host::BoardLine& line = board.line(n);
         if (line.number == 0U) {
@@ -114,6 +133,10 @@ void testRegion()
     writer->write(*board, *region);
     reader.read(0.2, *book);
     check(same(*board, *book), "region: a line counted again arrives again");
+    board->feed("1130\tframes_missing\t+1 (total 1)");
+    writer->write(*board, *region);
+    reader.read(0.25, *book);
+    check((book->singles == 1U) && same(*board, *book), "region: the count of single losses arrives");
     for (uint32_t i = 0U; i < (SHM_LOG_CAP + 40U); ++i) {
         board->feed(std::to_string(2000U + (i * 10000U)) + "\tdump_opened\tflaw_" + std::to_string(i));
     }
@@ -184,6 +207,7 @@ int main(int argc, char** argv)
         return print(argv[1]);
     }
     testKinds();
+    testSingleLosses();
     testRegion();
     testButtons();
     std::cout << (failures == 0 ? "all checks passed" : "FAILED") << '\n';

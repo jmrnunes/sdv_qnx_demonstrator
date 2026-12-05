@@ -1,7 +1,8 @@
 /* The Logs application of the infotainment (C++17; development builds only): the safety path's record as the QNX host copies it (log_reader.hpp), newest at the
  * bottom, coloured by what a line is: a failure that a test injects in red, how the system reacts in yellow, its return to normal in green, a flaw (something it
  * should not have done) in white on a red bar, anything else in white. The test that is running is shown at the top. Dragging scrolls back; the view then stays
- * on the same lines while new ones arrive, and a button returns to the newest. Three buttons ask for the fault injection on the vehicle: a run of every test, a
+ * on the same lines while new ones arrive, and a button returns to the newest. Under the lines, dimmed: how many messages were lost one at a time outside tests,
+ * which the host does not make lines of. Three buttons ask for the fault injection on the vehicle: a run of every test, a
  * stress run, and stop (tests/shm_log.h, `request`). */
 #ifndef SDV_GUEST_LOGS_HPP
 #define SDV_GUEST_LOGS_HPP
@@ -26,19 +27,21 @@ struct LogBook {
     std::array<LogLine, SHM_LOG_CAP> lines{};
     std::uint32_t count{0U};      // the newest line
     std::uint32_t test{0U};       // the test that is running, 0 for none
+    std::uint32_t singles{0U};    // messages lost one at a time outside tests, which have no lines
     std::uint32_t restarts{0U};   // goes up when the record starts anew
     bool heard{false};            // the host is writing
 };
 
 constexpr int kLogTop = 96;
 constexpr int kLogRowHeight = 28;
-constexpr int kLogRows = 21;
+constexpr int kLogRows = 20;
 constexpr int kAskY = 20;         // the buttons that ask for the fault injection
 constexpr int kAskH = 52;
 constexpr int kAskW = 118;
 constexpr int kRunX = 880;      // the buttons stand at the right, after the box with the running test
 constexpr int kStressX = kRunX + kAskW + 10;
 constexpr int kStopX = kStressX + kAskW + 10;
+constexpr int kFootY = 682;       // the baseline of the count of single losses, under the lines
 constexpr int kLiveX = 1040;      // the button back to the newest lines
 constexpr int kLiveY = 636;
 constexpr int kLiveW = 200;

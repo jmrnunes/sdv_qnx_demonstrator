@@ -20,6 +20,7 @@ void LogReader::read(double now, LogBook& book) noexcept
         book.lines = {};
         book.count = 0U;
         book.test = 0U;
+        book.singles = 0U;
         book.restarts = restarts;
     }
     const std::uint32_t beat = region_.beat;
@@ -57,6 +58,7 @@ void LogReader::read(double now, LogBook& book) noexcept
     }
     book.count = count;
     book.test = region_.test;
+    book.singles = region_.singles;
 }
 
 }  // namespace sdv::ui

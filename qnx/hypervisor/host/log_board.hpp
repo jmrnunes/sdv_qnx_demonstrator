@@ -4,7 +4,8 @@
  * Each event becomes a line with a level, which is its colour on the screen: a failure a test injects (named from the test catalogue, injection/catalogue.hpp,
  * when the record shows the test's code), how the system reacts, its return to normal, a flaw, or plain. The auditor's periodic summaries are left out. An event
  * that repeats within a short time (a refused frame, for one) is counted on its line, so that a flood does not push everything else out of sight; never on a line
- * from before the last start or end of a test. */
+ * from before the last start or end of a test. A message lost on its own while no test runs, which a radio link without acknowledgement does now and then, gets no
+ * line: it is only counted (singles()). Two or more lost at once, and every loss during a test, are lines like the rest. The auditor's record keeps all of them. */
 #ifndef SDV_HOST_LOG_BOARD_HPP
 #define SDV_HOST_LOG_BOARD_HPP
 #include <array>
@@ -40,6 +41,8 @@ public:
 
     uint32_t count() const noexcept { return count_; }
     uint32_t test() const noexcept { return active_; }
+    /* The messages lost one at a time while no test ran, which are not lines. */
+    uint32_t singles() const noexcept { return singles_; }
     /* Line `number`, from 1 to count(); the oldest that are no longer kept come back empty. */
     const BoardLine& line(uint32_t number) const noexcept;
     const BoardLine& slot(std::size_t index) const noexcept { return lines_[index]; }
@@ -54,6 +57,7 @@ private:
     uint32_t count_ = 0U;
     uint32_t revision_ = 0U;
     uint32_t active_ = 0U;                  // the test that is running
+    uint32_t singles_ = 0U;
     uint32_t testLine_ = 0U;                // the last line that began or ended a test: nothing is counted on a line before it
     std::array<uint32_t, 3> tags_{};        // per unit: the test code in its last frame the auditor saw
 };

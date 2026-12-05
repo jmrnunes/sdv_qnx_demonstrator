@@ -41,6 +41,7 @@ struct shm_log {
     volatile uint32_t count;        /* host: number of the newest line */
     volatile uint32_t test;         /* host: the test that is running, 0 for none */
     volatile uint32_t request;      /* guest: its last request, a number in the upper 24 bits that grows with each, SHM_LOG_ASK_... in the lowest 8; 0: none */
+    volatile uint32_t singles;      /* host: messages lost one at a time while no test ran: counted here instead of taking a line each */
     struct shm_log_entry ring[SHM_LOG_CAP];
 };
 #endif

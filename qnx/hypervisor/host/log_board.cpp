@@ -75,6 +75,7 @@ void LogBoard::clear()
     lines_ = {};
     count_ = 0U;
     active_ = 0U;
+    singles_ = 0U;
     testLine_ = 0U;
     tags_ = {};
 }
@@ -187,7 +188,11 @@ void LogBoard::feed(const std::string& record)
     } else if (kind == "refused") {
         counted(timeMs, SHM_LOG_REACTION, "frame refused: " + between(detail, "reason=[", "]"), detail);
     } else if (kind == "frames_missing") {
-        counted(timeMs, SHM_LOG_REACTION, "frames missing", detail);
+        if ((active_ == 0U) && (number(between(detail, "+", " ")) == 1U)) {
+            ++singles_;
+        } else {
+            counted(timeMs, SHM_LOG_REACTION, "frames missing", detail);
+        }
     } else if (kind == "sender_restart") {
         counted(timeMs, SHM_LOG_REACTION, "a sender restarted", detail);
     } else if (kind == "source_stale") {
@@ -268,6 +273,7 @@ void LogWriter::write(const LogBoard& board, shm_log& region) noexcept
     std::atomic_thread_fence(std::memory_order_seq_cst);
     region.count = board.count();
     region.test = board.test();
+    region.singles = board.singles();
     region.beat = region.beat + 1U;
 }
 

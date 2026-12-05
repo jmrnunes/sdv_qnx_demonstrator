@@ -151,6 +151,11 @@ void LogsApp::draw(const Canvas& canvas, const Fonts& fonts, double /*time*/) co
             drawLine(canvas, fonts, line, kLogTop + ((kLogRows - 1 - row) * kLogRowHeight));
         }
     }
+    if (book_.singles > 0U) {
+        TextBuffer<64> singles;
+        singles.append("single messages lost outside tests: ").appendUnsigned(book_.singles);
+        static_cast<void>(fonts.sub.draw(canvas, static_cast<float>(kTextX), static_cast<float>(kFootY), kDim, singles.c_str()));
+    }
     if (back_ > 0) {
         canvas.rect(kLiveX, kLiveY, kLiveW, kLiveH, kSelected);
         TextBuffer<32> live;

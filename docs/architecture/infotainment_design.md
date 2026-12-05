@@ -80,7 +80,9 @@ button is connected to anything.
   vehicle, and for debugging and testing. It starts nothing ([fault_injection.md](fault_injection.md)). Newest line at the bottom, the running test at the top;
   dragging scrolls back (the newest 512 lines are kept) and a button returns to the newest. Colours: **red** a failure that a test injects (named from the test
   list), **yellow** how the system reacts, **green** the return to normal, **white** anything else, and **white on a red bar** a flaw, something the system should
-  not have done (also when a test provoked it, as when it kills the core). Repeated events are counted on one line. A production build has neither the
+  not have done (also when a test provoked it, as when it kills the core). Repeated events are counted on one line. A message lost on its own while no test runs, which a radio link without acknowledgement does now and then, gets no
+  line: a dimmed count under the lines holds them (since 2026-12-05). Two or more lost at once, and every loss during a test, are lines as before, and the
+  auditor's record keeps every one. A production build has neither the
   application nor the program on the host that copies the record (`qnx/hypervisor/README.md`). Not shown: the logs of the core watch, the guardian's own and the
   fault agent's; that emergency braking or the stability control acts, which the auditor does not record; whether a test passed, which only the injector board
   knows.
