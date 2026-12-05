@@ -26,7 +26,6 @@ constexpr uint8_t kLightHazard = 0x20;
 constexpr uint8_t kWarnAbs = 0x01;
 constexpr uint8_t kWarnObstacle = 0x02;
 constexpr uint8_t kWarnFault = 0x04;
-constexpr uint8_t kWarnBattery = 0x08;
 
 uint64_t monotonicMs() noexcept
 {
@@ -105,7 +104,7 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
     s.absOn = (drive.warnings & kWarnAbs) != 0U;
     s.obstacleOn = (drive.warnings & kWarnObstacle) != 0U;
     s.faultOn = (drive.warnings & kWarnFault) != 0U;
-    s.batteryWarn = (drive.warnings & kWarnBattery) != 0U;
+    s.batteryWarn = (drive.warnings & kVehicleBatteryLow) != 0U;
 
     if (told.emergency == Lamp::Acting) {
         messageStorage = "AEB BRAKING";
@@ -115,6 +114,10 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
         messageStorage = "BRAKING";
     } else if (s.stability == sdv::cluster::Telltale::Acting) {
         messageStorage = "STABILITY ACT";
+    } else if ((drive.warnings & kVehicleNoDrive) != 0U) {
+        messageStorage = "BATTERY EMPTY";
+    } else if ((drive.warnings & kVehiclePowerLimited) != 0U) {
+        messageStorage = "POWER LIMITED";
     } else if (s.faultOn) {
         messageStorage = "CHECK SYSTEM";
     } else if (s.emergencyBraking == sdv::cluster::Telltale::Unavailable) {

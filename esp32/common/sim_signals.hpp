@@ -68,7 +68,9 @@ constexpr uint8_t kLightHazard = 0x20;
 constexpr uint8_t kWarnAbs = 0x01;
 constexpr uint8_t kWarnObstacle = 0x02;
 constexpr uint8_t kWarnFault = 0x04;
-constexpr uint8_t kWarnBattery = 0x08;
+constexpr uint8_t kWarnBattery = 0x08;        // the pack is low
+constexpr uint8_t kWarnPowerLimited = 0x10;   // ... and the throttle is capped
+constexpr uint8_t kWarnNoDrive = 0x20;        // ... or the motor is no longer driven
 
 /* Bits of the flags byte of type 4. */
 constexpr uint8_t kFlagHazard = 0x01;

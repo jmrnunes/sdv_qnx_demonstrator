@@ -28,6 +28,8 @@ Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [~] Printed surround of the screens: nearly ready
 - [~] Vehicle assembled, firmware written: bring-up and bench firmware on the table (front distances, battery, display, one servo; speed made up)
 - [~] Remote assembled, firmware written: bench firmware with typed controls; the joystick and the other controls not wired
+- [~] Low battery: usable-power gauge, warning, capped throttle, no motor drive ([rules](../architecture/driver_warnings.md#4-the-vehicles-low-battery-since-2026-12-05)):
+  built, tried on the table with typed voltages; thresholds not checked on a discharge; no real motor; on the Pi's card
 - [ ] Calibration measured on the truck
 - [ ] Drive with the safety core in the loop
 

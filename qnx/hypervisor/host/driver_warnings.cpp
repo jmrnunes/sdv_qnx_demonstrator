@@ -30,6 +30,7 @@ WarningInput readWarningInput(const sdv::core::Region& region, uint64_t nowMs) n
     in.linkOk = haveVehicle && haveDrive;
     in.haveReport = sdv::core::readConsistent(region.assist, in.report, reportAtMs) && current(reportAtMs, nowMs);
     in.speedKmh = haveVehicle ? (static_cast<float>(vehicle.speedMmPerS) * 0.0036F) : 0.0F;
+    in.batteryLow = in.linkOk && ((drive.warnings & kVehicleBatteryLow) != 0U);
     return in;
 }
 
@@ -80,6 +81,9 @@ Warnings DriverWarnings::step(const WarningInput& input, uint64_t nowMs) noexcep
     Warnings out;
     seenVehicle_ = seenVehicle_ || input.linkOk;
     out.dataLost = seenVehicle_ && !input.linkOk;
+    if (input.linkOk && battery_.follow(input.batteryLow, nowMs)) {   // kept over a loss of the link, so that the same low pack is not told again
+        out.tone = Tone::Failure;
+    }
     if (!input.linkOk || !input.haveReport) {   // nothing current: nothing is claimed, and what was told is forgotten without a tone
         standingSinceMs_ = 0U;
         emergency_ = Failure{};

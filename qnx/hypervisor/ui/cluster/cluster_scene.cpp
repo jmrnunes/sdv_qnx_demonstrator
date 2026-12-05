@@ -323,7 +323,7 @@ void ClusterScene::draw(const Canvas& f, const ClusterState& s) const
         }
     }
     /* Bars and the lines under them. */
-    fillBar(f, kLeftCx, 372, s.batteryPct, (s.batteryPct > 25.0) ? kBlue : kAmber);
+    fillBar(f, kLeftCx, 372, s.batteryPct, (s.batteryPct > 20.0) ? kBlue : kAmber);
     /* The right bar: the processor's temperature, 30 C empty to 85 C full (85 C is where the firmware throttles). */
     sdv::ui::TextBuffer<64> temp;
     if (s.socTempC >= 0.0) {

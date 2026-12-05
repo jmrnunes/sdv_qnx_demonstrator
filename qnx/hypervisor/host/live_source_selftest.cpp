@@ -108,6 +108,23 @@ void testTelltales()
     check(s.emergencyBraking == Telltale::Quiet, "an old report of the core lights nothing");
 }
 
+/* The vehicle's low pack on the cluster. */
+void testBattery()
+{
+    std::string message;
+    const auto shown = [&message](uint8_t warnings, uint8_t lights) {
+        return sdv::host::toClusterState(filled(1000U, lights, warnings, 5000U), 1010U, 0.1, ClusterState{}, freshRules(), message);
+    };
+    ClusterState s = shown(0x08U, 0U);
+    check(s.batteryWarn && (std::string(s.message) == "DRIVING"), "a low pack: the battery telltale");
+    s = shown(0x18U, 0U);
+    check(s.batteryWarn && (std::string(s.message) == "POWER LIMITED"), "a limited vehicle says so");
+    s = shown(0x28U, 0x10U);
+    check(s.batteryWarn && (std::string(s.message) == "BRAKING"), "no motor drive: braking is still shown first");
+    s = shown(0x28U, 0U);
+    check(std::string(s.message) == "BATTERY EMPTY", "no motor drive: said otherwise");
+}
+
 /* What Linux is given of the vehicle. */
 void testGuestView()
 {
@@ -251,6 +268,7 @@ int main()
     }
     testInfotainmentOff();
     testTelltales();
+    testBattery();
     testGuestView();
     testVehicleReader();
     testAttach();

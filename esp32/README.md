@@ -30,7 +30,9 @@ same in `esp32/remote`; console: `pio device monitor` (opening it restarts the b
 **Vehicle, `bringup`** (`help`): `scan` and `check` (both I2C buses; what can be judged without a person), `sensors`, `watch`, `light`, `servo`, `beep`, `display`.
 
 **Vehicle, `bench`:** real are the two front distances (each the middle of its last three readings, since single stray echoes were seen; sent at the model's
-scale), the battery voltage when a pack is on the monitor, and on request the motion sensor (`motion sensor`; its axes against the vehicle's are assumed).
+scale), the battery voltage when a pack is on the monitor (shown as a fuel gauge that warns, caps the throttle and at last stops the motor drive:
+[driver warnings](../docs/architecture/driver_warnings.md#4-the-vehicles-low-battery-since-2026-12-05); `battery <volts>` pretends a voltage, `battery real` ends
+that), and on request the motion sensor (`motion sensor`; its axes against the vehicle's are assumed).
 Made up are the speed and what follows from it, by the model of the injector board, driven by the core's commands; the rear corners report nothing there. The
 display shows the distances, the voltage, the speed and the core's command. The brake, indicator and reversing lights follow the command; the two steering
 servos only after `servos on` (their middle, travel and directions are not calibrated).

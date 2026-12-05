@@ -13,6 +13,11 @@ namespace sdv::host {
 
 constexpr double kStaleAfterMs = 1000.0;            // a state older than this (host clock) is not current
 
+/* Bits of the vehicle's warnings byte (its drive data) about its pack. */
+constexpr uint8_t kVehicleBatteryLow = 0x08U;
+constexpr uint8_t kVehiclePowerLimited = 0x10U;
+constexpr uint8_t kVehicleNoDrive = 0x20U;
+
 constexpr float kStandingKmh = 0.5F;                // below this the vehicle stands ...
 constexpr uint64_t kStandingAfterMs = 2000U;        // ... and after this long of it the braking warnings stop, even if the brake is still on
 constexpr uint64_t kFailureToldAfterMs = 1000U;     // a function unable to act for this long is told by a tone (its telltale lights at once)
@@ -30,6 +35,7 @@ struct WarningInput {
     bool haveReport = false;              // the core's report of its safety functions is current
     sdv::core::AssistReport report{};
     float speedKmh = 0.0F;                // 0 without current data
+    bool batteryLow = false;              // the vehicle says its pack is low
 };
 
 WarningInput readWarningInput(const sdv::core::Region& region, uint64_t nowMs) noexcept;
@@ -47,7 +53,7 @@ enum class Beeps : std::uint8_t { None, AboutToBrake, Braking };
 /* A tone that sounds once. */
 enum class Tone : std::uint8_t {
     None,
-    Failure,    // falling: a function can no longer act
+    Failure,    // falling: a function can no longer act, or the vehicle's pack is low
     Recovery,   // rising: the last such failure is gone
 };
 
@@ -82,6 +88,7 @@ private:
     uint64_t standingSinceMs_ = 0U;   // 0: moving
     Failure emergency_{};
     Failure stability_{};
+    Failure battery_{};          // a low pack: told as a failure is, and never as gone
 };
 
 }  // namespace sdv::host

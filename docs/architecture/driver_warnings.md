@@ -16,6 +16,7 @@ Status: **first version built 2026-12-04, on injected data only** (section 3); t
 | The failure is gone | a rising two-note tone (220 Hz, then 330 Hz) | off |
 | Safety monitor lost | the falling tone, once | steady "check system" icon |
 | Vehicle data lost | a two-note ping every 3 s while it lasts; it takes priority over the beeps | warning banner |
+| The vehicle's pack is low | the falling tone, once | red battery icon; from 10 % the message "POWER LIMITED", at 0 % "BATTERY EMPTY" ([battery](#4-the-vehicles-low-battery-since-2026-12-05)) |
 | At start-up | none | the emergency braking and stability control telltales light as a check |
 
 Why:
@@ -89,7 +90,31 @@ Tried on the Pi from memory, on the injector board's simulated vehicle (2026-12-
   dark).
 - Not tried: the music at full level, a warning while the guest is hung, a boot without the sound dongle, the cluster's frame rate compared under control.
 
-## 4. Open
+## 4. The vehicle's low battery (since 2026-12-05)
+
+The gauge shows the **power that may be used**: 0 % is the voltage at which the motor is no longer driven (6.8 V, 3.4 V a cell), 100 % is 8.4 V.
+
+| Gauge | Vehicle | Driver |
+|---|---|---|
+| at or below 20 % | drives as before | red battery icon, one falling tone |
+| at or below 10 % | throttle capped at 40 % | "POWER LIMITED" |
+| 0 % | no motor drive; steering, brakes and lights go on | "BATTERY EMPTY" |
+
+- The vehicle board decides (`esp32/vehicle/src/battery_gauge.*`), so the pack is protected without the link, and says so in its warnings byte
+  ([link frame](link_frame.md)). The safety core only passes it on.
+- The voltage is averaged (time constant 20 s) and the gauge moves only for changes above 1 %, so a short dip under load does not move it; a stage is entered or
+  left after 5 s, and left only 3 % above where it is entered.
+- **Empty is kept**, over a restart too, until the board is restarted with a pack of 7.2 V or more: a pack's voltage rises again once the load is gone.
+- On other messages: braking, emergency braking, an obstacle and the stability control acting are shown first.
+- **All numbers are chosen, not derived**, and not checked against a discharge of the pack; a LiPo's discharge is not a straight line. The ESC's own low-voltage
+  cut-off, if it has one, has not been looked at. No regulation was read for this warning. Using the falling tone for it was chosen while building.
+
+Checked: `esp32/vehicle/build_selftest.sh` and `qnx/hypervisor/host/build_live_selftest.sh` on the laptop. On the table on 2026-12-05, with the voltage typed on
+the vehicle's console (`battery <volts>`), driven from the remote's console: 51.8 km/h at full throttle, 25.9 km/h when limited, standing when empty (the speed
+is the model's; the traction motor is held off, so no real motor was cut). The cluster showed the icon and both messages, the warning program logged one falling
+tone each time the pack became low, and a restart with the real pack (7.90 V) ended the empty state. The sound was not listened to.
+
+## 5. Open
 
 - Whether a failure that persists or repeats is **latched**, and whether repeated failures lead to a state that **switches emergency braking off** and asks for
   a workshop visit. This goes beyond a warning: it changes how the vehicle brakes.

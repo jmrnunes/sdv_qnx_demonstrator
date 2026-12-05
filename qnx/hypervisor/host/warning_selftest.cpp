@@ -115,6 +115,21 @@ void testRules()
     check(quietAtStart && lost.last.dataLost && (lost.last.emergency == Lamp::Off) && (lost.last.beeps == Beeps::None) && (lost.rising == 0),
           "vehicle data lost: told only once there were data; nothing else is claimed and no recovery is sounded");
 
+    Run pack;
+    in = moving();
+    in.batteryLow = true;
+    pack.until(in, 60000U, 60500U);
+    const bool notAtOnce = pack.falling == 0;
+    pack.until(in, 60500U, 70000U);
+    pack.until(nothing, 70000U, 75000U);
+    pack.until(in, 75000U, 78000U);
+    check(notAtOnce && (pack.falling == 1) && (pack.rising == 0) && (pack.last.beeps == Beeps::None), "a low pack: one falling tone after a second, not again after a loss of the link");
+    in.batteryLow = false;
+    pack.until(in, 78000U, 80000U);
+    in.batteryLow = true;
+    pack.until(in, 80000U, 82000U);
+    check((pack.falling == 2) && (pack.rising == 0), "a pack that was better and is low again is told again; none is told as gone");
+
     check(emergencyLampLit(Lamp::AboutToBrake, 2000U) && !emergencyLampLit(Lamp::AboutToBrake, 2500U) && emergencyLampLit(Lamp::Acting, 2000U) &&
               !emergencyLampLit(Lamp::Acting, 2250U) && emergencyLampLit(Lamp::Failed, 2250U) && !emergencyLampLit(Lamp::Off, 2000U) &&
               stabilityLampLit(Lamp::Acting, 3000U) && !stabilityLampLit(Lamp::Acting, 3250U) && stabilityLampLit(Lamp::Failed, 3250U),

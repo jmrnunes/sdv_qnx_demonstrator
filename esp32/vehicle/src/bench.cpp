@@ -2,6 +2,8 @@
  * the safety core's drive commands. What the table has is real: the two front distances, the battery voltage when a pack is on the monitor, and on request the
  * motion sensor. What it has not is made up: the speed (and with it the gear box and motor speed) comes from the model the fault injector uses
  * (esp32/common/sim_signals.hpp), driven by the core's commands; the rear corners report nothing there. Distances are sent at full size (the model's scale).
+ * With a pack on the monitor the level sent is the fuel gauge's (battery_gauge.hpp): a low pack is reported, caps the throttle and at last takes the motor's
+ * drive away; steering, brakes and lights go on.
  * Faults of the test catalogue (injection/catalogue.hpp) can be put into what it reads and sends, with the injector board's own code (esp32/common/
  * inject_station.hpp): called here (inject <number>) or on the remote, or all in turn while driving (run, esp32/common/driving_run.hpp).
  * With none called the vehicle simply drives. Their verdict is not judged here.
@@ -9,12 +11,14 @@
  *
  * The injector board must be off: both would speak as the vehicle. Console (115200 baud): help. */
 #include <Arduino.h>
+#include <Preferences.h>
 #include <Wire.h>
 
 #include <array>
 #include <cmath>
 #include <cstring>
 
+#include "battery_gauge.hpp"
 #include "calibration_values.hpp"
 #include "driving_run.hpp"
 #include "frame.hpp"
@@ -45,9 +49,8 @@ constexpr uint32_t kPeriodMs = 30;                 // as the simulated vehicle s
 constexpr uint32_t kBatteryPeriodMs = 1000;
 constexpr uint32_t kShowEveryPeriods = 10;           // the display's text is renewed this often; it is sent a strip a period
 constexpr uint32_t kReportPeriodMs = 1000;
-constexpr float kPackEmptyV = 6.6F;                // two cells (vehicle_pinout.md)
-constexpr float kPackFullV = 8.4F;
-constexpr float kPackPresentV = 3.0F;              // less than this on the monitor: no pack, and the model's level is sent
+constexpr const char* kStore = "vehicle";           // what is kept over a restart
+constexpr const char* kStoreEmpty = "empty";       // the pack was found empty
 constexpr float kGravityMps2 = 9.81F;
 constexpr float kRadPerDegree = 0.01745329F;
 constexpr float kGravityShare = 0.06F;             // of a new reading in the estimate of where gravity points, every period: about half a second
@@ -69,7 +72,11 @@ uint32_t commandCounter = 0;
 uint32_t commands = 0;
 uint32_t sendCounter = 0;
 uint32_t refused = 0;
-float packVolts = 0.0F;
+float packVolts = 0.0F;     // as last read, or as pretended on the console
+float pretendVolts = -1.0F; // set on the console in place of the monitor's reading; below zero: none
+BatteryGauge gauge;
+Preferences store;
+bool storedEmpty = false;
 bool realMotion = false;
 std::array<float, 3> gravity{};   // in g, as the sensor's axes see it
 bool haveGravity = false;
@@ -135,11 +142,69 @@ void takeCommands(uint32_t nowMs)
         command = received;
         commandAtMs = nowMs;
         ++commands;
-        model.command(command, nowMs);
+        sim::DriveCommand applied = command;
+        applied.throttlePct = gauge.allowedThrottle(command.throttlePct);
+        model.command(applied, nowMs);
+    }
+}
+
+const char* stageName(BatteryStage stage)
+{
+    switch (stage) {
+        case BatteryStage::Low:
+            return "low";
+        case BatteryStage::Limited:
+            return "power limited";
+        case BatteryStage::Empty:
+            return "empty, no motor drive";
+        case BatteryStage::Normal:
+            break;
+    }
+    return "normal";
+}
+
+/* Reads the pack and moves the gauge on; an empty pack is kept over a restart. */
+void readPack(uint32_t nowMs)
+{
+    float volts = pretendVolts;
+    if ((volts < 0.0F) && !readBatteryVolts(Wire, volts)) {
+        packVolts = 0.0F;
+        return;   // a failed reading says nothing about the pack
+    }
+    packVolts = volts;
+    const BatteryStage before = gauge.stage();
+    gauge.reading(volts, nowMs);
+    if (gauge.stage() != before) {
+        Serial.printf("battery: %s, gauge %u %%\n", stageName(gauge.stage()), gauge.percent());
+    }
+    if (gauge.latched() != storedEmpty) {
+        storedEmpty = gauge.latched();
+        store.putBool(kStoreEmpty, storedEmpty);
     }
 }
 
 bool alone(uint32_t nowMs) { return (commands == 0) || ((nowMs - commandAtMs) > sim::SimVehicle::kCommandTimeoutMs); }
+
+/* The pack's level and its stage in the drive frame, in place of the model's; without a pack, and not found empty before, the model's stay. */
+void reportPack(frames::Frame& drive)
+{
+    if (!gauge.present() && !gauge.latched()) {
+        return;
+    }
+    drive.payload[3] = gauge.percent();
+    uint8_t warnings = static_cast<uint8_t>(drive.payload[6] & ~(sim::kWarnBattery | sim::kWarnPowerLimited | sim::kWarnNoDrive));
+    const BatteryStage stage = gauge.stage();
+    if (stage != BatteryStage::Normal) {
+        warnings |= sim::kWarnBattery;
+    }
+    if (stage == BatteryStage::Limited) {
+        warnings |= sim::kWarnPowerLimited;
+    }
+    if (stage == BatteryStage::Empty) {
+        warnings |= sim::kWarnNoDrive;
+    }
+    drive.payload[6] = warnings;
+}
 
 uint16_t fullSizeMm(uint32_t modelMm)
 {
@@ -254,10 +319,7 @@ void sendState(uint32_t nowMs, uint32_t period)
 
     if (withDrive) {
         frames::Frame drive = model.drive(nowMs);
-        if (packVolts >= kPackPresentV) {
-            const float share = (packVolts - kPackEmptyV) / (kPackFullV - kPackEmptyV);
-            drive.payload[3] = static_cast<uint8_t>(100.0F * ((share < 0.0F) ? 0.0F : ((share > 1.0F) ? 1.0F : share)));
-        }
+        reportPack(drive);
         send(drive, nowMs);
     }
 }
@@ -273,8 +335,8 @@ void report(uint32_t nowMs)
         Serial.printf("command T%u B%u S%+d gear %c flags %02X rear %+.1f", command.throttlePct, command.brakePct, command.steeringPct, command.gear ? command.gear : '-', command.flags,
                       static_cast<double>(command.rearAngleDeciDeg) / 10.0);
     }
-    Serial.printf(" | pack %.2f V, motion %s, %u commands, %u frames refused\n", static_cast<double>(packVolts), realMotion ? "sensor" : "model", static_cast<unsigned>(commands),
-                  static_cast<unsigned>(refused));
+    Serial.printf(" | pack %.2f V%s, gauge %u %% %s, motion %s, %u commands, %u frames refused\n", static_cast<double>(packVolts), (pretendVolts < 0.0F) ? "" : " (pretended)", gauge.percent(),
+                  stageName(gauge.stage()), realMotion ? "sensor" : "model", static_cast<unsigned>(commands), static_cast<unsigned>(refused));
 }
 
 /* What the display shows: the front distances as the sensors see them (at the model's size), the pack's voltage, and what the vehicle is doing. */
@@ -291,7 +353,9 @@ void show(uint32_t nowMs)
     };
     distance(lines[0].data(), lines[0].size(), "front L", front.leftMm);
     distance(lines[1].data(), lines[1].size(), "front R", front.rightMm);
-    snprintf(lines[2].data(), lines[2].size(), "pack    %5.2f V", static_cast<double>(packVolts));
+    const BatteryStage stage = gauge.stage();
+    const char* mark = (stage == BatteryStage::Empty) ? "OFF" : ((stage == BatteryStage::Limited) ? "LIM" : ((stage == BatteryStage::Low) ? "LOW" : ""));
+    snprintf(lines[2].data(), lines[2].size(), "pack %4.2fV %3u%% %s", static_cast<double>(packVolts), gauge.percent(), mark);
     snprintf(lines[3].data(), lines[3].size(), "speed %5.1f km/h %c", static_cast<double>(model.speedMmPerS()) * 0.0036, model.gear());
     if (alone(nowMs)) {
         snprintf(lines[4].data(), lines[4].size(), "NO COMMAND");
@@ -326,6 +390,12 @@ void handle(const char* line)
     } else if (strcmp(line, "servos off") == 0) {
         outputs.servos(false);
         Serial.println("steering servos without pulses");
+    } else if (strcmp(line, "battery real") == 0) {
+        pretendVolts = -1.0F;
+        Serial.println("battery: from the monitor");
+    } else if (strncmp(line, "battery ", 8) == 0) {
+        pretendVolts = static_cast<float>(atof(line + 8));
+        Serial.printf("battery: pretending %.2f V\n", static_cast<double>(pretendVolts));
     } else if (strcmp(line, "motion sensor") == 0) {
         haveGravity = false;
         realMotion = true;
@@ -334,7 +404,7 @@ void handle(const char* line)
         realMotion = false;
         Serial.println("motion: from the model");
     } else {
-        Serial.println("status | watch (Enter stops) | servos on|off | motion model|sensor | inject <test number> | run | stress | release");
+        Serial.println("status | watch (Enter stops) | servos on|off | motion model|sensor | battery <volts>|real | inject <test number> | run | stress | release");
     }
 }
 
@@ -369,6 +439,15 @@ void setup()
     Serial.begin(kBaud);
     Wire.begin(kSdaBus0, kSclBus0, kBusHz);
     Wire.setTimeOut(kBusTimeoutMs);
+    if (store.begin(kStore)) {
+        storedEmpty = store.getBool(kStoreEmpty, false);
+        gauge = BatteryGauge{storedEmpty};
+        if (storedEmpty) {
+            Serial.println("battery: found empty before this restart; a pack of 7.2 V or more ends that");
+        }
+    } else {
+        Serial.println("store MISSING: an empty pack is not kept over a restart");
+    }
     startRangers();
     delay(300);
     Serial.println("\nvehicle, bench build: speed from a model, traction motor held off. `help` lists the commands.");
@@ -400,9 +479,7 @@ void loop()
     takeCommands(nowMs);
     if ((nowMs - batteryAtMs) >= kBatteryPeriodMs) {
         batteryAtMs = nowMs;
-        if (!readBatteryVolts(Wire, packVolts)) {
-            packVolts = 0.0F;
-        }
+        readPack(nowMs);
     }
     if ((nowMs - periodAtMs) >= kPeriodMs) {
         periodAtMs = nowMs;
