@@ -7,7 +7,7 @@ from safety requirements and built for the
 > **Status on 2026-12-05: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
 > stability control, an auditor, an instrument cluster and a Linux infotainment under the QNX Hypervisor. A second ESP32 board stands in for the vehicle and the
 > remote and runs **63 fault injection tests: all pass** on the Pi, from its card, since the work of 2026-12-03 (of the first 58, 50 passed and 8 failed before it),
-> last on 2026-12-05, **before cruise control was added**; they have not been run on the Pi since. **New on 2026-12-05:** [cruise control](docs/architecture/cruise_control.md), proposed on the infotainment and
+> last on 2026-12-05 with cruise control in the core ([report](docs/safety/results/injection_report_2026-12-05_cruise.md); no test engages it). **New on 2026-12-05:** [cruise control](docs/architecture/cruise_control.md), proposed on the infotainment and
 > decided by the safety core, lights from the remote's joystick, and a low-battery limit. **The vehicle and the remote have first bench firmware** (speed made up,
 > controls typed); the truck has not driven, so the safety functions have seen little real data. Nothing here is certified or safe for use on a vehicle.
 
@@ -55,7 +55,7 @@ decided for the submission.
 | **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio |
 | **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | boards made; bench firmware with real front distances and battery (a fuel gauge that limits the motor on a low pack), speed made up; no firmware to drive |
 | **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | pin plan; bench firmware with typed controls; **controls not wired** |
-| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; of the first 58, 50 before the fixes; one unexplained failure of one test in one run); not run on the Pi since cruise control was added |
+| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; of the first 58, 50 before the fixes; one unexplained failure of one test in one run); all 63 passed again on 2026-12-05 with cruise control in the core, which no test engages |
 | **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis (69 events) and failure analysis (53 modes) as unreviewed drafts; no safety plan, item definition document or requirements register |
 | **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | scale, wheelbase and track measured; the rest guessed |
 | **Submission** | video under three minutes, this repository reproducible from a clone | the soundtrack; build checked from a clean clone, card writing not verified |
