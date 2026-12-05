@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-04. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
+Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -14,7 +14,7 @@ Status on 2026-12-04. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control, blinking and lit at the start as a check (on the card; seen on the panel)
 - [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; pitch and roll simulated by the injector, their signs not yet decided)
 - [~] Warning sounds ([rules and what is built](../architecture/driver_warnings.md)): built and heard on the Pi; not told: the safety monitor's loss, the 10 s braking override; open: latching and a state that switches emergency braking off
-- [x] Log screen: the Logs application, development builds only (on the card; seen on the panel)
+- [x] Log screen: the Logs application, development builds only; single messages lost outside tests are counted, not listed (on the card)
 - [ ] Safety core: turn indicators, horn and steering trim
 - [ ] Requests from Linux
 - [ ] Gateway takes over when the core fails
@@ -38,8 +38,8 @@ Status on 2026-12-04. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [ ] "After" recorded
 - [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin
 - [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
-- [~] Run, Stress and Stop buttons in the Logs app (development builds): built; each reached the boards from the screen (from memory; a whole stress run not completed)
-- [ ] The safety core's fix of the late-frame lockout: all tests on the Pi and the card
+- [~] Run, Stress and Stop buttons in the Logs app (development builds): built, on the card; each reached the boards from the screen (tried from memory; a whole stress run not completed)
+- [~] The safety core's fix of the late-frame lockout: on the card since 2026-12-05; all tests of the injector board with it not yet run on the Pi
 
 ## Safety documents
 
