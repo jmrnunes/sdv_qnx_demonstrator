@@ -19,7 +19,7 @@ Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [~] Requests from Linux: only the cruise control proposals and, in development builds, the fault injection's buttons
 - [ ] Gateway takes over when the core fails
 - [~] Cruise control, proposed on the infotainment and decided by the core ([cruise_control.md](../architecture/cruise_control.md)): built 2026-12-05, on the
-  Pi's card (without the 0.5 s wait before "following", added that day after the first table test); holding, the arrows and the brake tried on the table;
+  Pi's card, the 0.5 s wait before "following" included (not tried on the table since); holding, the arrows and the brake tried on the table;
   following and slopes not; its way from Linux into the core is not in the failure analysis
 - [ ] **?** Rear-steering mode
 - [ ] Flood checks in the guardian

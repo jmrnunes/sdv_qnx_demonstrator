@@ -2,8 +2,9 @@
 
 Status: draft, 2026-11-21. The non-safety partition (the Linux guest, not safety related) may send
 **requests** to the safety core. The core takes them as suggestions: it validates each one and decides.
-Nothing here is built. This note records one generic gate that every request goes through, and the
-requests known so far.
+The generic gate is not built. This note records the gate that every request is to go through, and the
+requests known so far. One request is built, with a narrow path of its own: cruise control's (2026-12-05,
+[cruise_control.md](cruise_control.md)).
 
 The note is written for any non-safety client, not only the infotainment. The infotainment is the first
 one. A Linux part that drives the vehicle by itself (self-driving) is the same case with a larger
@@ -51,6 +52,7 @@ Two more rules:
 | Rear steering angle (section 3.1) | Infotainment | clamp on the angle and on its rate of change | handling not compromised (understeer, oversteer) | return to the core's default rear steering | the core's own rear steering |
 | Brake value (section 3.2) | Infotainment | cap on deceleration and on its rate | an obstacle exists in the core's own view | no extra braking | the core's own emergency braking |
 | Drive command, speed and steering (section 3.3, placeholder) | an autonomy stack, if added | to be defined | to be defined | controlled stop, not "carry on" | the core's emergency braking and its envelope |
+| Cruise control: on, off, set speed (built) | Infotainment | 20 to 60 km/h, at most 15 km/h a change; at most five a second passed on; a number, no time stamp | the core's conditions to engage and to go on | a proposal is a single event: none changes nothing | the driver's brake and emergency braking end it |
 | Hazard button | Infotainment | undecided | undecided | undecided | undecided |
 
 New request types are added here before they are built.

@@ -6,7 +6,7 @@ every frame, publishes the accepted state into a shared region, counts every ref
 otherwise every 30 ms (every 50 ms until 2026-12-02; `CommandTiming`). The base answer ("Answering back") is the smallest rule set that closes the loop;
 [emergency braking and the stability control](#safety-functions-assisthpp-2026-12-02) work on top of it. The receive path does not check values against ranges (the
 stability control does for the motion data). The fault injection's 63 tests pass on the Pi since the work of 2026-12-03 ([fault_injection.md](../../docs/architecture/fault_injection.md), with what the passes do not cover).
-Not built: cruise control, steering trim, blinkers and horn, the request gate.
+Since 2026-12-05 the lights and cruise control ([below](#lights-and-cruise-control-2026-12-05)). Not built: steering trim, the general request gate.
 
 ## What it does
 

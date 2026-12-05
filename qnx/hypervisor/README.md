@@ -107,6 +107,11 @@ sends no heading, so the screen shows none. The signs of roll and pitch are not 
 the injector board's simulated vehicle makes both up with a simple body that leans under its accelerations. The cluster shows what the safety functions do: an AEB and an ESC telltale, lit while the function acts and struck through while it
 cannot (since 2026-12-04 blinking while it acts or is about to, [driver warnings](../../docs/architecture/driver_warnings.md)), with a message.
 
+## What Linux may ask for: cruise control (since 2026-12-05)
+
+The infotainment writes one word into its region (off, on or a set speed). `host/vehicle_view.cpp` passes on only a new word of a known kind, at most five a
+second (`host/cruise_proposals.hpp`), into an object that the safety core reads; the core decides ([cruise control](../../docs/architecture/cruise_control.md)).
+
 ## Driver warnings (since 2026-12-04)
 
 `host/warning_player` reads the safety core's region, read-only, and sounds the warnings of [driver_warnings.md](../../docs/architecture/driver_warnings.md) through

@@ -81,6 +81,8 @@ The Pi from its card (development build), the bench vehicle (speed from the mode
   bench vehicle no longer sends the model's made-up obstacle and fault warnings (the cluster had shown "OBSTACLE AHEAD" after the brake).
   With the vehicle flashed with this: about 200 s at rest, no warning in its drive frame (47 samples); the readings showed the wall except in one stretch of
   about 15 s, in which they still showed something near (whether something was there was not established; a filter of this kind passes on what lasts).
-  The wait before "following" is tested on the laptop only: the Pi's card still holds the core without it.
+  The wait before "following" is tested on the laptop only. It was written to the Pi's card later that day; after the boot the core was receiving the vehicle's
+  and remote's data, and cruise control was not tried again.
+  The author says the sensors' near readings seen in these checks were their own doing.
 - Not tried: following a slower object on purpose, uphill and downhill, the lights on the vehicle's board, listening to anything.
 
