@@ -66,8 +66,8 @@ int main(int argc, char** argv)
             std::printf("drive    no state yet\n");
         }
         if (sdv::core::readConsistent(region.remote, remote, remoteAtMs)) {
-            std::printf("remote   counter %10u  throttle %u %%  brake %u %%  steering %d %%  gear request %c  buttons %02X  age %llu ms\n", remote.counter,
-                        remote.throttlePct, remote.brakePct, static_cast<int>(remote.steeringPct), static_cast<char>(remote.gearRequest), remote.buttons,
+            std::printf("remote   counter %10u  throttle %u %%  brake %u %%  steering %d %%  trim %d %%  gear request %c  buttons %02X  age %llu ms\n", remote.counter,
+                        remote.throttlePct, remote.brakePct, static_cast<int>(remote.steeringPct), static_cast<int>(remote.trimPct), static_cast<char>(remote.gearRequest), remote.buttons,
                         static_cast<unsigned long long>(nowMs - remoteAtMs));
         } else {
             std::printf("remote   no state yet\n");

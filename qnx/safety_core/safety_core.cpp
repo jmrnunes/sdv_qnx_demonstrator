@@ -78,6 +78,7 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         demands.steeringPct = static_cast<int8_t>(frame.payload[2]);
         demands.gearRequest = frame.payload[3];
         demands.buttons = frame.payload[4];
+        demands.trimPct = static_cast<int8_t>(frame.payload[5]);
         put(&Region::remote, demands, nowMs);
     } else {   // kTypeGatewayStatus: the checker lets nothing else through
         GatewayStatus status;

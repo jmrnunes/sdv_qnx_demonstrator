@@ -86,7 +86,8 @@ struct RemoteDemands {
     int8_t steeringPct = 0;      // -100 left to +100 right
     uint8_t gearRequest = 'P';
     uint8_t buttons = 0U;        // bit 0 hazard lights, bit 1 horn, bit 2 rally mode, bits 3 to 6 joystick up, down, forward, back
-    uint8_t unused[3] = {0U, 0U, 0U};
+    int8_t trimPct = 0;          // the steering trim, -100 to +100 of its travel (right is positive); the core limits what it does (control_logic.hpp)
+    uint8_t unused[2] = {0U, 0U};
 };
 
 /* Type 16 of the link frame: the gateway's own status. */

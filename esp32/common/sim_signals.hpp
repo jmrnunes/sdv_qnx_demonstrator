@@ -44,7 +44,7 @@ constexpr uint8_t kTypeRemoteDemands = 3;
 constexpr uint8_t kTypeDriveCommand = 4;
 constexpr uint8_t kVehicleStateLength = 11;
 constexpr uint8_t kVehicleDriveLength = 7;
-constexpr uint8_t kRemoteDemandsLength = 5;
+constexpr uint8_t kRemoteDemandsLength = 6;
 constexpr uint8_t kDriveCommandLength = 9;
 /* Type 6, from the core's unit, in development builds of the Pi only: a request from the infotainment to run the fault injection on the vehicle set. Payload:
  * what (TestRequest), and a number that changes with every new request, since each is sent several times. */

@@ -58,9 +58,9 @@ Without current remote data: indicators, horn and high beam off; the low beam st
 ## 5. Open
 
 - On the truck it needs the real speed sensor; the controller's gains suit only the made-up model.
-- The joystick is not wired: the remote's console takes `joy up|down|fwd|back`.
+- The joystick is not wired: the remote's console takes `joy up|down|fwd|back` (in the `bench` build, which is the one that has it).
 - The failure analysis for the new way from Linux into the core, and the ratings of the hazards named above.
-- Steering trim is still not in the core.
+- Steering trim: in the core since 2026-12-06 ([safety core README](../../qnx/safety_core/README.md)); on the Pi (2026-12-07, from the card) the trim from the remote was seen to arrive in the core, left negative and right positive; its effect on the steering sent to the vehicle was not seen.
 
 ## 6. Tried on the table (2026-12-05)
 

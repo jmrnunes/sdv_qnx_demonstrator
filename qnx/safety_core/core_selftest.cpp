@@ -340,6 +340,40 @@ Decision decideAt(Region& region, DecisionMemory& memory, uint64_t atMs, bool re
     return decide(region, atMs, memory);
 }
 
+/* The steering trim: added to the driver's steering, at most kTrimAuthorityPct of the range, never beyond the range; and it travels in the demands frame. */
+void testTrim()
+{
+    const auto decideTrim = [](int8_t steering, int8_t trim, bool safeState) {
+        Region& region = fixture(10000, 0, 0, steering, 'D', 0, 0, 'D');
+        RemoteDemands r;
+        r.steeringPct = steering;
+        r.trimPct = trim;
+        r.gearRequest = 'D';
+        publish(region.remote, r, 10000);
+        return decideFresh(region, safeState ? 10300 : 10100).command.steeringPct;
+    };
+    check(decideTrim(0, 0, false) == 0, "trim: none, no change");
+    check((decideTrim(0, 100, false) == kTrimAuthorityPct) && (decideTrim(0, -100, false) == -kTrimAuthorityPct), "trim: its whole travel moves the centre by the limit only");
+    check(decideTrim(0, 50, false) == (kTrimAuthorityPct / 2), "trim: half the travel, half the limit");
+    check((decideTrim(30, 100, false) == (30 + kTrimAuthorityPct)) && (decideTrim(-30, 100, false) == (-30 + kTrimAuthorityPct)), "trim: added to the steering whichever side");
+    check((decideTrim(95, 100, false) == 100) && (decideTrim(-95, -100, false) == -100), "trim: the sum stays inside the steering range");
+    check((decideTrim(0, 127, false) == kTrimAuthorityPct) && (decideTrim(0, -128, false) == -kTrimAuthorityPct), "trim: a value beyond its travel is limited to it");
+
+    Frame demands = sdv::sim::remoteDemands(5000U);
+    demands.payload[5] = static_cast<uint8_t>(static_cast<int8_t>(-60));
+    Region received;
+    new (&received) Region();
+    initialise(received);
+    SafetyCore core(received);
+    send(core, demands, 1000U);
+    RemoteDemands r;
+    uint64_t at = 0;
+    check((demands.length == 6U) && readConsistent(received.remote, r, at) && (r.trimPct == -60), "trim: the demands frame carries it (six bytes) and the core publishes it");
+    demands.length = 5U;
+    send(core, demands, 1100U);
+    check(readConsistent(received.remote, r, at) && (at == 1000U), "trim: a demands frame of the old length is refused");
+}
+
 /* A lost source is taken back only after it has been good without a break. */
 void testSourceReturn()
 {
@@ -1597,6 +1631,7 @@ int main()
     testCruiseCommand();
     testCommandTiming();
     testSourceReturn();
+    testTrim();
     testGearGuard();
     testChecker();
     testRestartRule();

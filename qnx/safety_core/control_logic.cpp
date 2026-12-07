@@ -40,6 +40,15 @@ int8_t clampSteering(int8_t value) noexcept
     return (value > 100) ? static_cast<int8_t>(100) : value;   // the demand is limited to -100 (left) .. +100 (right)
 }
 
+/* The driver's steering with the trim added: the trim (-100 to +100 of its travel, right positive) is limited to kTrimAuthorityPct of the steering range, and the
+ * sum to the range. */
+int8_t trimmedSteering(const RemoteDemands& remote) noexcept
+{
+    const int trim = std::max(-100, std::min(100, static_cast<int>(remote.trimPct)));
+    const int sum = static_cast<int>(clampSteering(remote.steeringPct)) + ((trim * kTrimAuthorityPct) / 100);
+    return clampSteering(static_cast<int8_t>(std::max(-100, std::min(100, sum))));
+}
+
 }  // namespace
 
 uint64_t CommandTiming::timerMs() const noexcept
@@ -143,7 +152,7 @@ Decision decide(const Region& region, uint64_t nowMs, DecisionMemory& memory)
             command.brakePct = std::max(kSafeStateBrakePct, clampBrake(remote.brakePct));
         }
         if (remoteTrusted) {   // the driver is still there: the safe state takes the throttle, not their steering
-            command.steeringPct = clampSteering(remote.steeringPct);
+            command.steeringPct = trimmedSteering(remote);
         }
         command.gear = safeStateGear(driveFresh, drive.gear, standstill);
         command.flags = static_cast<uint8_t>(kFlagHazard | kFlagSafeState);
@@ -152,7 +161,7 @@ Decision decide(const Region& region, uint64_t nowMs, DecisionMemory& memory)
 
     command.brakePct = clampBrake(remote.brakePct);
     command.throttlePct = (command.brakePct > 0U) ? static_cast<uint8_t>(0U) : ((remote.throttlePct > kMaxThrottlePct) ? kMaxThrottlePct : remote.throttlePct);
-    command.steeringPct = clampSteering(remote.steeringPct);
+    command.steeringPct = trimmedSteering(remote);
     command.gear = memory.gear.select(remote.gearRequest, drive.gear, standstill);
     command.flags = ((remote.buttons & 0x01U) != 0U) ? kFlagHazard : static_cast<uint8_t>(0U);
     return decision;
