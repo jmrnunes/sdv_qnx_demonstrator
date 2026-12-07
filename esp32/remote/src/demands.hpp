@@ -9,6 +9,7 @@ struct Demands {
     uint8_t throttlePct = 0;
     uint8_t brakePct = 0;
     int8_t steeringPct = 0;   // -100 full left to +100 full right
+    int8_t trimPct = 0;       // the steering trim, -100 to +100 of its travel, right positive; the safety core decides what it is worth
     char gear = 'P';          // 'P' 'R' 'N' 'D'
     bool hazard = false;
     bool horn = false;

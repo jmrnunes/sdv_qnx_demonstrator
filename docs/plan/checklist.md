@@ -15,7 +15,7 @@ Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [~] Infotainment: music with touch; attitude screen on the vehicle's data (on the card; no heading; pitch and roll simulated by the injector, their signs not yet decided)
 - [~] Warning sounds ([rules and what is built](../architecture/driver_warnings.md)): built and heard on the Pi; not told: the safety monitor's loss, the 10 s braking override; open: latching and a state that switches emergency braking off
 - [x] Log screen: the Logs application, development builds only; single messages lost outside tests are counted, not listed (on the card)
-- [~] Safety core: turn indicators, beams and horn from the joystick (built 2026-12-05; seen on the cluster; the bench vehicle has no horn); steering trim not
+- [~] Safety core: turn indicators, beams and horn from the joystick (built 2026-12-05; seen on the cluster; the bench vehicle has no horn); steering trim built 2026-12-06: native test, and on the Pi from the card on 2026-12-07 the remote's trim reaches the core as a signed value (the effect on the commanded steering not seen: no vehicle in that run)
 - [~] Requests from Linux: only the cruise control proposals and, in development builds, the fault injection's buttons
 - [ ] Gateway takes over when the core fails
 - [~] Cruise control, proposed on the infotainment and decided by the core ([cruise_control.md](../architecture/cruise_control.md)): built 2026-12-05, on the
@@ -29,7 +29,8 @@ Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] Boards made; lights tested on the bench
 - [~] Printed surround of the screens: nearly ready
 - [~] Vehicle assembled, firmware written: bring-up and bench firmware on the table (front distances, battery, display, one servo; speed made up)
-- [~] Remote assembled, firmware written: bench firmware with typed controls; the joystick and the other controls not wired
+- [~] Remote assembled, firmware written: bench firmware with typed controls; `controls` build reads steering, throttle/brake and the gear lever from the ADS1115 (read on
+  the table 2026-12-06, native test; on 2026-12-07 the Pi, booted from its card, saw steering, throttle, brake, trim and the gears move as the controls were moved, with no vehicle connected); the trim is read and sent (measured 2026-12-06; direction from the order of the moves, left negative and right positive as seen on the Pi), the core applies it (tried natively; on the Pi only its arrival seen); the joystick and its press read by a probe, not in this firmware; no recentre button
 - [~] Low battery: usable-power gauge, warning, capped throttle, no motor drive ([rules](../architecture/driver_warnings.md#4-the-vehicles-low-battery-since-2026-12-05)):
   built, tried on the table with typed voltages; thresholds not checked on a discharge; no real motor; on the Pi's card
 - [ ] Calibration measured on the truck

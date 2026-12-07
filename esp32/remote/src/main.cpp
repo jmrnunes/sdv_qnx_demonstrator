@@ -9,13 +9,18 @@
 #include <array>
 
 #include "console_controls.hpp"
+#ifdef SDV_REMOTE_CONTROLS
+#include "driver_controls.hpp"
+#endif
 #include "driving_run.hpp"
 #include "frame.hpp"
 #include "golden.hpp"
 #include "inject_station.hpp"
+#include "link_watch.hpp"
 #include "radio.hpp"
 #include "radio_queue.hpp"
 #include "sim_signals.hpp"
+#include "status_led.hpp"
 
 namespace frames = sdv::link;
 namespace sim = sdv::sim;
@@ -28,11 +33,17 @@ constexpr uint8_t kLedPin = 2;
 constexpr uint32_t kPushMs = 150;   // a push of the joystick lasts this long: several frames, so that a lost one does not lose it
 
 sdv::remote::Demands demands;
+#ifdef SDV_REMOTE_CONTROLS
+sdv::remote::DriverControls driverControls;
+bool controlsOk = false;
+#endif
 uint32_t counter = 0;
 sim::InjectStation station{sim::kUnitRemote};
 sim::DrivingRun partner;               // the remote's side of a stress run
 int requestNumber = -1;                // of the last request obeyed
 sdv::esp32::RadioQueue radioQueue;
+sdv::remote::StatusLed statusLed;
+sdv::remote::LinkWatch linkWatch;
 
 void onRadio(const uint8_t* uncheckedData, size_t uncheckedSize) { radioQueue.push(uncheckedData, uncheckedSize); }
 
@@ -52,6 +63,11 @@ void listen(uint32_t nowMs)
         frames::Frame frame;
         if (frames::decodeRaw(item.uncheckedBytes.data(), item.uncheckedSize, frame) != frames::DecodeStatus::Ok) {
             continue;
+        }
+        if (frame.unit == sim::kUnitVehicle) {
+            linkWatch.heardVehicle(nowMs);
+        } else if (frame.unit == sim::kUnitCore) {
+            linkWatch.heardCore(nowMs);
         }
         if ((frame.unit == sim::kUnitVehicle) && station.heard(frame.testTag, nowMs)) {
             announce(frame.testTag, "called on the vehicle");
@@ -103,6 +119,7 @@ void sendDemands(uint32_t nowMs)
     frame.payload[2] = static_cast<uint8_t>(asked.steeringPct);
     frame.payload[3] = asked.gear;
     const uint8_t joystick = ((nowMs - demands.joystickAtMs) < kPushMs) ? demands.joystick : static_cast<uint8_t>(0);
+    frame.payload[5] = static_cast<uint8_t>(demands.trimPct);   // the trim is not part of any test: it goes as the driver has it
     frame.payload[4] = static_cast<uint8_t>((asked.hazard ? sim::kButtonHazard : 0) | (demands.horn ? sim::kButtonHorn : 0) | (asked.rally ? sim::kButtonRally : 0) | joystick);
 
     sdv::injection::Packet packet;
@@ -118,10 +135,16 @@ void sendDemands(uint32_t nowMs)
 void setup()
 {
     pinMode(kLedPin, OUTPUT);
+    statusLed.begin();
+    statusLed.show(sdv::remote::LinkState::None);
     Serial.begin(kBaud);
     delay(300);
     const bool radio = frames::golden::check() && radioQueue.begin() && sdv::esp32::radioStart(onRadio);
     Serial.printf("\nremote, bench build: demands typed here (? shows them). radio %s\n", radio ? "ok" : "FAILED");
+#ifdef SDV_REMOTE_CONTROLS
+    controlsOk = driverControls.begin();
+    Serial.printf("controls build: steering, pedal and gear lever read from the ADS1115 (typed demands are overwritten); ADS1115 %s\n", controlsOk ? "ok" : "DOES NOT ANSWER");
+#endif
     if (!radio) {
         for (;;) {
             delay(1000);
@@ -135,8 +158,22 @@ void loop()
     sdv::remote::Requests requests;
     sdv::remote::readControls(demands, requests);
     const uint32_t nowMs = millis();
+#ifdef SDV_REMOTE_CONTROLS
+    if (controlsOk) {
+        driverControls.step(nowMs, demands);
+    }
+    if (requests.status) {
+        driverControls.print(nowMs);
+    }
+#endif
     serve(requests, nowMs);
     listen(nowMs);
+    const sdv::remote::LinkState link = linkWatch.state(nowMs);
+    statusLed.show(link);
+    if (requests.status) {
+        Serial.printf("link: %s; vehicle %s, safety core %s (heard within %u ms)\n", (link == sdv::remote::LinkState::Full) ? "full" : ((link == sdv::remote::LinkState::Direct) ? "direct" : "none"),
+                      linkWatch.vehicleHeard(nowMs) ? "heard" : "not heard", linkWatch.coreHeard(nowMs) ? "heard" : "not heard", static_cast<unsigned>(sdv::remote::LinkWatch::kHeardMs));
+    }
     const sim::RunEvent event = partner.step(sim::Situation{true, 0, 'P', demands.steeringPct, demands.rally}, station.running() != 0, nowMs);
     if ((event.step == sim::RunStep::Call) && station.call(event.test->id, nowMs)) {
         announce(event.test->id, "called by the stress run");

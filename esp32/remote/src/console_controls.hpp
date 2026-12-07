@@ -11,6 +11,7 @@ namespace sdv::remote {
 struct Requests {
     uint16_t inject = 0;    // call this test of the catalogue
     bool release = false;   // end the test in hand
+    bool status = false;    // `?`: show more than the demands, if the board has more to show
 };
 
 /* Reads what has arrived on the console and changes `demands` for each complete line. */

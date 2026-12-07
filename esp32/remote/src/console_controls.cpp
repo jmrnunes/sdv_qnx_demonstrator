@@ -24,7 +24,7 @@ bool number(const char* word, long low, long high, long& out)
 
 void show(const Demands& d)
 {
-    Serial.printf("clock %lu ms  throttle %u  brake %u  steer %+d  gear %c  hazard %s  horn %s  rally %s\n", static_cast<unsigned long>(millis()), d.throttlePct, d.brakePct, d.steeringPct, d.gear, d.hazard ? "on" : "off", d.horn ? "on" : "off",
+    Serial.printf("clock %lu ms  throttle %u  brake %u  steer %+d  trim %+d  gear %c  hazard %s  horn %s  rally %s\n", static_cast<unsigned long>(millis()), d.throttlePct, d.brakePct, d.steeringPct, d.trimPct, d.gear, d.hazard ? "on" : "off", d.horn ? "on" : "off",
                   d.rally ? "on" : "off");
 }
 
@@ -60,6 +60,8 @@ bool handle(char* line, Demands& demands, Requests& requests)
         demands.brakePct = static_cast<uint8_t>(n);
     } else if (strcmp(word, "s") == 0 && number(value, -100, 100, n)) {
         demands.steeringPct = static_cast<int8_t>(n);
+    } else if (strcmp(word, "trim") == 0 && number(value, -100, 100, n)) {
+        demands.trimPct = static_cast<int8_t>(n);
     } else if (strcmp(word, "g") == 0 && value != nullptr && strlen(value) == 1 && strchr("prnd", value[0]) != nullptr) {
         demands.gear = static_cast<char>(value[0] - 'a' + 'A');
     } else if (strcmp(word, "hazard") == 0 && value != nullptr) {
@@ -78,7 +80,9 @@ bool handle(char* line, Demands& demands, Requests& requests)
     } else if (strcmp(word, "stop") == 0) {
         demands.throttlePct = 0;
         demands.brakePct = 100;
-    } else if (strcmp(word, "?") != 0) {
+    } else if (strcmp(word, "?") == 0) {
+        requests.status = true;
+    } else {
         return false;
     }
     return true;
@@ -98,7 +102,7 @@ void readControls(Demands& demands, Requests& requests)
                 if (handle(line.data(), demands, requests)) {
                     show(demands);
                 } else {
-                    Serial.println("t <0..100> | b <0..100> | s <-100..100> | g p|r|n|d | hazard on|off | horn on|off | rally on|off | joy up|down|fwd|back | stop | inject <test> | release | ?");
+                    Serial.println("t <0..100> | b <0..100> | s <-100..100> | trim <-100..100> | g p|r|n|d | hazard on|off | horn on|off | rally on|off | joy up|down|fwd|back | stop | inject <test> | release | ?");
                 }
             }
             used = 0;

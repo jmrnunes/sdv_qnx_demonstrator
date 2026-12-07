@@ -13,7 +13,7 @@ Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0
 | `gateway/` | Relays every radio frame to the Pi over USB (COBS and a zero delimiter), unchanged and unchecked. Builds its own status frame (unit 0, type 16: frames queued, dropped for a full queue, dropped for a full USB buffer) once a second, so the Pi can tell a silent vehicle from a dead gateway. Never prints text on the USB port. LED: on for 1 s after a successful start-up check, a fast blink for ever if the check or the radio start failed. |
 | `fault_injector/` | The second board, used only for fault injection (called the dummy vehicle until 2026-11-27). It stands in for the vehicle and the remote over ESP-NOW: it sends a simulated vehicle (unit 1, types 1 and 2) and remote (unit 2, type 3) and obeys the safety core's drive commands that come back. Its console has a menu in colour from which tests set what the two report and damage, repeat, delay or hold back their frames for a few seconds; it judges the safety core's commands and prints a report; `injector_console.py` shows it on the laptop and saves the report ([quick start](fault_injector/README.md), [fault_injection.md](../docs/architecture/fault_injection.md)). The LED is on while commands arrive in time. |
 | `vehicle/` | The vehicle board. `-e bringup` tries each device by hand; `-e bench` is the vehicle on the table ([below](#vehicle-and-remote-on-the-bench-2026-12-04)). The traction motor is held off in both. |
-| `remote/` | The remote. `-e bench`: the driver's demands are typed on its console. |
+| `remote/` | The remote. `-e bench`: the driver's demands are typed on its console. `-e controls`: steering, throttle/brake and the gear lever are read from the ADS1115 ([below](#remote-controls-2026-12-06)). |
 | `common/` | `radio.hpp/.cpp` (ESP-NOW on a fixed channel, to everyone), `radio_queue.hpp` (received packets from the Wi-Fi task to the main loop), `relay_rx` (frames in the gateway's USB input), `sim_signals` (the made-up signals and the model vehicle), `sim_node` (the sender of those signals, with the fault injector of `../injection/`, shared by the fault injector and the gateway's simulation build) and `strict_flags.py` (applies the project's strict warnings to the shared frame code only). |
 
 Build and flash (the board on the laptop): `cd esp32/gateway && pio run -t upload --upload-port /dev/ttyUSB1`. See what the gateway sends:
@@ -39,6 +39,28 @@ display shows the distances, the voltage, the speed and the core's command. The 
 servos only after `servos on` (their middle, travel and directions are not calibrated).
 
 **Remote, `bench`** (`?`): `t`, `b`, `s`, `g p|r|n|d`, `hazard`, `horn`, `rally`, `joy up|down|fwd|back` (one push of the joystick), `stop`.
+
+## Remote controls (2026-12-06)
+
+`cd esp32/remote && pio run -e controls -t upload --upload-port <port>`. Pins: [remote_pinout.md](../docs/hardware/remote_pinout.md) (the ADS1115 has SDA on 22 and SCL on 21;
+the plan had them the other way and the wires on the table were not). The four potentiometers are on the ADS1115: A0 steering, A1 throttle and brake (one trigger, rest
+in the middle), A2 gear lever, A3 steering trim. Each reading is the average of the last 8; the ADS1115 is read without waiting (475 readings a second, each input converted twice and
+the second result kept), so the radio frames keep their 30 ms. The console still takes `?`, `inject` and `release`; `?` also shows what each control reads. Typed demands are
+overwritten by the controls.
+
+What was read on 2026-12-06, in raw counts of the +/-4.096 V range (0.125 mV), is in `remote/src/control_mapping.hpp`, with the dead bands, the margin and the
+length of the average, which are chosen, not measured:
+
+| Control | Rest | Ends |
+|---|---|---|
+| steering | 13184 (1.648 V) | 6576 full right, 18528 full left; each side has its own scale |
+| throttle / brake | 12864 (1.608 V) | 10000 throttle, 15952 brake (the first was taken for throttle: it was the first move) |
+| gear lever | | P 13408, R 16336, N about 19440, D 22496; the borders half way between, so no reading between P and D is undefined |
+
+A control that reads beyond its span (a wire off reads about 0.6 V) or has not been read for 250 ms asks for nothing: no steering, no throttle and no brake; the gear stays
+as it was. A new gear counts only once the averaged lever has stayed in its zone for 150 ms. The trim goes in the demands frame (byte 5, since 2026-12-06; the core limits its effect to 10 % of the steering range). Measured on 2026-12-06: the potentiometer reads from 0 to the rail (26336), its rest was 13952 to 14240 (15120 to 15470 in the sessions before: it moves by about 1 % between sessions), so `control_mapping.hpp` has the centre at 14100 and the ends at 0 and 26336, and every reading is a trim: a wire off cannot be told from it, and the 10 % limit bounds the harm. Left is the low reading, from the order of the moves only. The `bench` build takes `trim <-100..100>` on the console. Nothing on the vehicle uses the trim when the core is away: the direct remote-to-vehicle mode is not built.
+Native test: `esp32/remote/build_selftest.sh` (the mapping, the borders, the hold time, the average and the link states and LED colours; the hold time was shown to matter by setting it to zero, which
+made the test fail). With the Pi in the loop (2026-12-07, from the card): it saw steering, throttle, brake, trim and the gears move with the controls. The RGB LED shows what the remote hears (`link_watch.hpp`): red when the vehicle is not heard, yellow when only the vehicle is, green when the vehicle and the safety core are; it cannot tell whether its own frames arrive (a broadcast has no acknowledgement). Seen on 2026-12-07 on the LED: red with the vehicle off, green with the vehicle on, yellow with the gateway unplugged from the Pi, green again when plugged back. Not done: the joystick and its press in this firmware (the probe read them; there is no recentre button).
 
 **Sensors on the table:** the left front sensor once reported 17 cm in about one reading in six until the space in front of the sensors was changed; the cause
 was not established.

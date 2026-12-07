@@ -2,7 +2,7 @@
 
 Status: draft, 2026-11-04; joystick updated 2026-12-02. The remote is an ESP32 with an ADS1115 that reads three
 potentiometers and a steering trim potentiometer, an analog joystick used as a digital one,
-and a recentre button. Cruise control is not on the remote: it is proposed on the infotainment
+and no recentre button (not built, 2026-12-07). Cruise control is not on the remote: it is proposed on the infotainment
 ([cruise_control.md](../architecture/cruise_control.md), 2026-12-05). The ESP32
 pin plan is in [remote_pinout.md](remote_pinout.md). It is powered from a slim power bank through the dev
 board's USB port, and the board's own regulator makes the 3.3 V. The battery level is
@@ -30,10 +30,10 @@ bank is tested with the remote running. See section 6 of the [README](../../READ
         │        └─────────────────────┬──────────────────────┘   └──────────┘
         │                              │ I2C
         ▼                              ▼
-  ┌───────────────────────────────────────────────────────────┐   ┌──────────┐
-  │                   ESP32 (remote control)                  │◄──│ RECENTRE │
-  │                                                           │   │ button   │
-  └────────────────────────────────────┬──────────────────────┘   └──────────┘
+  ┌───────────────────────────────────────────────────────────┐
+  │                   ESP32 (remote control)                  │
+  │                                                           │
+  └────────────────────────────────────┬──────────────────────┘
                                        │ radio link
                                        ▼
                              to the gateway board
