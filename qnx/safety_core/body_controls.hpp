@@ -1,6 +1,7 @@
 /* The lights and the horn (C++17, no operating system calls): the driver's switches at the remote in, what the vehicle is to light and sound out. The joystick is
- * momentary, so the core keeps the state: a push up or down switches that turn indicator on or off (and the other one off), a push forward the low beam, a pull
- * back the high beam; the horn sounds while the joystick is pressed. A switch held when the remote is first heard counts as no push.
+ * momentary, so the core keeps the state: a push up or down switches that turn indicator on or off (and the other one off), a push forward the low beam; the horn
+ * sounds while the joystick is pressed. A pull back works the high beam two ways: with the low beam on, it switches the high beam on or off (it stays); with the low beam off,
+ * the high beam is lit only while the stick is held back (a flash). Switching the low beam off puts a latched high beam out. A switch held when the remote is first heard counts as no push.
  * Without current demands from the remote the indicators, the horn and the high beam are off; the low beam stays as it was, so that a lost link at night does not
  * leave the vehicle dark. The hazard lights are not here: they are the command's flag (control_logic.hpp). */
 #ifndef SDV_CORE_BODY_CONTROLS_HPP
@@ -19,6 +20,7 @@ public:
 
 private:
     bool heard_ = false;
+    bool highLatched_ = false;   // the high beam was switched on with the low beam on
     uint8_t buttons_ = 0U;   // as last heard
     uint8_t body_ = 0U;      // what is switched on
 };

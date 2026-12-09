@@ -11,6 +11,7 @@ void BodyControls::apply(const Region& region, uint64_t nowMs, DriveCommand& com
     if (!current) {
         heard_ = false;
         body_ = static_cast<uint8_t>(body_ & kBodyLowBeam);
+        highLatched_ = false;
         command.body = body_;
         return;
     }
@@ -26,9 +27,14 @@ void BodyControls::apply(const Region& region, uint64_t nowMs, DriveCommand& com
     if ((pushed & kButtonJoyForward) != 0U) {
         body_ = static_cast<uint8_t>(body_ ^ kBodyLowBeam);
     }
-    if ((pushed & kButtonJoyBack) != 0U) {
-        body_ = static_cast<uint8_t>(body_ ^ kBodyHighBeam);
+    const bool lowBeamOn = (body_ & kBodyLowBeam) != 0U;
+    if (!lowBeamOn) {
+        highLatched_ = false;
+    } else if ((pushed & kButtonJoyBack) != 0U) {
+        highLatched_ = !highLatched_;
     }
+    const bool highBeamOn = lowBeamOn ? highLatched_ : ((remote.buttons & kButtonJoyBack) != 0U);   // low beam off: only while the stick is held back
+    body_ = static_cast<uint8_t>((body_ & static_cast<uint8_t>(~kBodyHighBeam)) | (highBeamOn ? kBodyHighBeam : 0U));
     body_ = static_cast<uint8_t>(body_ & static_cast<uint8_t>(~kBodyHorn));
     if ((remote.buttons & kButtonHorn) != 0U) {
         body_ = static_cast<uint8_t>(body_ | kBodyHorn);

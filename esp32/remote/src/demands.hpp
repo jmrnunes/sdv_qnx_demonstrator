@@ -16,6 +16,7 @@ struct Demands {
     bool rally = false;
     uint8_t joystick = 0;      // the push not yet sent as long as one lasts: a sim::kButtonJoy bit
     uint32_t joystickAtMs = 0; // when it was made
+    uint8_t joystickHeld = 0;  // the sim::kButtonJoy bit of a push held for as long as the stick is held: back, for the high beam's flash
 };
 
 }  // namespace sdv::remote

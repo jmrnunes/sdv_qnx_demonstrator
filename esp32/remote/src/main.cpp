@@ -118,7 +118,7 @@ void sendDemands(uint32_t nowMs)
     frame.payload[1] = asked.brakePct;
     frame.payload[2] = static_cast<uint8_t>(asked.steeringPct);
     frame.payload[3] = asked.gear;
-    const uint8_t joystick = ((nowMs - demands.joystickAtMs) < kPushMs) ? demands.joystick : static_cast<uint8_t>(0);
+    const uint8_t joystick = static_cast<uint8_t>((((nowMs - demands.joystickAtMs) < kPushMs) ? demands.joystick : static_cast<uint8_t>(0)) | demands.joystickHeld);   // a push lasts a while; a held back also as long as the stick is
     frame.payload[5] = static_cast<uint8_t>(demands.trimPct);   // the trim is not part of any test: it goes as the driver has it
     frame.payload[4] = static_cast<uint8_t>((asked.hazard ? sim::kButtonHazard : 0) | (demands.horn ? sim::kButtonHorn : 0) | (asked.rally ? sim::kButtonRally : 0) | joystick);
 

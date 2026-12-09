@@ -39,7 +39,7 @@ int Average::value() const
 
 int steeringPct(int raw, bool& ok)
 {
-    ok = within(raw, kSteeringRightEnd, kSteeringLeftEnd);
+    ok = raw >= kSteeringWireOff;
     if (!ok) {
         return 0;
     }

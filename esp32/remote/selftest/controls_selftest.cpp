@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "control_mapping.hpp"
+#include "joystick.hpp"
 #include "link_watch.hpp"
 #include "status_led_color.hpp"
 
@@ -32,6 +33,75 @@ void testSteering()
     steeringPct(4800, ok);
     check(!ok, "steering: 0.6 V, what a wire off reads, is out of range and is not steering");
     check((steeringPct(0, ok) == 0) && !ok, "steering: zero volts is out of range");
+    check((steeringPct(5318, ok) == 100) && ok, "steering: past the right end (1258 counts) stays at +100");
+    check((steeringPct(kSteeringLeftEnd + 2110, ok) == -100) && ok, "steering: past the left end (2110 counts) stays at -100");
+    check((steeringPct(kSteeringWireOff, ok) == 100) && ok, "steering: the wire-off limit itself is still a reading");
+}
+
+void testJoystick()
+{
+    constexpr int kRestX = 1925;
+    constexpr int kRestY = 1855;
+    Joystick stick;
+    uint32_t now = 1000;
+    /* Holds a reading for `ms` in steps of 10 ms and collects the pushes given. */
+    const auto hold = [&](int x, int y, uint32_t ms, int& pushes, JoyPush& last) {
+        for (uint32_t t = 0; t <= ms; t += 10) {
+            const JoyPush p = stick.update(x, y, now + t);
+            if (p != JoyPush::None) {
+                ++pushes;
+                last = p;
+            }
+        }
+        now += ms + 10;
+    };
+    int pushes = 0;
+    JoyPush last = JoyPush::None;
+    hold(kRestX, kRestY, 500, pushes, last);
+    check(pushes == 0, "joystick: at rest there is no push");
+    hold(4095, kRestY, 1000, pushes, last);
+    check((pushes == 1) && (last == JoyPush::LeftBlinker), "joystick: X pushed high is one push, the left blinker, however long it is held");
+    hold(kRestX, kRestY, 100, pushes, last);
+    pushes = 0;
+    hold(0, kRestY, 500, pushes, last);
+    check((pushes == 1) && (last == JoyPush::RightBlinker), "joystick: X pushed low is the right blinker");
+    hold(kRestX, kRestY, 100, pushes, last);
+    pushes = 0;
+    hold(kRestX, 4095, 500, pushes, last);
+    check((pushes == 1) && (last == JoyPush::LowBeam), "joystick: Y pushed high is the low beam");
+    hold(kRestX, kRestY, 100, pushes, last);
+    pushes = 0;
+    hold(kRestX, 0, 500, pushes, last);
+    check((pushes == 1) && (last == JoyPush::HighBeam), "joystick: Y pushed low is the high beam");
+    hold(kRestX, kRestY, 100, pushes, last);
+    pushes = 0;
+    hold(4095, kRestY, 20, pushes, last);
+    hold(kRestX, kRestY, 100, pushes, last);
+    check(pushes == 0, "joystick: a glitch shorter than the hold time is no push");
+    pushes = 0;
+    hold(4095, 4095, 500, pushes, last);
+    check(pushes == 0, "joystick: both axes pushed at once (a diagonal, or a stick not connected) is no push");
+    hold(kRestX, kRestY, 100, pushes, last);
+    pushes = 0;
+    hold(4095, kRestY, 200, pushes, last);
+    hold(2700, kRestY, 200, pushes, last);   // part of the way back, still beyond the rest band
+    hold(4095, kRestY, 200, pushes, last);
+    check(pushes == 1, "joystick: a movement is over only when the stick is back at rest, so a stick not let go gives no second push");
+    hold(kRestX, kRestY, 100, pushes, last);
+    hold(4095, kRestY, 200, pushes, last);
+    check(pushes == 2, "joystick: after the rest, the same push counts again");
+    /* held(): the zone the stick is in, for as long as it is there */
+    hold(kRestX, kRestY, 100, pushes, last);
+    check(stick.held() == JoyPush::None, "joystick: at rest nothing is held");
+    stick.update(kRestX, 0, now);
+    check(stick.held() == JoyPush::None, "joystick: a stick only just pulled back is not held yet");
+    for (uint32_t t = 10; t <= 300; t += 10) {
+        stick.update(kRestX, 0, now + t);
+    }
+    check(stick.held() == JoyPush::HighBeam, "joystick: pulled back and kept there, the high beam is held, long after the push was given");
+    stick.update(kRestX, kRestY, now + 400);
+    check(stick.held() == JoyPush::None, "joystick: let go, nothing is held");
+    now += 500;
 }
 
 void testTrim()
@@ -180,6 +250,7 @@ void testLedColours()
 int main()
 {
     testSteering();
+    testJoystick();
     testTrim();
     testPedal();
     testGear();

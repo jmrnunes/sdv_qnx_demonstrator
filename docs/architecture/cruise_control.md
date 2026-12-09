@@ -43,14 +43,15 @@ pitch there is, below the threshold; the motion sensor tilted by hand shows both
 
 ## 4. Lights, indicators and horn
 
-The remote's joystick is momentary; the safety core keeps the state (`qnx/safety_core/body_controls.hpp`) and tells the vehicle in the drive command
+The remote's joystick is momentary (the back pull is sent for as long as the stick is held back, for the flash); the safety core keeps the state (`qnx/safety_core/body_controls.hpp`) and tells the vehicle in the drive command
 ([link frame](link_frame.md)).
 
 | Joystick | Does |
 |---|---|
 | up, down | that turn indicator on or off, and the other off |
 | forward | low beam on or off |
-| back | high beam on or off |
+| back, low beam on | high beam on or off (it stays) |
+| back, low beam off | high beam only while the stick is held back (a flash); switching the low beam off puts a latched high beam out |
 | press | horn while held (the bench vehicle has none) |
 
 Without current remote data: indicators, horn and high beam off; the low beam stays as it was.

@@ -29,6 +29,7 @@ constexpr int kTrimLeftEnd = 0;             // full left
 constexpr int kTrimRightEnd = 26336;        // 3.292 V, full right
 constexpr int kTrimDeadPct = 3;
 
+constexpr int kSteeringWireOff = 5000;      // 0.625 V: below this the steering is not read (a wire off reads about 0.6 V); the wheel has no stop, so any reading past an end is full lock
 constexpr int kSteeringDeadPct = 3;         // around the centre the steering reads zero
 constexpr int kPedalDeadPct = 5;            // around the rest the pedal asks for nothing
 constexpr int kSpanMargin = 1200;           // 0.15 V: a reading farther beyond an end than this is not a reading of that control (a wire off reads about 0.6 V)
@@ -49,7 +50,7 @@ private:
     size_t next_ = 0;
 };
 
-/* Steering, -100 full left to +100 full right. `ok` is false for a reading outside what the control can give; the result is then 0. */
+/* Steering, -100 full left to +100 full right; a reading past either end stays at the full value. `ok` is false for a reading below `kSteeringWireOff`; the result is then 0. */
 int steeringPct(int raw, bool& ok);
 
 /* The steering trim, -100 full left to +100 full right of its travel (how much of the steering it is worth is the safety core's to decide). Every reading is a

@@ -1412,12 +1412,24 @@ void testBodyControls()
     check(with(kButtonJoyForward) == 0U, "body: a switch held when the remote is first heard is no push");
     with(0U);
     check((with(kButtonJoyForward) == kBodyLowBeam) && (with(kButtonJoyForward) == kBodyLowBeam) && (with(0U) == kBodyLowBeam), "body: a push forward switches the low beam on, once however long it lasts");
-    check((with(kButtonJoyBack) == (kBodyLowBeam | kBodyHighBeam)) && (with(0U) == (kBodyLowBeam | kBodyHighBeam)), "body: a pull back switches the high beam on");
+    check((with(kButtonJoyBack) == (kBodyLowBeam | kBodyHighBeam)) && (with(kButtonJoyBack) == (kBodyLowBeam | kBodyHighBeam)) && (with(0U) == (kBodyLowBeam | kBodyHighBeam)),
+          "body: with the low beam on, a pull back switches the high beam on, and it stays when the stick is let go");
+    check((with(kButtonJoyBack) == kBodyLowBeam) && (with(0U) == kBodyLowBeam), "body: with the low beam on, the next pull back switches it off");
+    with(kButtonJoyBack);
+    with(0U);
     check(with(kButtonJoyUp) == (kBodyLowBeam | kBodyHighBeam | kBodyLeftIndicator), "body: a push up switches an indicator on");
     with(0U);
     check(with(kButtonJoyDown) == (kBodyLowBeam | kBodyHighBeam | kBodyRightIndicator), "body: a push down switches the other on, and the first off");
     with(0U);
     check(with(kButtonJoyDown) == (kBodyLowBeam | kBodyHighBeam), "body: the same push again switches it off");
+    check(with(kButtonJoyForward) == 0U, "body: the low beam switched off puts a latched high beam out");
+    with(0U);
+    check((with(kButtonJoyBack) == kBodyHighBeam) && (with(kButtonJoyBack) == kBodyHighBeam), "body: with the low beam off, the high beam is lit while the stick is held back");
+    check(with(0U) == 0U, "body: and out when the stick is let go (a flash)");
+    check(with(kButtonJoyForward) == kBodyLowBeam, "body: the low beam on again, and the high beam stays off");
+    with(0U);
+    with(kButtonJoyBack);
+    with(0U);
     check((with(kButtonHorn) & kBodyHorn) != 0U, "body: the horn sounds while the joystick is pressed");
     check((with(0U) & kBodyHorn) == 0U, "body: and stops with it");
     with(kButtonJoyUp);
