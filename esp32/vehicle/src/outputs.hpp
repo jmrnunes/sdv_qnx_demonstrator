@@ -17,6 +17,14 @@ public:
     void apply(const sdv::sim::DriveCommand& command, bool alone, char gear, uint32_t nowMs);
     void servos(bool on);
     bool servosOn() const { return servos_; }
+    /* How far either side of the middle (microseconds of pulse) a full steering demand moves each servo; the middle is 1500. Kept inside 100 to 900. */
+    void setServoTravel(int frontUs, int rearUs);
+    /* The pulse (microseconds) at which each servo's wheels point straight; 1500 until it is measured. Kept inside 1000 to 2000. */
+    void setServoMiddle(int frontUs, int rearUs);
+    int frontMiddleUs() const { return frontMiddleUs_; }
+    int rearMiddleUs() const { return rearMiddleUs_; }
+    int frontTravelUs() const { return frontTravelUs_; }
+    int rearTravelUs() const { return rearTravelUs_; }
 
 private:
     void light(uint8_t channel, uint16_t counts);
@@ -24,6 +32,10 @@ private:
     Pca9685& pca_;
     uint16_t written_[kPcaChannels] = {};
     bool servos_ = false;
+    int frontMiddleUs_ = 1625;   // where the wheels point straight on the truck, front and rear (found with the trim at its end, 2026-12-09)
+    int rearMiddleUs_ = 1625;
+    int frontTravelUs_ = 500;    // either side of the middle, for finer steering; checked on the truck by driving, the end stops of the linkage are not measured
+    int rearTravelUs_ = 500;
 };
 
 }  // namespace sdv::vehicle

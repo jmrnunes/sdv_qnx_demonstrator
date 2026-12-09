@@ -32,6 +32,39 @@ Axes of the motion sensor: x forward, y left, z up. Rates follow the right-hand 
 The signs of the roll and pitch angles are **not decided**. Proposed, and what the injector board and the attitude screen do today: roll positive right side down,
 pitch positive nose up. A pitch rate about y is positive nose down, the opposite sign to that pitch angle.
 
+## Scale conversion
+
+The truck is a 1:12 model of the notional vehicle (`kModelLengthScale` = 12, measured: wheelbase 0.35 m against 4.2 m). **Everything the vehicle sends to the
+gateway is the value as if it came from the real vehicle.** The conversion is done on the vehicle; the gateway and the safety core receive full-size values and
+do no scaling. Time is not scaled: a second on the truck is a second on the notional vehicle.
+
+| Quantity | Sent as | Why |
+|---|---|---|
+| lengths and distances (the ultrasonic corners) | times 12 | a length of the model is 12 lengths of the vehicle |
+| speed | times 12 | a length per second, and the second is the same |
+| acceleration, **gravity removed first** | times 12 | a length per second squared; see below |
+| gravity | unchanged, 1 g | gravity is not a property of the model; a tilt stays the same tilt |
+| angles (steering, roll, pitch) and angular rates | unchanged | a turn of the model is a turn of the vehicle |
+| battery, temperature, gear | unchanged | not geometry |
+
+**Why the acceleration is times 12.** A turn of radius R at speed v has the lateral acceleration v² / R. Scaling the model up multiplies both v and R by 12, so the
+acceleration is multiplied by 144 / 12 = 12. A worked case:
+
+| | Speed | Radius | Lateral acceleration |
+|---|---|---|---|
+| the notional vehicle | 24 km/h = 6.67 m/s | 12 m | 3.70 m/s² = 0.378 g |
+| the truck | 2 km/h = 0.556 m/s | 1 m | 0.309 m/s² = 0.0315 g |
+
+The first is exactly 12 times the second. The same relation holds along the vehicle (speeding up and braking).
+
+**Why the gravity is removed before the scale.** The motion sensor measures gravity too, 1 g whichever way the truck points. If it were multiplied by 12 as well,
+a tilt of 5 degrees (0.087 g, 0.85 m/s²) would read as 10.3 m/s², and the safety core would take a slope for hard braking. So the vehicle takes the gravity out (a slow
+estimate of what stays in the readings), and only what is left is scaled; the tilt is sent as roll and pitch, unchanged.
+
+Where it is done: the speed and the accelerations in `esp32/vehicle/src/motion_measure.cpp` and the vehicle's firmware, the distances where the ultrasonic readings are
+turned into the state frame. All of them use `kModelLengthScale` from [`config/calibration_values.hpp`](../../config/calibration_values.hpp), generated from the table
+above, so a different model scale is one edit of the table.
+
 ## What to measure, in order
 
 | Step | Values | How |

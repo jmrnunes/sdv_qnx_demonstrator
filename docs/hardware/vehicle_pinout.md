@@ -77,6 +77,9 @@ spare and are broken out to a header. If more outputs are needed, sharing the
 ultrasonic trigger line between diagonal sensors (front left with rear right, front
 right with rear left) frees two more.
 
+On the truck the front pair was fitted crossed: the sensor on the "front right" connector (18, 34) is on the vehicle's left and the one on the "front left" connector
+(19, 35) on its right. The firmware (`esp32/vehicle/src/sensors.cpp`) swaps them, so a corner's name there is where the sensor is on the vehicle. Checked on the truck on 2026-12-08: a hand in front of the left sensor changed "front L" and left "front R" alone.
+
 ## 3. By device
 
 | Device | Interface | ESP32 pins | Other connections |
@@ -106,16 +109,16 @@ Pico, so its pins are on the Pico and are assigned with the Pico firmware.
 |---|---|
 | 0 | right blinker, front and rear LEDs (two plugs) |
 | 1 | left blinker, front and rear LEDs (two plugs) |
-| 2 | brake and rear presence (one channel: dimmed = presence, full = brake) |
-| 3 | low beam; dimmed it is also the front presence light |
+| 2 | brake and rear light (full when braking, a fifth of full while the low beam is on, otherwise off; there is no presence light, front or rear) |
+| 3 | low beam (on only when asked for) |
 | 4 | high beam |
 | 5 | front fog (four white LEDs) and rear fog (two red LEDs) on the same channel |
 | 6 | reverse |
 | 7, 8, 9 | cabin RGB LED (red, green, blue) |
 | 10, 11 | spare plugs, one LED each |
-| 13 | rear steering servo |
-| 14 | Park lock servo |
-| 15 | front steering servo |
+| 13 | Park lock servo (free on the truck, 2026-12-08) |
+| 14 | rear steering servo (where it is plugged in on the truck, 2026-12-08; wheels straight at 1625 us, travel +-500 us, as the front: measured on the truck, 2026-12-09) |
+| 15 | front steering servo (wheels straight at 1625 us, travel +-500 us: measured on the truck, 2026-12-09) |
 
 The channel numbers are labels. Any channel behaves the same, so they can change
 as long as the board connectors and the firmware agree. This table matches the LED carrier

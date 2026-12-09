@@ -11,26 +11,29 @@ namespace sdv::vehicle {
 
 namespace {
 
-constexpr uint8_t kFrontLeft = 0;
-constexpr uint8_t kFrontRight = 1;
-constexpr uint32_t kQuietMs = 20;       // between two corners, so that one does not hear the other's echo
+constexpr uint32_t kSlotMs = 25;        // one corner every slot: a corner does not hear another's echo, and each is read every 100 ms
 constexpr uint32_t kCurrentMs = 500;
 constexpr uint32_t kStackBytes = 3072;
 
-std::atomic<uint32_t> leftMm{0};
-std::atomic<uint32_t> rightMm{0};
-std::atomic<uint32_t> readAtMs{0};   // when both had last been read; 0: never
+std::array<std::atomic<uint32_t>, kCorners> rangeMm{};
+std::atomic<uint32_t> readAtMs{0};   // when all four had last been read; 0: never
 
 void run(void* /*unused*/)
 {
-    MiddleRange left;
-    MiddleRange right;
+    std::array<MiddleRange, kCorners> filters;
+    std::array<uint32_t, kCorners> readAt{};
+    TickType_t last = xTaskGetTickCount();
+    uint8_t corner = 0;
     for (;;) {
-        leftMm.store(left.add(readRangeMm(kFrontLeft)));
-        vTaskDelay(pdMS_TO_TICKS(kQuietMs));
-        rightMm.store(right.add(readRangeMm(kFrontRight)));
-        readAtMs.store(millis());
-        vTaskDelay(pdMS_TO_TICKS(kQuietMs));
+        rangeMm[corner].store(filters[corner].add(readRangeMm(corner)));
+        readAt[corner] = millis();
+        uint32_t oldest = readAt[0];
+        for (const uint32_t at : readAt) {
+            oldest = ((at == 0) || (at < oldest)) ? at : oldest;
+        }
+        readAtMs.store(oldest);   // zero until every corner has been read once
+        corner = static_cast<uint8_t>((corner + 1U) % kCorners);
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(kSlotMs));
     }
 }
 
@@ -45,8 +48,19 @@ FrontRanges frontRanges(uint32_t nowMs)
 {
     FrontRanges out;
     const uint32_t at = readAtMs.load();
-    out.leftMm = leftMm.load();
-    out.rightMm = rightMm.load();
+    out.leftMm = rangeMm[0].load();
+    out.rightMm = rangeMm[1].load();
+    out.current = (at != 0) && ((nowMs - at) <= kCurrentMs);
+    return out;
+}
+
+AllRanges allRanges(uint32_t nowMs)
+{
+    AllRanges out;
+    const uint32_t at = readAtMs.load();
+    for (size_t corner = 0; corner < kCorners; ++corner) {
+        out.mm[corner] = rangeMm[corner].load();
+    }
     out.current = (at != 0) && ((nowMs - at) <= kCurrentMs);
     return out;
 }

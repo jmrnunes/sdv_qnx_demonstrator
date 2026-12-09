@@ -20,8 +20,10 @@ struct Ranger {
     uint8_t trigger;
     uint8_t echo;
 };
-constexpr std::array<Ranger, kCorners> kRangers{{{19, 35}, {18, 34}, {25, 36}, {23, 39}}};
-constexpr uint32_t kEchoTimeoutUs = 30000;
+/* In the order of kCornerNames. The front pair was fitted crossed on the truck: the sensor on the board's "front right" connector (18, 34) sits on the left of the
+   vehicle and the one on "front left" (19, 35) on the right (docs/hardware/vehicle_pinout.md), so the pins are listed swapped. */
+constexpr std::array<Ranger, kCorners> kRangers{{{18, 34}, {19, 35}, {25, 36}, {23, 39}}};
+constexpr uint32_t kEchoTimeoutUs = 20000;   // 3.4 m there and back: a reading must fit its 25 ms slot in the ranger task
 
 template <size_t N>
 bool readRegisters(TwoWire& bus, uint8_t address, uint8_t reg, std::array<uint8_t, N>& out)

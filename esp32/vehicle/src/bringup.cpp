@@ -35,7 +35,7 @@ struct Servo {
     const char* name;
     uint8_t channel;
 };
-constexpr std::array<Servo, 3> kServos{{{"rear", 13}, {"park", 14}, {"front", 15}}};
+constexpr std::array<Servo, 3> kServos{{{"park", 13}, {"rear", 14}, {"front", 15}}};
 
 enum class Glow : uint8_t { Off, On, Dim, Blink };
 

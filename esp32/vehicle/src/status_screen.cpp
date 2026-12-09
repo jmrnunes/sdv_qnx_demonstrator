@@ -13,7 +13,7 @@ constexpr uint8_t kTilesAcross = 16;
 constexpr uint8_t kLineHeight = 12;
 constexpr uint32_t kBusHz = 400000;
 
-U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
+U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R2, U8X8_PIN_NONE);   // turned half a turn: the display is mounted upside down on the truck
 
 }  // namespace
 

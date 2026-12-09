@@ -293,23 +293,29 @@ void drive(uint32_t nowMs)
 
 void sendState(uint32_t nowMs, uint32_t period)
 {
-    const bool withDrive = (period % 2) == 0;
+    /* The radio loses the vehicle's frames above about 60 a second (measured on 2026-12-08: 83 a second lost them every few seconds, 58 did not in four minutes).
+       Motion goes in every period, the state (distances and speed, which the ultrasonic task renews every 40 ms) every second period and the drive state every fourth:
+       58 frames a second. */
+    const bool withState = (period % 2) == 0;
+    const bool withDrive = (period % 4) == 1;
     inject::Inputs inputs;
     const bool faulty = injection(nowMs, inputs);
-    const FrontRanges front = frontRanges(nowMs);
-    frames::Frame state = model.state(nowMs);
-    sentFrontMm = {fullSizeMm(front.leftMm), fullSizeMm(front.rightMm)};
-    frames::putLe16(state.payload.data(), static_cast<uint16_t>(sentFrontMm[0]));
-    frames::putLe16(state.payload.data() + 2, static_cast<uint16_t>(sentFrontMm[1]));
-    frames::putLe16(state.payload.data() + 4, sim::kNothingThereMm);
-    frames::putLe16(state.payload.data() + 6, sim::kNothingThereMm);
-    if (!front.current) {
-        state.payload[10] = 0;   // the distances are old: say so
+    if (withState) {
+        const FrontRanges front = frontRanges(nowMs);
+        frames::Frame state = model.state(nowMs);
+        sentFrontMm = {fullSizeMm(front.leftMm), fullSizeMm(front.rightMm)};
+        frames::putLe16(state.payload.data(), static_cast<uint16_t>(sentFrontMm[0]));
+        frames::putLe16(state.payload.data() + 2, static_cast<uint16_t>(sentFrontMm[1]));
+        frames::putLe16(state.payload.data() + 4, sim::kNothingThereMm);
+        frames::putLe16(state.payload.data() + 6, sim::kNothingThereMm);
+        if (!front.current) {
+            state.payload[10] = 0;   // the distances are old: say so
+        }
+        if (faulty) {
+            sim::reportFaults(inputs, period, true, state);
+        }
+        send(state, nowMs);
     }
-    if (faulty) {
-        sim::reportFaults(inputs, period, true, state);
-    }
-    send(state, nowMs);
 
     sim::Motion motion = model.motion(nowMs);
     if (realMotion && !measured(motion)) {

@@ -35,7 +35,7 @@ bool readBatteryVolts(TwoWire& bus, float& volts);
 constexpr uint8_t kCorners = 4;
 extern const std::array<const char*, kCorners> kCornerNames;   // front left, front right, rear left, rear right
 void startRangers();
-/* Distance at a corner in mm, or 0 if no echo came back within 5 m. Takes up to 30 ms. */
+/* Distance at a corner in mm, or 0 if no echo came back within 3.4 m. Takes up to 20 ms. */
 uint32_t readRangeMm(uint8_t corner);
 
 }  // namespace sdv::vehicle

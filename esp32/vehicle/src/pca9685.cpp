@@ -89,7 +89,7 @@ bool Pca9685::set(uint8_t channel, uint16_t counts)
 
 bool Pca9685::pulse(uint8_t channel, uint16_t micros)
 {
-    return set(channel, static_cast<uint16_t>((static_cast<uint32_t>(micros) * kPcaFull) / kPeriodUs));
+    return set(channel, static_cast<uint16_t>(((static_cast<uint32_t>(micros) * kPcaFull) + (kPeriodUs / 2U)) / kPeriodUs));   // rounded to the nearest count, not down
 }
 
 void Pca9685::allOff()
