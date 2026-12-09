@@ -26,7 +26,13 @@ bool radioStart(ReceiveHandler onReceive)
     handler = onReceive;
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
-    if (esp_wifi_set_channel(kRadioChannel, WIFI_SECOND_CHAN_NONE) != ESP_OK) {
+    /* The Wi-Fi modem's default power save puts the radio to sleep and wakes it in a cycle of its own: sends then fail or wait and frames arrive late and in bunches
+       (the gateway counted 3 in 4 of the safety core's commands as not sent on 2026-12-08). ESP-NOW needs the radio awake all the time. */
+    if (esp_wifi_set_ps(WIFI_PS_NONE) != ESP_OK) {
+        return false;
+    }
+    /* The channel is fixed with the promiscuous mode on, the way that sets it whatever the board did before. */
+    if ((esp_wifi_set_promiscuous(true) != ESP_OK) || (esp_wifi_set_channel(kRadioChannel, WIFI_SECOND_CHAN_NONE) != ESP_OK) || (esp_wifi_set_promiscuous(false) != ESP_OK)) {
         return false;
     }
     if (esp_now_init() != ESP_OK) {
