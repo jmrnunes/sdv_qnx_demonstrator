@@ -36,6 +36,9 @@
  * Step F, inertia on the throttle (traction.hpp, coastDown): let off, the duty falls at most kCoastDownPctPerS instead of at once, so the wheels slow gradually;
  * more throttle still acts at once. Brake, another gear, a change between D and R, or on its own: off at once, as before.
  *
+ * Step G, the motor's rpm in the drive part, from the wheel speed through the gearbox (speed_sensor.hpp, motorRpm). The motor's temperature is not measured
+ * and the lights are not fed back (the truck only obeys the commands): both stay 0.
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
@@ -265,12 +268,13 @@ frames::Frame statePart(uint32_t nowMs)
     return f;
 }
 
-/* The drive part: the engaged gear, motor speed (not measured: 0), the gauge, motor temperature (not measured: 0), lights (not reported yet: 0), the battery's warnings. */
+/* The drive part: the engaged gear, motor speed (from the wheel speed through the gearbox, speed_sensor.hpp), the gauge, motor temperature (not measured: 0),
+ * lights (0: the remote and the core command them, the truck only obeys and gives no feedback), the battery's warnings. */
 frames::Frame drivePart(uint32_t nowMs)
 {
     frames::Frame f = sim::vehicleDrive(nowMs);
     f.payload[0] = engagedGear;
-    frames::putLe16(f.payload.data() + 1, 0);
+    frames::putLe16(f.payload.data() + 1, sdv::vehicle::motorRpm(wheelSpeedMps));
     f.payload[3] = gauge.percent();
     f.payload[4] = 0;
     f.payload[5] = 0;
@@ -450,7 +454,7 @@ void setup()
     screenOk = screen.begin(Wire) && screen.startTask();
     float volts = 0.0F;
     const bool batteryOk = sdv::vehicle::readBatteryVolts(Wire, volts);
-    Serial.printf("vehicle: step F (radio, lights, steering servos, motor, speed, battery, corners, motion, display, brake, throttle inertia), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s, display %s%s\n",
+    Serial.printf("vehicle: step G (radio, lights, steering servos, motor, speed, battery, corners, motion, display, brake, throttle inertia, rpm in the frame), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s, display %s%s\n",
                   pcaOk ? "ok" : "MISSING", speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen", batteryOk ? "ok" : "MISSING", static_cast<double>(volts),
                   rangersOk ? "ok" : "FAILED", motionOk ? "ok" : "MISSING", screenOk ? "ok" : "MISSING", storedEmpty ? ", pack was found EMPTY before this restart" : "");
 }

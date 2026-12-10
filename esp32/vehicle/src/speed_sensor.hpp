@@ -16,6 +16,7 @@ namespace sdv::vehicle {
 constexpr int kShaftCounts = 4096;            // a turn
 constexpr float kSensorToWheel = 0.385F;      // wheel turns per sensor turn: 10 wheel turns under the motor gave 25.96 sensor turns, 4 by hand 10.33 (2026-12-09); to tune on the ground
 constexpr float kWheelPerimeterM = 0.34F;     // measured by Jorge, 2026-12-08
+constexpr float kSensorToMotor = 3.8F;        // motor turns per sensor turn (Jorge, 2026-12-10)
 
 /* The step from one reading to the next, in counts, taking the shorter way round the turn. */
 inline int unwrapStep(int previous, int now)
@@ -59,6 +60,15 @@ inline float sampleSpeed(int step, uint32_t elapsedUs, int8_t& direction)
         direction = sign;
     }
     return (speed > kMaxSample) ? kMaxSample : ((speed < -kMaxSample) ? -kMaxSample : speed);
+}
+
+/* The motor's speed in rpm (its size; the truck has no sensor on the motor itself) from the wheel speed, through the gearbox: the wheel's turns back to the
+ * sensor's, times kSensorToMotor. */
+inline uint16_t motorRpm(float wheelMps)
+{
+    const float sensorTurnsPerS = ((wheelMps < 0.0F) ? -wheelMps : wheelMps) / (kSensorToWheel * kWheelPerimeterM);
+    const float rpm = sensorTurnsPerS * 60.0F * kSensorToMotor;
+    return (rpm >= 65535.0F) ? static_cast<uint16_t>(65535) : static_cast<uint16_t>(rpm + 0.5F);
 }
 
 #ifdef ARDUINO

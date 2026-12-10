@@ -38,6 +38,11 @@ int main()
     check((direction == -1) && (sampleSpeed(-20, 800, direction) < 0.0F), "after passing near 0 the new direction is believed");
     check(std::fabs(sampleSpeed(2000, 800, direction)) == 200.0F, "clamped to 200");
     check(sampleSpeed(5, 0, direction) == 0.0F, "no time: 0, not a division by zero");
+    const float oneSensorTurnPerS = 0.385F * 0.34F;   // wheel m/s
+    check(motorRpm(oneSensorTurnPerS) == 228, "one sensor turn a second is 60 sensor rpm, 228 at the motor (3.8 to 1)");
+    check(motorRpm(-oneSensorTurnPerS) == 228, "backward: the same size");
+    check(motorRpm(0.0F) == 0, "standing: 0");
+    check(motorRpm(1000.0F) == 65535, "clamped to 65535");
     std::printf("%s\n", (failures == 0) ? "all checks passed" : "CHECKS FAILED");
     return (failures == 0) ? 0 : 1;
 }
