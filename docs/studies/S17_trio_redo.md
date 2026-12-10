@@ -52,4 +52,20 @@ Pass, per run:
 
 The firmware is not the cause. The fix is physical: another port, a direct laptop port, a shorter cable, or a powered hub.
 
-Next: repeat step A once the gateway board is powered properly.
+**Fixed by Jorge:** he connected the USB expander's own power supply (same port). After that the gateway board runs; the truck did not restart.
+
+**5-minute run (2026-12-10 11:01, `stepA_5min_*`): PASS.**
+
+| Link | Rate | Missing | Longest silence | Over 500 ms |
+|---|---|---|---|---|
+| remote -> truck | 32.3/s | 37 (0.39 %) | 64 ms | 0 |
+| gateway failsafe -> truck | 32.2/s | 31 (0.33 %) | 94 ms | 0 |
+| truck -> gateway | 33.1/s | 34 (0.34 %) | 101 ms (laptop clock, USB included) | 0 |
+| remote -> gateway | 32.3/s | 34 (0.35 %) | 101 ms (laptop clock) | 0 |
+
+- **Relay latency (remote frame -> failsafe command, at the truck):** median 2.0 ms, 99th percentile 11.75 ms, maximum 30.7 ms (worst 5 s window 24.5 ms).
+- **Gateway:** 9663 failsafe commands sent, none refused, no queue or USB drops.
+- **Truck:** 9794 frames sent, none refused; no restart and no safe-state entry; error code 1 throughout.
+- **Truck loop, longest gap:** 44 ms with only the radio running. Suspected: the 600-character REPORT line blocking on the serial transmit buffer. Checked in step A2.
+
+The relay figures count since the truck started, which includes the minutes before the gateway was powered.
