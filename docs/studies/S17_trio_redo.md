@@ -219,3 +219,9 @@ time the loop sets new text (3 times a second), one piece per tick. The same bui
   time since the read before, direction filtered, in the truck's own km/h times 10. On the stand (`stepE3_brake_test.txt`): 26 motor changes while braking,
   the anti-lock cap acted (down to 0), 2 short-brake pulses, no time-out, the latest backward sample -3.5 km/h of the truck. **Jorge: "braking is perfect".**
   Reads: 18602 in 15 s, 0 failed; loop gap 6 ms.
+
+## Step F: inertia on the throttle (`traction.hpp`, `coastDown`)
+
+Let off, the duty falls at most `kCoastDownPctPerS`; more throttle acts at once; brake, P, N, a change between D and R or on its own cut the motor at once.
+- **F (8045071):** 35 %/s (50 % to 0 in 1.4 s). Jorge: should take longer, 3 to 5 s.
+- **F2 (47a35cd):** 12.5 %/s (50 % to 0 in 4 s). **Jorge: "Perfect!"** Loop gap 6 ms after the flash (13 ms in the first window of F, not seen again).
