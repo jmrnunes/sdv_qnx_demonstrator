@@ -246,3 +246,14 @@ every 30 ms, as the core), `bridge_5min_*`, 300 s:
 - truck: the core's commands heard 9826 times in 295 s, 33.3/s against 33.3/s sent (the truck's "missing" counts the replaced frames and its "restarts" the
   repeats, both by design); longest silence 93 ms, none over 500 ms, no safe-state entry; the remote 0.84 % missing, longest silence 103 ms.
 On the Pi the same status shows where a stall or loss is: a long wait or missing counter at the gateway is the Pi's side.
+
+## The motor under load, and a first discharge (2026-12-10)
+
+`motorload_5min_*`: the laptop as the core with a fixed 30 % throttle in D (22 % duty, wheels at about 1 m/s on the stand), 300 s. Laptop to gateway: 16290
+frames, none missing, longest wait 35 ms. The truck heard the commands at 33.2/s, longest silence 104 ms, none over 500 ms, nothing refused. The remote's
+frames: 1.30 % missing at the gateway and 1.40 % at the truck (0.2 to 0.8 % with the motor off). Pack lowest 7.64 V. Accepted by the author for now: the
+battery is in poor shape.
+
+`discharge1_*`: the same throttle until the gauge would stop the motor. From 7.65 V (gauge 57 %) to 7.55 V (49 %) in about 10 minutes; then, at 18:29:55,
+the truck restarted (its USB dropped and came back, its uptime started again); the restart reason was lost with the port. The author has seen brownouts
+while running and puts them on the battery; to revisit with a better battery. The low point of the pack was not reached.
