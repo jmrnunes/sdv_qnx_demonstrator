@@ -170,3 +170,14 @@ reused. The corner pins moved from `sensors.cpp` to `pins.hpp`, so both readers 
 - **Truck loop, longest gap:** 5 ms.
 - **Relay latency:** median 2.0 ms, 99th percentile 14.0 ms, worst 5 s window 29.0 ms.
 - **Corners:** 1490, 2906, 161 and 23 mm (truck on its stand), all four current, 0 timeouts.
+
+## Step D4: + the motion sensor (the repository's `motion_measure` and `attitude`, unchanged)
+
+Read every period on bus 0. The motion part carries accelerations full-size with gravity removed, rates, roll, pitch, and the front angle applied from the table.
+
+**5-minute run (12:09, `stepD4_5min_*`): PASS.**
+
+- **Motion sensor:** 10,150 reads, 0 failed.
+- **Links:** failsafe -> truck 0.34 %, truck -> gateway 0.34 %, remote -> truck 0.48 %, remote -> gateway 0.47 % missing. Longest silence 97 ms; none over 500 ms; nothing refused; no restart.
+- **Truck loop, longest gap:** 5 ms.
+- **Relay latency:** median 2.0 ms, 99th percentile 10.5 ms, maximum 32.3 ms.

@@ -22,6 +22,9 @@
  * Step D3, the four ultrasonic corners (corner_rangers.hpp: a task of their own, one corner every 25 ms, the echo timed by an interrupt, no busy wait): sent
  * full-size in the state part, "nothing there" for no echo; the state's valid bit is set while all four are current.
  *
+ * Step D4, the motion sensor (motion_measure.hpp on bus 0, read every period): accelerations full-size with gravity removed, rates, roll and pitch, and the front
+ * steering angle the vehicle has applied (from the calibrated table), in the motion part of the frame. A failed reading leaves the part out of that frame.
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
@@ -36,6 +39,7 @@
 #include "frame.hpp"
 #include "golden.hpp"
 #include "link_stats.hpp"
+#include "motion_measure.hpp"
 #include "outputs.hpp"
 #include "pca9685.hpp"
 #include "pins.hpp"
@@ -105,6 +109,11 @@ sdv::vehicle::SpeedSensor speedSensor;
 bool speedOk = false;
 bool rangersOk = false;
 float wheelSpeedMps = 0.0F;   // signed, at the truck's own size, over the last window
+uint32_t speedAtMs = 1;       // when that window ended (never zero)
+sdv::vehicle::MotionMeasure motionMeasure;
+bool motionOk = false;
+uint32_t motionReads = 0;
+uint32_t motionFails = 0;
 sdv::vehicle::BatteryGauge gauge;
 Preferences store;
 bool storedEmpty = false;
@@ -202,13 +211,31 @@ frames::Frame drivePart(uint32_t nowMs)
     return f;
 }
 
+/* The motion part, read now; false if the sensor did not answer. */
+bool motionPart(uint32_t nowMs, frames::Frame& out)
+{
+    if (!motionOk) {
+        return false;
+    }
+    sim::Motion measured;
+    if (!motionMeasure.update(Wire, wheelSpeedMps, speedAtMs, measured)) {
+        ++motionFails;
+        return false;
+    }
+    ++motionReads;
+    measured.frontSteerRad = sim::frontRadians(alone ? static_cast<int8_t>(0) : command.steeringPct);   // the angle applied (straight when on its own)
+    out = sim::motionFrame(measured, nowMs);
+    return true;
+}
+
 void sendVehicleFrame(uint32_t nowMs)
 {
-    const frames::Frame none = sim::vehicleState(nowMs);   // stands for a part with no data: not marked usable, so it goes as zeros
     const frames::Frame state = statePart(nowMs);
     const frames::Frame drive = drivePart(nowMs);
-    const uint8_t parts = static_cast<uint8_t>((speedOk ? sim::kPartState : 0) | ((gauge.present() || gauge.latched()) ? sim::kPartDrive : 0));
-    frames::Frame f = sim::vehicleFrame(state, none, drive, parts);
+    frames::Frame motion = sim::vehicleState(nowMs);   // stands for the part until read: not marked usable, it goes as zeros
+    const bool haveMotion = motionPart(nowMs, motion);
+    const uint8_t parts = static_cast<uint8_t>((speedOk ? sim::kPartState : 0) | (haveMotion ? sim::kPartMotion : 0) | ((gauge.present() || gauge.latched()) ? sim::kPartDrive : 0));
+    frames::Frame f = sim::vehicleFrame(state, motion, drive, parts);
     f.timestampMs = nowMs;
     sendFrame(f);
 }
@@ -297,6 +324,7 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
     Serial.printf(" corners_mm=%lu,%lu,%lu,%lu corners_current=%d corner_timeouts=%lu", static_cast<unsigned long>(ranges.mm[0]), static_cast<unsigned long>(ranges.mm[1]),
                   static_cast<unsigned long>(ranges.mm[2]), static_cast<unsigned long>(ranges.mm[3]), ranges.current ? 1 : 0,
                   static_cast<unsigned long>(sdv::vehicle::cornerTimeouts()));
+    Serial.printf(" motion_reads=%lu motion_fails=%lu", static_cast<unsigned long>(motionReads), static_cast<unsigned long>(motionFails));
     Serial.printf(" pca=%d duty=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, traction.dutyPct(), static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
                   static_cast<unsigned>(command.errorCode));
     window.newWindow();
@@ -339,11 +367,12 @@ void setup()
         gauge = sdv::vehicle::BatteryGauge{storedEmpty};
     }
     rangersOk = sdv::vehicle::startCornerRangers();
+    motionOk = sdv::vehicle::startMotion(Wire);
     float volts = 0.0F;
     const bool batteryOk = sdv::vehicle::readBatteryVolts(Wire, volts);
-    Serial.printf("vehicle: step D3 (radio, lights, steering servos, motor, speed, battery, corners), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s%s\n",
+    Serial.printf("vehicle: step D4 (radio, lights, steering servos, motor, speed, battery, corners, motion), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s%s\n",
                   pcaOk ? "ok" : "MISSING", speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen", batteryOk ? "ok" : "MISSING", static_cast<double>(volts),
-                  rangersOk ? "ok" : "FAILED", storedEmpty ? ", pack was found EMPTY before this restart" : "");
+                  rangersOk ? "ok" : "FAILED", motionOk ? "ok" : "MISSING", storedEmpty ? ", pack was found EMPTY before this restart" : "");
 }
 
 void loop()
@@ -369,6 +398,7 @@ void loop()
     if (speedOk && ((nowMs - speedAt) >= kSpeedWindowMs)) {
         speedAt = nowMs;
         speedSensor.speed(nowMs, wheelSpeedMps);
+        speedAtMs = nowMs | 1U;
     }
     static uint32_t batteryAt = 0;
     if ((nowMs - batteryAt) >= kBatteryReadMs) {
