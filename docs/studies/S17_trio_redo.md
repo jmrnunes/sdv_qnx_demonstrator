@@ -181,3 +181,23 @@ Read every period on bus 0. The motion part carries accelerations full-size with
 - **Links:** failsafe -> truck 0.34 %, truck -> gateway 0.34 %, remote -> truck 0.48 %, remote -> gateway 0.47 % missing. Longest silence 97 ms; none over 500 ms; nothing refused; no restart.
 - **Truck loop, longest gap:** 5 ms.
 - **Relay latency:** median 2.0 ms, 99th percentile 10.5 ms, maximum 32.3 ms.
+
+## Step D5: + the display (`status_screen`). OPEN: a 29 ms stall of the vehicle's loop once a second, cause not known
+
+**With `status_screen` unchanged (12:15, `stepD5_5min_*`).** The links pass: 0.29 to 0.40 % missing, longest silence 102 ms, relay p99 11.75 ms. But the loop's longest gap is 28 to 30 ms
+in every 5 s window, against 4 to 6 ms in D4. One strip of the picture took 5.4 ms to send, the strip that also draws 8.5 ms.
+
+**`status_screen` changed (`stepD5b_5min_*`).** Drawing is now a step of its own, and the picture is sent a quarter strip at a time (about 1.3 ms a step; a whole picture
+in 33 periods, about 1 s). The links pass: 0.26 to 0.31 % missing, longest silence 95 ms, relay p99 10.25 ms. **The loop gap is unchanged: 27 to 30 ms in every window.**
+
+**What is known (diagnostic builds, not committed; patches in the working folder):**
+
+- The stall happens once a second (5 gaps over 20 ms per 5 s window), about 25 ms after a period starts, in the period's own work.
+- The draw step (clearing the picture and writing 5 lines, step 0 of 33) is the slowest display step: 3.6 to 5.5 ms measured.
+- Bus 0 runs at 400 kHz throughout. The other parts of the loop take at most: radio 1.0 ms, frame and motion 1.9 ms, outputs 1.2 ms, battery 0.3 ms, gauge 9 µs.
+- **With timing code around the display call, or around every part of the loop, the stall does not appear: the gap is 6 to 10 ms.** Without it, the stall comes back. Why the
+  timing code changes the result is not known.
+
+Not yet tried:
+- Running the display in a task of its own, at low priority, so its drawing (memory only, no bus) never holds the loop.
+- Leaving the display out of the vehicle firmware.

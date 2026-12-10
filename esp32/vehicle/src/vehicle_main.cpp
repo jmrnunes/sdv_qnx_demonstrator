@@ -25,6 +25,9 @@
  * Step D4, the motion sensor (motion_measure.hpp on bus 0, read every period): accelerations full-size with gravity removed, rates, roll and pitch, and the front
  * steering angle the vehicle has applied (from the calibrated table), in the motion part of the frame. A failed reading leaves the part out of that frame.
  *
+ * Step D5, the small display (status_screen.hpp): the pack, the speed and gear, the steering, and who commands (the core, the gateway's failsafe, or nobody). The text
+ * is set every kScreenTextPeriods; each period the display does one small piece of work (status_screen.hpp), so it never holds the loop long.
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
@@ -51,6 +54,7 @@
 #include "corner_rangers.hpp"
 #include "sim_signals.hpp"
 #include "speed_sensor.hpp"
+#include "status_screen.hpp"
 #include "traction.hpp"
 
 namespace frames = sdv::link;
@@ -66,6 +70,7 @@ constexpr uint32_t kReportMs = 5000;
 constexpr uint32_t kBus0Hz = 400000;
 constexpr uint16_t kBus0TimeoutMs = 50;
 constexpr uint32_t kSpeedWindowMs = 100;
+constexpr uint32_t kScreenTextPeriods = 10;   // the text 3 times a second; a whole picture takes 8 periods
 constexpr uint32_t kBatteryReadMs = 100;
 constexpr uint32_t kGaugeMs = 1000;           // the gauge averages over 20 s: once a second is enough
 constexpr const char* kStore = "vehicle";     // the flash keeps over a restart that the pack was found empty
@@ -160,6 +165,32 @@ void sendFrame(frames::Frame f)
     if ((n == 0) || !sdv::esp32::radioSend(raw.data(), n)) {
         ++sendRefused;
     }
+}
+
+sdv::vehicle::StatusScreen screen;
+bool screenOk = false;
+
+void updateScreen(uint32_t nowMs)
+{
+    static uint32_t periods = 0;
+    if ((periods++ % kScreenTextPeriods) == 0) {
+        sdv::vehicle::StatusScreen::Lines lines{};
+        const sdv::vehicle::BatteryStage stage = gauge.stage();
+        const char* mark = (stage == sdv::vehicle::BatteryStage::Empty) ? "OFF" : ((stage == sdv::vehicle::BatteryStage::Limited) ? "LIM" : ((stage == sdv::vehicle::BatteryStage::Low) ? "LOW" : ""));
+        snprintf(lines[0].data(), lines[0].size(), "pack %4.2fV %3u%% %s", static_cast<double>(batteryVolts), static_cast<unsigned>(gauge.percent()), mark);
+        snprintf(lines[1].data(), lines[1].size(), "speed %5.1f km/h %c", static_cast<double>(wheelSpeedMps * 3.6F), static_cast<char>(engagedGear));
+        snprintf(lines[2].data(), lines[2].size(), "full size %4.0f km/h", static_cast<double>(wheelSpeedMps * 3.6F * sdv::calibration::kModelLengthScale));
+        snprintf(lines[3].data(), lines[3].size(), "steering %+d %%", static_cast<int>(command.steeringPct));
+        if (alone) {
+            snprintf(lines[4].data(), lines[4].size(), "NO COMMAND");
+        } else {
+            snprintf(lines[4].data(), lines[4].size(), "%s T%u B%u", (command.errorCode == sim::kErrorCoreOut) ? "FAILSAFE" : "core", static_cast<unsigned>(command.throttlePct),
+                     static_cast<unsigned>(command.brakePct));
+        }
+        screen.set(lines);
+    }
+    screen.step();
+    (void)nowMs;
 }
 
 /* A corner's distance at the model's size in mm (0: no echo) as the vehicle sends it: full-size, "nothing there" for no echo. */
@@ -368,11 +399,12 @@ void setup()
     }
     rangersOk = sdv::vehicle::startCornerRangers();
     motionOk = sdv::vehicle::startMotion(Wire);
+    screenOk = screen.begin(Wire);
     float volts = 0.0F;
     const bool batteryOk = sdv::vehicle::readBatteryVolts(Wire, volts);
-    Serial.printf("vehicle: step D4 (radio, lights, steering servos, motor, speed, battery, corners, motion), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s%s\n",
+    Serial.printf("vehicle: step D5 (radio, lights, steering servos, motor, speed, battery, corners, motion, display), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s, display %s%s\n",
                   pcaOk ? "ok" : "MISSING", speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen", batteryOk ? "ok" : "MISSING", static_cast<double>(volts),
-                  rangersOk ? "ok" : "FAILED", motionOk ? "ok" : "MISSING", storedEmpty ? ", pack was found EMPTY before this restart" : "");
+                  rangersOk ? "ok" : "FAILED", motionOk ? "ok" : "MISSING", screenOk ? "ok" : "MISSING", storedEmpty ? ", pack was found EMPTY before this restart" : "");
 }
 
 void loop()
@@ -430,6 +462,7 @@ void loop()
         periodAt = nowMs;
         sendVehicleFrame(nowMs);
         actuate(alone, nowMs);
+        updateScreen(nowMs);
     }
     if ((nowMs - reportAt) >= kReportMs) {
         reportAt = nowMs;
