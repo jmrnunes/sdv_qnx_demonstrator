@@ -33,42 +33,56 @@ void SafetyCore::count(Reject reason) noexcept
     increment(shared_.counters.rejected[static_cast<size_t>(reason)]);
 }
 
-void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noexcept
+/* The vehicle's frame carries three parts; the first byte says which are usable. A part that is not is left as it was, so that it ages like a message that did not come. */
+void SafetyCore::publishVehicle(const sdv::link::Frame& frame, uint64_t nowMs) noexcept
 {
-    if (frame.type == kTypeVehicleState) {
+    const uint8_t parts = frame.payload[0];
+    if ((parts & kPartState) != 0U) {
+        const uint8_t* const data = &frame.payload[kVehicleStateOffset];
         VehicleState state;
         state.counter = frame.counter;
         state.timestampMs = frame.timestampMs;
         for (size_t corner = 0U; corner < state.cornerMm.size(); ++corner) {
-            state.cornerMm[corner] = sdv::link::getLe16(&frame.payload[corner * 2U]);
+            state.cornerMm[corner] = sdv::link::getLe16(&data[corner * 2U]);
         }
-        state.speedMmPerS = sdv::link::getLe16(&frame.payload[8]);
-        state.flags = frame.payload[10];
+        state.speedMmPerS = sdv::link::getLe16(&data[8]);
+        state.flags = data[10];
         put(&Region::vehicle, state, nowMs);
-    } else if (frame.type == kTypeVehicleDrive) {
-        DriveState drive;
-        drive.counter = frame.counter;
-        drive.timestampMs = frame.timestampMs;
-        drive.gear = frame.payload[0];
-        drive.motorRpm = sdv::link::getLe16(&frame.payload[1]);
-        drive.batteryPct = frame.payload[3];
-        drive.motorTempC = frame.payload[4];
-        drive.lights = frame.payload[5];
-        drive.warnings = frame.payload[6];
-        put(&Region::drive, drive, nowMs);
-    } else if (frame.type == kTypeVehicleMotion) {
+    }
+    if ((parts & kPartMotion) != 0U) {
+        const uint8_t* const data = &frame.payload[kVehicleMotionOffset];
         MotionState motion;
         motion.counter = frame.counter;
         motion.timestampMs = frame.timestampMs;
-        motion.validity = frame.payload[0];
+        motion.validity = data[0];
         for (size_t axis = 0U; axis < 3U; ++axis) {
-            motion.accelCmPerS2[axis] = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[1U + (axis * 2U)]));
-            motion.rateDeciDegPerS[axis] = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[7U + (axis * 2U)]));
+            motion.accelCmPerS2[axis] = static_cast<int16_t>(sdv::link::getLe16(&data[1U + (axis * 2U)]));
+            motion.rateDeciDegPerS[axis] = static_cast<int16_t>(sdv::link::getLe16(&data[7U + (axis * 2U)]));
         }
-        motion.rollDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[13]));
-        motion.pitchDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[15]));
-        motion.frontSteerDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&frame.payload[17]));
+        motion.rollDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&data[13]));
+        motion.pitchDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&data[15]));
+        motion.frontSteerDeciDeg = static_cast<int16_t>(sdv::link::getLe16(&data[17]));
         put(&Region::motion, motion, nowMs);
+    }
+    if ((parts & kPartDrive) != 0U) {
+        const uint8_t* const data = &frame.payload[kVehicleDriveOffset];
+        DriveState drive;
+        drive.counter = frame.counter;
+        drive.timestampMs = frame.timestampMs;
+        drive.gear = data[0];
+        drive.motorRpm = sdv::link::getLe16(&data[1]);
+        drive.batteryPct = data[3];
+        drive.motorTempC = data[4];
+        drive.lights = data[5];
+        drive.warnings = data[6];
+        put(&Region::drive, drive, nowMs);
+    }
+}
+
+void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noexcept
+{
+    if (frame.type == kTypeVehicle) {
+        publishVehicle(frame, nowMs);
     } else if (frame.type == kTypeRemoteDemands) {
         RemoteDemands demands;
         demands.counter = frame.counter;

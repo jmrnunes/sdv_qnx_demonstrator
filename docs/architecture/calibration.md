@@ -26,7 +26,7 @@ not exist yet:
 | accelerations: gravity removed, then times the scale, in cm/s² | gravity removed **before** scaling, or a tilt is multiplied by 12; the attitude estimate this needs is the vehicle's. Correct it for cornering and speeding up (speed × yaw rate, and the speed's change), or it reads a long curve as a lean |
 | yaw, roll and pitch rates, unchanged (0.1 degree/s) | gyroscope offset taken at standstill; accelerometer offset too, as 0.03 g on the model is 0.36 g at full size |
 | steering wheel position to front steering: `steering.wheel_table`, then to the front servo | the vehicle reports the front angle it applied |
-| rear angle from the core to the rear servo | the vehicle's own calibration, not in the table yet. Nothing measures the rear angle; a potentiometer could be added later |
+| rear angle from the core to the rear servo | `steering.wheel_table` read backwards: the rear has the front's linkage and, by eye, turns as much. Nothing measures the rear angle; a potentiometer could be added later |
 
 Axes of the motion sensor: x forward, y left, z up. Rates follow the right-hand rule about those axes; the yaw rate and the steering angles are positive to the left.
 The signs of the roll and pitch angles are **not decided**. Proposed, and what the injector board and the attitude screen do today: roll positive right side down,

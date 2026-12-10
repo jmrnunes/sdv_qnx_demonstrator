@@ -49,15 +49,17 @@ Frame vehicleFrame(uint32_t counter, uint32_t timestampMs, uint16_t speedMmPerS 
     Frame f;
     f.testTag = testTag;
     f.unit = kUnitVehicle;
-    f.type = kTypeVehicleState;
+    f.type = kTypeVehicle;
     f.counter = counter;
     f.timestampMs = timestampMs;
-    f.length = static_cast<uint8_t>(kVehicleStateLength);
+    f.length = static_cast<uint8_t>(kVehicleLength);
+    f.payload[0] = kPartState;   // the state part only: the motion and the drive state are not in these checks
+    uint8_t* const state = &f.payload[kVehicleStateOffset];
     for (size_t corner = 0; corner < 4; ++corner) {
-        sdv::link::putLe16(&f.payload[corner * 2U], static_cast<uint16_t>(1000U + corner));
+        sdv::link::putLe16(&state[corner * 2U], static_cast<uint16_t>(1000U + corner));
     }
-    sdv::link::putLe16(&f.payload[8], speedMmPerS);
-    f.payload[10] = 1U;
+    sdv::link::putLe16(&state[8], speedMmPerS);
+    state[10] = 1U;
     return f;
 }
 
@@ -230,7 +232,7 @@ void testCore()
 
     send(core, vehicleFrame(1, 100, 1234, 77U), 5000U);
     LastFrame last;
-    check(readConsistent(region.lastFrame, last, at) && (last.unit == kUnitVehicle) && (last.type == kTypeVehicleState) && (last.counter == 1U) && (last.timestampMs == 100U) && (last.testTag == 77U),
+    check(readConsistent(region.lastFrame, last, at) && (last.unit == kUnitVehicle) && (last.type == kTypeVehicle) && (last.counter == 1U) && (last.timestampMs == 100U) && (last.testTag == 77U),
           "core: the last accepted frame is published with its unit, type, counter, sender time and test tag (what the auditor joins to an injection record)");
     check(readConsistent(region.vehicle, state, at) && (state.counter == 1U) && (state.speedMmPerS == 1234U) && (state.cornerMm[3] == 1003U) && (state.flags == 1U) &&
               (at == 5000U),
@@ -708,10 +710,9 @@ void testSimNode()
             countersInOrder = countersInOrder && (f.counter == next++) && (f.timestampMs == nowMs);
         }
     }
-    check(onlyOnPeriod && (perType[kTypeVehicleState] == 33U) && (perType[kTypeRemoteDemands] == 33U) && (perType[kTypeVehicleDrive] == 17U) &&
-              (perType[kTypeVehicleMotion] == 33U),
-          "sim node: polled every millisecond for 1 s it sends 33 vehicle states, 33 motion readings, 33 remote demands and 17 drive states, only when a period ends");
-    check(countersInOrder, "sim node: one counter for the vehicle's two types and one for the remote, in order, each frame stamped with the time it was made");
+    check(onlyOnPeriod && (perType[kTypeVehicle] == 33U) && (perType[kTypeRemoteDemands] == 33U),
+          "sim node: polled every millisecond for 1 s it sends 33 vehicle frames and 33 remote demands, only when a period ends");
+    check(countersInOrder, "sim node: one counter for the vehicle and one for the remote, in order, each frame stamped with the time it was made");
 
     uint8_t raw[sdv::link::kMaxRawSize];
     sdv::sim::DriveCommand command;
@@ -1283,14 +1284,14 @@ void testInjection()
           "faults in the Pi: reported also by a core that was away; a killed core leaves a gap, a load below its priority none");
     // the counters of a run without the faults inside the Pi: a killed core starts them again from zero
     const Run onLink = runTests(sdv::injection::selectAll() & ~sdv::injection::selectGroup(sdv::injection::Group::Pi) & ~sdv::injection::selectGroup(sdv::injection::Group::Interference));
-    check((onLink.refused[at(Reject::DecodeBadCrc)] == 251U) && (onLink.refused[at(Reject::Repeated)] == 100U) && (onLink.refused[at(Reject::BadLength)] == 50U) &&
+    check((onLink.refused[at(Reject::DecodeBadCrc)] == 101U) && (onLink.refused[at(Reject::Repeated)] == 100U) && (onLink.refused[at(Reject::BadLength)] == 50U) &&
               (onLink.refused[at(Reject::UnknownType)] == 50U) && (onLink.refused[at(Reject::Old)] == 33U) &&
-              (onLink.refused[at(Reject::Late)] == 100U) && (onLink.restarts == 0U) && (onLink.missing == 1394U),
-          "the faults on the link: the core refused 251 damaged, 100 repeated, 50 short, 50 unknown, 33 replayed and 100 late frames, took none for a restart, and counted 1394 missing");
+              (onLink.refused[at(Reject::Late)] == 100U) && (onLink.restarts == 0U) && (onLink.missing == 837U),
+          "the faults on the link: the core refused 101 damaged, 100 repeated, 50 short, 50 unknown, 33 replayed and 100 late frames, took none for a restart, and counted 837 missing");
     const sdv::injection::Event* one = all.finished(1U);
     const sdv::injection::Event* silent = all.finished(4U);
     check((one != nullptr) && !one->safeStateSeen && (one->framesAffected == 1U) && (silent != nullptr) && silent->safeStateSeen && (silent->safeStateAfterMs >= 400U) &&
-              (silent->safeStateAfterMs <= 550U) && (silent->normalAfterMs >= (3000U + kReturnAfterMs)) && (silent->normalAfterMs <= (3300U + kReturnAfterMs)) && (silent->framesAffected == 250U),
+              (silent->safeStateAfterMs <= 550U) && (silent->normalAfterMs >= (3000U + kReturnAfterMs)) && (silent->normalAfterMs <= (3300U + kReturnAfterMs)) && (silent->framesAffected == 100U),
           "results: one damaged frame and no reaction; a silent vehicle, the safe state within 0.55 s and normal again about 1 s after its 3 s of silence");
     std::vector<uint16_t> ids;
     for (const sdv::injection::Test& test : sdv::injection::kCatalogue) {
@@ -1345,11 +1346,13 @@ void testInjectionRules()
  * region as it was built, and the constants of the two sides must agree. */
 void testSimulatedSignals()
 {
-    check((sdv::sim::kUnitVehicle == kUnitVehicle) && (sdv::sim::kUnitRemote == kUnitRemote) && (sdv::sim::kTypeVehicleState == kTypeVehicleState) &&
-              (sdv::sim::kTypeVehicleDrive == kTypeVehicleDrive) && (sdv::sim::kTypeRemoteDemands == kTypeRemoteDemands) &&
-              (sdv::sim::kVehicleStateLength == kVehicleStateLength) && (sdv::sim::kVehicleDriveLength == kVehicleDriveLength) &&
-              (sdv::sim::kRemoteDemandsLength == kRemoteDemandsLength) && (sdv::sim::kTypeVehicleMotion == kTypeVehicleMotion) &&
-              (sdv::sim::kVehicleMotionLength == kVehicleMotionLength) && (sdv::sim::kMotionSteeringValid == kMotionSteeringValid) &&
+    check((sdv::sim::kUnitVehicle == kUnitVehicle) && (sdv::sim::kUnitRemote == kUnitRemote) && (sdv::sim::kTypeVehicle == kTypeVehicle) &&
+              (sdv::sim::kTypeRemoteDemands == kTypeRemoteDemands) && (sdv::sim::kVehicleStateLength == kVehicleStateLength) &&
+              (sdv::sim::kVehicleDriveLength == kVehicleDriveLength) && (sdv::sim::kRemoteDemandsLength == kRemoteDemandsLength) &&
+              (sdv::sim::kVehicleMotionLength == kVehicleMotionLength) && (sdv::sim::kVehicleStateOffset == kVehicleStateOffset) &&
+              (sdv::sim::kVehicleMotionOffset == kVehicleMotionOffset) && (sdv::sim::kVehicleDriveOffset == kVehicleDriveOffset) &&
+              (sdv::sim::kVehicleLength == kVehicleLength) && (sdv::sim::kPartState == kPartState) && (sdv::sim::kPartMotion == kPartMotion) &&
+              (sdv::sim::kPartDrive == kPartDrive) && (sdv::sim::kMotionSteeringValid == kMotionSteeringValid) &&
               (sdv::sim::kFlagEmergencyBraking == kFlagEmergencyBraking) && (sdv::sim::kFlagEmergencyUnavailable == kFlagEmergencyUnavailable) &&
               (sdv::sim::kFlagStabilityUnavailable == kFlagStabilityUnavailable) && (sdv::sim::kButtonRally == kButtonRally),
           "sim: the simulator and the core agree on units, types and lengths");
@@ -1361,12 +1364,11 @@ void testSimulatedSignals()
     uint32_t counterRemote = 0;
     bool allMatch = true;
     for (uint32_t nowMs = 0; nowMs < 120000U; nowMs += 250U) {
-        Frame state = sdv::sim::vehicleState(nowMs);
-        state.counter = counterVehicle++;
-        send(core, state, nowMs);
-        Frame drive = sdv::sim::vehicleDrive(nowMs);
-        drive.counter = counterVehicle++;
-        send(core, drive, nowMs);
+        const Frame state = sdv::sim::vehicleState(nowMs);
+        const Frame drive = sdv::sim::vehicleDrive(nowMs);
+        Frame vehicle = sdv::sim::vehicleFrame(state, sdv::sim::vehicleMotion(nowMs), drive, sdv::sim::kPartState | sdv::sim::kPartDrive);
+        vehicle.counter = counterVehicle++;
+        send(core, vehicle, nowMs);
         Frame demands = sdv::sim::remoteDemands(nowMs);
         demands.counter = counterRemote++;
         send(core, demands, nowMs);
@@ -1381,12 +1383,12 @@ void testSimulatedSignals()
                    (d.lights == drive.payload[5]) && (d.warnings == drive.payload[6]) && (r.throttlePct == demands.payload[0]) &&
                    (r.brakePct == demands.payload[1]) && (static_cast<uint8_t>(r.steeringPct) == demands.payload[2]) && (r.buttons == demands.payload[4]);
     }
-    check(allMatch, "sim: 480 frames of each simulated type, one every 250 ms for 2 minutes, arrive in the region exactly as built");
+    check(allMatch, "sim: 480 vehicle frames and 480 demands, one of each every 250 ms for 2 minutes, arrive in the region exactly as built");
     uint64_t refusals = 0;
     for (size_t i = 0; i < kRejectCount; ++i) {
         refusals += region.counters.rejected[i].load();
     }
-    check((refusals == 0U) && (region.counters.accepted.load() == 3U * 480U) && (region.counters.framesMissing.load() == 0U),
+    check((refusals == 0U) && (region.counters.accepted.load() == 2U * 480U) && (region.counters.framesMissing.load() == 0U),
           "sim: nothing refused, nothing missing; the three sources are counted apart");
     check(sdv::sim::vehicleDrive(8000).payload[0] == 'D' && sdv::sim::vehicleDrive(0).payload[0] == 'P' && sdv::link::getLe16(&sdv::sim::vehicleState(0).payload[8]) == 0U,
           "sim: gear sequence starts in Park with no speed (the values are consistent with each other)");

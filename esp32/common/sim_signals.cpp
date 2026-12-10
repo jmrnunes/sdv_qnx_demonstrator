@@ -1,5 +1,6 @@
 #include "sim_signals.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -139,7 +140,9 @@ uint8_t warningsAt(uint32_t nowMs)
     return warnings;
 }
 
-/* The vehicle's conversion of a steering wheel demand to the equivalent front angle, from the calibrated table, in radians, positive to the left. */
+}  // namespace
+
+/* See sim_signals.hpp. */
 float frontRadians(int8_t commandPct)
 {
     const auto& table = cal::kSteeringWheelTable;
@@ -152,6 +155,23 @@ float frontRadians(int8_t commandPct)
     }
     return table.back().angleDeg * kRadPerDegree;
 }
+
+/* See sim_signals.hpp. The table's angle falls as its position rises (command -100 is full left, angle positive left). */
+float steeringShare(float angleDeg)
+{
+    const auto& table = cal::kSteeringWheelTable;
+    float pct = table.back().wheelPct;
+    for (size_t k = 1; k < table.size(); ++k) {
+        if (angleDeg >= table[k].angleDeg) {
+            const float share = (table[k - 1].angleDeg - angleDeg) / (table[k - 1].angleDeg - table[k].angleDeg);
+            pct = table[k - 1].wheelPct + share * (table[k].wheelPct - table[k - 1].wheelPct);
+            break;
+        }
+    }
+    return -std::clamp(pct, -100.0F, 100.0F) / 100.0F;
+}
+
+namespace {
 
 float rearRadians(int16_t deciDegrees)
 {
@@ -199,7 +219,7 @@ Frame vehicleState(uint32_t nowMs)
 {
     Frame f;
     f.unit = kUnitVehicle;
-    f.type = kTypeVehicleState;
+    f.type = kTypeVehicle;   // as a part: vehicleFrame() makes the frame that is sent
     f.timestampMs = nowMs;
     f.length = kVehicleStateLength;
     for (uint32_t corner = 0; corner < 4; ++corner) {
@@ -214,7 +234,7 @@ Frame vehicleDrive(uint32_t nowMs)
 {
     Frame f;
     f.unit = kUnitVehicle;
-    f.type = kTypeVehicleDrive;
+    f.type = kTypeVehicle;
     f.timestampMs = nowMs;
     f.length = kVehicleDriveLength;
     f.payload[0] = static_cast<uint8_t>(gearAt(nowMs));
@@ -223,6 +243,26 @@ Frame vehicleDrive(uint32_t nowMs)
     f.payload[4] = static_cast<uint8_t>(noise(nowMs, 7000, 40, 35, 70));   // degrees C
     f.payload[5] = lightsAt(nowMs);
     f.payload[6] = warningsAt(nowMs);
+    return f;
+}
+
+Frame vehicleFrame(const Frame& state, const Frame& motion, const Frame& drive, uint8_t parts)
+{
+    Frame f;
+    f.unit = kUnitVehicle;
+    f.type = kTypeVehicle;
+    f.timestampMs = state.timestampMs;
+    f.length = kVehicleLength;
+    f.payload[0] = static_cast<uint8_t>(parts & kPartsAll);
+    if ((parts & kPartState) != 0U) {
+        std::copy_n(state.payload.begin(), kVehicleStateLength, f.payload.begin() + kVehicleStateOffset);
+    }
+    if ((parts & kPartMotion) != 0U) {
+        std::copy_n(motion.payload.begin(), kVehicleMotionLength, f.payload.begin() + kVehicleMotionOffset);
+    }
+    if ((parts & kPartDrive) != 0U) {
+        std::copy_n(drive.payload.begin(), kVehicleDriveLength, f.payload.begin() + kVehicleDriveOffset);
+    }
     return f;
 }
 
@@ -247,7 +287,7 @@ Frame motionFrame(const Motion& motion, uint32_t nowMs)
     constexpr float kDeciDegPerRad = 572.9578F;
     Frame f;
     f.unit = kUnitVehicle;
-    f.type = kTypeVehicleMotion;
+    f.type = kTypeVehicle;
     f.timestampMs = nowMs;
     f.length = kVehicleMotionLength;
     f.payload[0] = motion.validity;

@@ -1,7 +1,5 @@
 #include "outputs.hpp"
 
-#include "calibration_values.hpp"
-
 namespace sdv::vehicle {
 
 namespace {
@@ -21,7 +19,7 @@ constexpr int kServoMiddleMinUs = 1000;
 constexpr int kServoMiddleMaxUs = 2000;
 constexpr int kServoTravelMinUs = 100;
 constexpr int kServoTravelMaxUs = 900;
-constexpr float kRearServoSign = -1.0F;    // the rear servo turns the wheels the other way for the same pulse as the front one (seen on the truck, 2026-12-08)
+constexpr float kRearServoSign = 1.0F;     // the core's rear angle is positive to the left: that needs the pulse the same way as a left at the front (checked on the truck, 2026-12-09)
 constexpr float kFrontServoSign = -1.0F;   // the front servo is fitted so that a positive steering demand (right) needs the pulse the other way
 
 int servoUs(float share, int travelUs, int middleUs)
@@ -57,7 +55,7 @@ void Outputs::apply(const sdv::sim::DriveCommand& command, bool alone, char gear
         return;
     }
     const float front = alone ? 0.0F : (kFrontServoSign * static_cast<float>(command.steeringPct) / 100.0F);
-    const float rear = alone ? 0.0F : kRearServoSign * static_cast<float>(command.rearAngleDeciDeg) / (10.0F * sdv::calibration::kSteeringRearMaxDeg);
+    const float rear = alone ? 0.0F : kRearServoSign * sdv::sim::steeringShare(static_cast<float>(command.rearAngleDeciDeg) / 10.0F);   // the rear has the front's linkage: its curve
     pca_.pulse(kFrontServo, static_cast<uint16_t>(servoUs(front, frontTravelUs_, frontMiddleUs_)));
     pca_.pulse(kRearServo, static_cast<uint16_t>(servoUs(rear, rearTravelUs_, rearMiddleUs_)));
 }

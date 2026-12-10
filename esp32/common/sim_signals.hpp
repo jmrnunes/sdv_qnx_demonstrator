@@ -38,8 +38,8 @@ namespace sdv::sim {
 constexpr uint8_t kUnitVehicle = 1;
 constexpr uint8_t kUnitRemote = 2;
 constexpr uint8_t kUnitCore = 3;
-constexpr uint8_t kTypeVehicleState = 1;
-constexpr uint8_t kTypeVehicleDrive = 2;
+/* The vehicle sends ONE frame, type 1, everything at once: a byte telling which parts are usable, then the state (distances and speed), the motion and the drive state. */
+constexpr uint8_t kTypeVehicle = 1;
 constexpr uint8_t kTypeRemoteDemands = 3;
 constexpr uint8_t kTypeDriveCommand = 4;
 constexpr uint8_t kVehicleStateLength = 11;
@@ -51,8 +51,15 @@ constexpr uint8_t kDriveCommandLength = 9;
 constexpr uint8_t kTypeTestRequest = 6;
 constexpr uint8_t kTestRequestLength = 2;
 enum class TestRequest : uint8_t { Stop = 0, Run = 1, Stress = 2 };
-constexpr uint8_t kTypeVehicleMotion = 5;
 constexpr uint8_t kVehicleMotionLength = 19;
+constexpr uint8_t kVehicleStateOffset = 1;     // where each part starts in the payload of the vehicle frame
+constexpr uint8_t kVehicleMotionOffset = 12;
+constexpr uint8_t kVehicleDriveOffset = 31;
+constexpr uint8_t kVehicleLength = 38;
+constexpr uint8_t kPartState = 0x01;           // bits of the first byte: the part is usable. A part that is not, is zero and the receiver does not take it.
+constexpr uint8_t kPartMotion = 0x02;
+constexpr uint8_t kPartDrive = 0x04;
+constexpr uint8_t kPartsAll = 0x07;
 constexpr uint8_t kMotionValid = 0x07;           // accelerations, rates and the front steering angle
 constexpr uint8_t kMotionSteeringValid = 0x04;
 
@@ -97,12 +104,22 @@ constexpr uint8_t kBodyHorn = 0x10;
 
 constexpr uint16_t kNothingThereMm = 0xFFFF;   // a corner distance with nothing within range
 
-/* The frames at time `nowMs` (the sender's milliseconds since it started). The caller sets the counter: one counter per unit, shared by every type that
- * unit sends (the vehicle's type 1 and type 2 frames count together), as link_frame.md defines it. */
+/* The frames at time `nowMs` (the sender's milliseconds since it started). The caller sets the counter: one counter per unit, as link_frame.md defines it.
+ * The vehicle's three parts are made one by one, each as a frame of its own length with the part's bytes from the start of the payload; vehicleFrame() joins them into
+ * the one frame the vehicle sends. */
 sdv::link::Frame vehicleState(uint32_t nowMs);
 sdv::link::Frame vehicleDrive(uint32_t nowMs);
 sdv::link::Frame remoteDemands(uint32_t nowMs);
 sdv::link::Frame vehicleMotion(uint32_t nowMs);
+/* The vehicle's frame, type 1: `parts` (kPart bits of what is usable) and the three parts after it; a part not named in `parts` is sent as zeros. The time is the state part's. */
+sdv::link::Frame vehicleFrame(const sdv::link::Frame& state, const sdv::link::Frame& motion, const sdv::link::Frame& drive, uint8_t parts);
+
+/* The vehicle's conversion of a steering demand (percent of the wheel's travel, positive right) to the equivalent front angle from the calibrated table, in radians, positive to the left. */
+float frontRadians(int8_t commandPct);
+
+/* The same table read backwards, for a wheel that is told an angle (the rear): the share of the servo's travel from the middle, -1 to 1, positive to the left, that puts the
+ * wheels at `angleDeg` (positive left). Beyond the table's ends it stays at the end. */
+float steeringShare(float angleDeg);
 
 /* The payload of type 5 in physical units (full-size; gravity removed). */
 struct Motion {

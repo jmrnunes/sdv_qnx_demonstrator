@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
+Status on 2026-12-09. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -17,7 +17,7 @@ Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] Log screen: the Logs application, development builds only; single messages lost outside tests are counted, not listed (on the card)
 - [~] Safety core: turn indicators, beams and horn from the joystick (built 2026-12-05; seen on the cluster; the bench vehicle has no horn); steering trim built 2026-12-06: native test, and on the Pi from the card on 2026-12-07 the remote's trim reaches the core as a signed value (the effect on the commanded steering not seen: no vehicle in that run)
 - [~] Requests from Linux: only the cruise control proposals and, in development builds, the fault injection's buttons
-- [ ] Gateway takes over when the core fails
+- [~] Gateway takes over when the core fails: tried on the truck on 2026-12-08 with a stand-in on the gateway board (the remote's demands passed on at once as drive commands: lights, both servos and the motor followed, 0.1 ms in the gateway); the repository's gateway firmware does not do it yet
 - [~] Cruise control, proposed on the infotainment and decided by the core ([cruise_control.md](../architecture/cruise_control.md)): built 2026-12-05, on the
   Pi's card, the 0.5 s wait before "following" included (not tried on the table since); holding, the arrows and the brake tried on the table;
   following and slopes not; its way from Linux into the core is not in the failure analysis
@@ -28,13 +28,13 @@ Status on 2026-12-05. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 
 - [x] Boards made; lights tested on the bench
 - [~] Printed surround of the screens: nearly ready
-- [~] Vehicle assembled, firmware written: bring-up and bench firmware on the table (front distances, battery, display, one servo; speed made up)
+- [~] Vehicle assembled, firmware written: on the assembled truck, 2026-12-08 to 09, all working with the gateway stand-in: lights, both servos, motor, speed, battery gauge, display, motion at full size, four corners ([S16](../studies/S16_vehicle_bring_up_on_the_truck.md)); the firmware is a test build outside the repository, to be ported; the bench firmware in the repository is the older one; the beeper and the RGB cabin LED have no code, the Park lock servo is dropped for now
 - [~] Remote assembled, firmware written: bench firmware with typed controls; `controls` build reads steering, throttle/brake and the gear lever from the ADS1115 (read on
   the table 2026-12-06, native test; on 2026-12-07 the Pi, booted from its card, saw steering, throttle, brake, trim and the gears move as the controls were moved, with no vehicle connected); the trim is read and sent (measured 2026-12-06; direction from the order of the moves, left negative and right positive as seen on the Pi), the core applies it (tried natively; on the Pi only its arrival seen); the joystick and its press read by a probe, not in this firmware; no recentre button
 - [~] Low battery: usable-power gauge, warning, capped throttle, no motor drive ([rules](../architecture/driver_warnings.md#4-the-vehicles-low-battery-since-2026-12-05)):
   built, tried on the table with typed voltages; thresholds not checked on a discharge; no real motor; on the Pi's card
-- [ ] Calibration measured on the truck
-- [ ] Drive with the safety core in the loop
+- [~] Calibration measured on the truck: servo middle and travel (both 1625 µs, ±500 µs), wheel perimeter 0.34 m, 0.385 wheel turns per sensor turn, motor start duty (10 % forward, 12 % reverse, wheels in the air) are measured; not yet: the steering angle in degrees, the speed over a measured distance, the motion sensor's offsets, anything on the ground
+- [ ] Drive with the safety core in the loop: the remote's path through the gateway and the real core on the Pi is clean (0.07 % missing, S15); the vehicle's frame is not understood by the core until the one-frame protocol is built (decided, half done)
 
 ## Fault injection
 

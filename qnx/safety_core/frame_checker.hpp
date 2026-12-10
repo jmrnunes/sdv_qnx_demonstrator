@@ -48,16 +48,22 @@ constexpr uint8_t kUnitGateway = 0U;
 constexpr uint8_t kUnitVehicle = 1U;
 constexpr uint8_t kUnitRemote = 2U;
 constexpr uint8_t kUnitCore = 3U;   // the safety core's own unit: it only sends (drive commands), it is never a source of frames it receives
-constexpr uint8_t kTypeVehicleState = 1U;
+/* The vehicle sends one frame, everything at once: a byte of which parts are usable (bit 0 the state, 1 the motion, 2 the drive state), then the three parts. */
+constexpr uint8_t kTypeVehicle = 1U;
 constexpr size_t kVehicleStateLength = 11U;
-constexpr uint8_t kTypeVehicleDrive = 2U;
 constexpr size_t kVehicleDriveLength = 7U;
+constexpr size_t kVehicleMotionLength = 19U;
+constexpr size_t kVehicleStateOffset = 1U;
+constexpr size_t kVehicleMotionOffset = 12U;
+constexpr size_t kVehicleDriveOffset = 31U;
+constexpr size_t kVehicleLength = 38U;
+constexpr uint8_t kPartState = 0x01U;
+constexpr uint8_t kPartMotion = 0x02U;
+constexpr uint8_t kPartDrive = 0x04U;
 constexpr uint8_t kTypeRemoteDemands = 3U;
 constexpr size_t kRemoteDemandsLength = 6U;
 constexpr uint8_t kTypeDriveCommand = 4U;   // sent by the core (unit 3), not received by it
 constexpr size_t kDriveCommandLength = 9U;
-constexpr uint8_t kTypeVehicleMotion = 5U;
-constexpr size_t kVehicleMotionLength = 19U;
 constexpr uint8_t kTypeGatewayStatus = 16U;
 constexpr size_t kGatewayStatusLength = 28U;
 

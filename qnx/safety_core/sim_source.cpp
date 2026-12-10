@@ -53,19 +53,11 @@ int main(int argc, char** argv)
         if ((seconds > 0) && (senderMs >= (static_cast<uint32_t>(seconds) * 1000U))) {
             break;
         }
-        sdv::link::Frame state = sdv::sim::vehicleState(senderMs);
-        state.counter = counterVehicle++;
+        sdv::link::Frame vehicle = sdv::sim::vehicleFrame(sdv::sim::vehicleState(senderMs), sdv::sim::vehicleMotion(senderMs), sdv::sim::vehicleDrive(senderMs), sdv::sim::kPartsAll);
+        vehicle.counter = counterVehicle++;
         sdv::link::Frame demands = sdv::sim::remoteDemands(senderMs);
         demands.counter = counterRemote++;
-        bool ok = sendFrame(state) && sendFrame(demands);
-        sdv::link::Frame motion = sdv::sim::vehicleMotion(senderMs);
-        motion.counter = counterVehicle++;
-        ok = sendFrame(motion) && ok;
-        if ((tick % 2U) == 0U) {
-            sdv::link::Frame drive = sdv::sim::vehicleDrive(senderMs);
-            drive.counter = counterVehicle++;
-            ok = sendFrame(drive) && ok;
-        }
+        const bool ok = sendFrame(vehicle) && sendFrame(demands);
         if (!ok) {
             break;   // the reader went away
         }

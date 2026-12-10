@@ -207,9 +207,20 @@ void testInjector()
     injector.release();
     check(!injector.inputs(8200U, inputs), "signals: free again after release");
 
-    check(injector.start(12U, 10000U) && !send(injector, 1U, 2U, 7U, 10100U).any && send(injector, 1U, 1U, 8U, 10100U).any && send(injector, 2U, 3U, 7U, 10100U).any &&
-              (injector.framesAffected() == 1U),
-          "drive state lost: only that frame is held back");
+    /* the vehicle's one frame: all three parts usable */
+    sdv::link::Frame whole;
+    whole.unit = 1U;
+    whole.type = 1U;
+    whole.counter = 8U;
+    whole.length = 38U;
+    whole.payload[0] = 0x07U;
+    whole.payload[31] = 'D';
+    Packet packet;
+    sdv::link::Frame arrived;
+    check(injector.start(12U, 10000U) && injector.apply(whole, 10100U, packet) &&
+              (sdv::link::decodeRaw(packet.bytes.data(), packet.size, arrived) == sdv::link::DecodeStatus::Ok) && (arrived.payload[0] == 0x03U) && (arrived.payload[31] == 0U) &&
+              send(injector, 2U, 3U, 7U, 10100U).any && (injector.framesAffected() == 1U),
+          "drive state lost: the vehicle frame arrives without its drive part, the remote's frames are left alone");
 
     check(injector.start(7U, 20000U), "malformed: starts");
     const Sent shortOne = send(injector, 2U, 3U, 1U, 20100U);

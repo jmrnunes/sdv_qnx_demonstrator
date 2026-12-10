@@ -6,8 +6,16 @@ namespace {
 
 constexpr std::uint8_t kVehicleUnit = 1U;
 constexpr std::uint8_t kRemoteUnit = 2U;
-constexpr std::uint8_t kDriveStateType = 2U;
-constexpr std::uint8_t kMotionType = 5U;
+/* The vehicle sends one frame, type 1: a byte of which parts are usable, then the state, the motion and the drive state (docs/architecture/link_frame.md). A test that
+ * silences the motion or the drive state clears that part's bit, so the receiver does not take it, while the rest of the frame goes on arriving. */
+constexpr std::uint8_t kVehicleType = 1U;
+constexpr std::uint8_t kVehicleLength = 38U;
+constexpr std::uint8_t kPartMotion = 0x02U;
+constexpr std::uint8_t kPartDrive = 0x04U;
+constexpr std::size_t kMotionOffset = 12U;
+constexpr std::size_t kMotionLength = 19U;
+constexpr std::size_t kDriveOffset = 31U;
+constexpr std::size_t kDriveLength = 7U;
 constexpr std::uint8_t kUnknownType = 99U;
 
 bool matches(Target target, const sdv::link::Frame& frame) noexcept
@@ -16,13 +24,21 @@ bool matches(Target target, const sdv::link::Frame& frame) noexcept
         case Target::Vehicle:
             return frame.unit == kVehicleUnit;
         case Target::VehicleDrive:
-            return (frame.unit == kVehicleUnit) && (frame.type == kDriveStateType);
         case Target::VehicleMotion:
-            return (frame.unit == kVehicleUnit) && (frame.type == kMotionType);
+            return (frame.unit == kVehicleUnit) && (frame.type == kVehicleType);
         case Target::Remote:
             break;
     }
     return frame.unit == kRemoteUnit;
+}
+
+/* Takes one part out of a vehicle frame: its bit cleared and its bytes zero. */
+void silencePart(sdv::link::Frame& frame, std::uint8_t part, std::size_t offset, std::size_t length) noexcept
+{
+    frame.payload[0] = static_cast<std::uint8_t>(frame.payload[0] & static_cast<std::uint8_t>(~part));
+    for (std::size_t k = 0U; k < length; ++k) {
+        frame.payload[offset + k] = 0U;
+    }
 }
 
 std::uint32_t back(std::uint32_t value, std::uint32_t by) noexcept
@@ -138,7 +154,16 @@ bool Injector::apply(sdv::link::Frame frame, std::uint32_t nowMs, Packet& out) n
     const Test* const test = running(nowMs);
     frame.testTag = activeTest(nowMs);
     const bool targeted = (test != nullptr) && matches(test->target, frame) && ((nowMs - startedMs_) >= test->faultFromMs);
-    const Fault fault = targeted ? test->fault : Fault::None;
+    Fault fault = targeted ? test->fault : Fault::None;
+    if ((fault == Fault::Silence) && (frame.length == kVehicleLength) && ((test->target == Target::VehicleDrive) || (test->target == Target::VehicleMotion))) {
+        if (test->target == Target::VehicleMotion) {
+            silencePart(frame, kPartMotion, kMotionOffset, kMotionLength);
+        } else {
+            silencePart(frame, kPartDrive, kDriveOffset, kDriveLength);
+        }
+        ++affected_;
+        fault = Fault::None;   // the frame itself goes on its way
+    }
     Packet* const lastGood = ((frame.unit >= 1U) && (frame.unit <= kUnits)) ? &lastGood_[frame.unit - 1U] : nullptr;
 
     const bool inGap = (fault == Fault::Gaps) && (test->periodMs != 0U) && (((nowMs - startedMs_) % test->periodMs) < test->gapMs);

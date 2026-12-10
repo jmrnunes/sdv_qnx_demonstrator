@@ -30,6 +30,7 @@ public:
 private:
     void count(Reject reason) noexcept;
     void publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noexcept;
+    void publishVehicle(const sdv::link::Frame& frame, uint64_t nowMs) noexcept;
 
     /* Writes a state into the core's own copy and into the shared region. */
     template <typename T>
