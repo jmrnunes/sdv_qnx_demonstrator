@@ -1,6 +1,7 @@
 /* The vehicle board's pins and I2C addresses (docs/hardware/vehicle_pinout.md). */
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 namespace sdv::vehicle {
@@ -15,6 +16,15 @@ constexpr uint8_t kMotorReversePin = 27;
 constexpr uint8_t kMotorEnablePin = 26;   // low: motor off
 
 constexpr uint8_t kBeeperPin = 13;
+
+/* The four ultrasonic corners' trigger and echo pins, in the order front left, front right, rear left, rear right. The front pair was fitted crossed on the truck: the sensor
+   on the board's "front right" connector (18, 34) sits on the left of the vehicle and the one on "front left" (19, 35) on the right (docs/hardware/vehicle_pinout.md), so
+   the pins are listed swapped. */
+struct Ranger {
+    uint8_t trigger;
+    uint8_t echo;
+};
+constexpr std::array<Ranger, 4> kRangers{{{18, 34}, {19, 35}, {25, 36}, {23, 39}}};
 
 constexpr uint8_t kPcaAddress = 0x40;
 constexpr uint8_t kImuAddress = 0x68;       // sold as an MPU9250; the one on the bench answers as an MPU-6500

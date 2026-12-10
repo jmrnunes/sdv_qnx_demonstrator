@@ -16,13 +16,6 @@ constexpr uint8_t kShaftRawAngle = 0x0C;
 constexpr uint8_t kBatteryConfig = 0x00;
 constexpr uint8_t kBatteryBus = 0x02;
 
-struct Ranger {
-    uint8_t trigger;
-    uint8_t echo;
-};
-/* In the order of kCornerNames. The front pair was fitted crossed on the truck: the sensor on the board's "front right" connector (18, 34) sits on the left of the
-   vehicle and the one on "front left" (19, 35) on the right (docs/hardware/vehicle_pinout.md), so the pins are listed swapped. */
-constexpr std::array<Ranger, kCorners> kRangers{{{18, 34}, {19, 35}, {25, 36}, {23, 39}}};
 constexpr uint32_t kEchoTimeoutUs = 20000;   // 3.4 m there and back: a reading must fit its 25 ms slot in the ranger task
 
 template <size_t N>

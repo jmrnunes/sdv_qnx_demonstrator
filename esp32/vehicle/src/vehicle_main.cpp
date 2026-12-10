@@ -19,6 +19,9 @@
  * motor of an empty one (kept over a restart in the board's flash), and the drive part of the frame carries the engaged gear, the gauge and its warnings. The motor's
  * temperature and speed are not measured: sent as 0. The REPORT line gives the lowest and highest voltage of each window, to see a dip under load.
  *
+ * Step D3, the four ultrasonic corners (corner_rangers.hpp: a task of their own, one corner every 25 ms, the echo timed by an interrupt, no busy wait): sent
+ * full-size in the state part, "nothing there" for no echo; the state's valid bit is set while all four are current.
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
@@ -41,6 +44,7 @@
 #include "sensors.hpp"
 #include "battery_gauge.hpp"
 #include "calibration_values.hpp"
+#include "corner_rangers.hpp"
 #include "sim_signals.hpp"
 #include "speed_sensor.hpp"
 #include "traction.hpp"
@@ -99,6 +103,7 @@ sdv::vehicle::Traction traction;
 /* ---- the sensors ---- */
 sdv::vehicle::SpeedSensor speedSensor;
 bool speedOk = false;
+bool rangersOk = false;
 float wheelSpeedMps = 0.0F;   // signed, at the truck's own size, over the last window
 sdv::vehicle::BatteryGauge gauge;
 Preferences store;
@@ -148,17 +153,28 @@ void sendFrame(frames::Frame f)
     }
 }
 
-/* The state part: the four corners (not read yet: "nothing there"), the speed in full-size mm/s (the vehicle scales, docs/architecture/calibration.md) and the flags
- * (bit 0, valid, clear until the corners are read). */
+/* A corner's distance at the model's size in mm (0: no echo) as the vehicle sends it: full-size, "nothing there" for no echo. */
+uint16_t fullSizeMm(uint32_t modelMm)
+{
+    if (modelMm == 0) {
+        return sim::kNothingThereMm;
+    }
+    const float mm = static_cast<float>(modelMm) * sdv::calibration::kModelLengthScale;
+    return (mm >= static_cast<float>(sim::kNothingThereMm - 1)) ? static_cast<uint16_t>(sim::kNothingThereMm - 1) : static_cast<uint16_t>(mm);
+}
+
+/* The state part: the four corners (front left, front right, rear left, rear right), the speed in full-size mm/s (the vehicle scales, docs/architecture/calibration.md)
+ * and the flags (bit 0: valid, while all four corners are current). */
 frames::Frame statePart(uint32_t nowMs)
 {
     frames::Frame f = sim::vehicleState(nowMs);
+    const sdv::vehicle::CornerRanges ranges = sdv::vehicle::cornerRanges(nowMs);
     for (size_t corner = 0; corner < 4; ++corner) {
-        frames::putLe16(f.payload.data() + (2 * corner), sim::kNothingThereMm);
+        frames::putLe16(f.payload.data() + (2 * corner), rangersOk ? fullSizeMm(ranges.mm[corner]) : sim::kNothingThereMm);
     }
     const float fullSizeMmPerS = fabsf(wheelSpeedMps) * sdv::calibration::kModelLengthScale * 1000.0F;
     frames::putLe16(f.payload.data() + 8, (fullSizeMmPerS >= 65535.0F) ? static_cast<uint16_t>(65535) : static_cast<uint16_t>(fullSizeMmPerS));
-    f.payload[10] = 0;
+    f.payload[10] = (rangersOk && ranges.current) ? 1 : 0;
     return f;
 }
 
@@ -277,6 +293,10 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
                   static_cast<int>(gauge.stage()));
     batteryMinV = 99.0F;
     batteryMaxV = 0.0F;
+    const sdv::vehicle::CornerRanges ranges = sdv::vehicle::cornerRanges(nowMs);
+    Serial.printf(" corners_mm=%lu,%lu,%lu,%lu corners_current=%d corner_timeouts=%lu", static_cast<unsigned long>(ranges.mm[0]), static_cast<unsigned long>(ranges.mm[1]),
+                  static_cast<unsigned long>(ranges.mm[2]), static_cast<unsigned long>(ranges.mm[3]), ranges.current ? 1 : 0,
+                  static_cast<unsigned long>(sdv::vehicle::cornerTimeouts()));
     Serial.printf(" pca=%d duty=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, traction.dutyPct(), static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
                   static_cast<unsigned>(command.errorCode));
     window.newWindow();
@@ -318,11 +338,12 @@ void setup()
         storedEmpty = store.getBool(kStoreEmpty, false);
         gauge = sdv::vehicle::BatteryGauge{storedEmpty};
     }
+    rangersOk = sdv::vehicle::startCornerRangers();
     float volts = 0.0F;
     const bool batteryOk = sdv::vehicle::readBatteryVolts(Wire, volts);
-    Serial.printf("vehicle: step D2 (radio, lights, steering servos, motor, speed, battery), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V)%s\n",
+    Serial.printf("vehicle: step D3 (radio, lights, steering servos, motor, speed, battery, corners), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s%s\n",
                   pcaOk ? "ok" : "MISSING", speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen", batteryOk ? "ok" : "MISSING", static_cast<double>(volts),
-                  storedEmpty ? ", pack was found EMPTY before this restart" : "");
+                  rangersOk ? "ok" : "FAILED", storedEmpty ? ", pack was found EMPTY before this restart" : "");
 }
 
 void loop()

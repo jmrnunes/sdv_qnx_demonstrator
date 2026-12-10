@@ -140,3 +140,33 @@ frame: engaged gear, gauge and battery warnings; the motor's speed and temperatu
 - **Truck loop, longest gap:** 5 ms.
 - **Relay latency:** median 2.0 ms, 99th percentile 13.25 ms, maximum 39.6 ms. Higher than steps A2 to D1 (maximum 23 to 29 ms, 99th percentile 10 to 12.5 ms); one run, watched in the next steps.
 - **Gateway:** one frame dropped for a full USB buffer, on the laptop side.
+
+## Step D3: + the four ultrasonic corners; the repository's `ranger_task` made the link worse and was rewritten (`corner_rangers`)
+
+**With `ranger_task`, unchanged (11:49, `stepD3_5min_*`): inside the limits, but clearly worse.** It reads each corner with `pulseIn()`, a busy wait of up to 20 ms, on the radio's core.
+
+| | Steps A2 to D2 (6 runs) | D3 with `ranger_task` |
+|---|---|---|
+| failsafe -> truck missing | 0.33 to 0.37 % | **0.92 %** |
+| truck -> gateway missing | 0.34 to 0.47 % | **0.94 %** |
+| longest silence at the truck | 77 to 103 ms | **151 ms** |
+| relay latency, 99th percentile | 9.75 to 13.25 ms | **18 ms** |
+
+The remote -> gateway link, which does not involve the truck, stayed at 0.48 %. Only the truck's own links got worse.
+
+**Rewritten from scratch (`esp32/vehicle/src/corner_rangers.{hpp,cpp}`).** The echo is timed by an interrupt on its pin, and the task sleeps on a notification while it waits; it runs on
+core 1 at a priority above the main loop. A second rising edge with no falling edge between them is ignored, against short false edges on GPIO 36 and 39. The middle-of-five filter is
+reused. The corner pins moved from `sensors.cpp` to `pins.hpp`, so both readers use one table; `ranger_task` stays for the bench build.
+
+**Run 1 (11:56, `stepD3b_5min_*`): PASS, on a noisier channel.**
+
+- **Links:** failsafe -> truck 0.69 %, truck -> gateway 0.74 %, remote -> truck 0.60 %.
+- **Control link** (remote -> gateway, not involving the truck): 0.60 %, up from 0.23 to 0.48 % in the earlier runs, so the whole channel was noisier.
+- **Truck's links relative to the control:** about 1.2 times; 1.1 in A2 to D2, 2 with `pulseIn()`.
+
+**Run 2 (12:02, `stepD3b_5min_run2_*`): PASS.**
+
+- **Links:** failsafe -> truck 0.30 %, truck -> gateway 0.28 %, remote -> truck 0.42 %, remote -> gateway 0.42 % missing. Longest silence 94 ms; none over 500 ms; nothing refused; no restart.
+- **Truck loop, longest gap:** 5 ms.
+- **Relay latency:** median 2.0 ms, 99th percentile 14.0 ms, worst 5 s window 29.0 ms.
+- **Corners:** 1490, 2906, 161 and 23 mm (truck on its stand), all four current, 0 timeouts.
