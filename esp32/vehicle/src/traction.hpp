@@ -15,6 +15,8 @@ public:
     void off();
     /* For the brake (brake_control.hpp): a push at `dutyPct` (0 to 100, fractions kept), forward or backward, without the limits. */
     void push(bool forward, float dutyPct);
+    /* For the brake: both bridge legs at `dutyPct`, the enable high: the motor is shorted through the bridge and only resists motion, either way. */
+    void shortBrake(float dutyPct);
     /* For measuring the motor: a duty, in percent of full, positive forward and negative backward (100 at most), without the limits. */
     void driveRaw(int signedDutyPct);
     /* The most duty, in percent of full, that a throttle of 100 gives, forward and in reverse: 50 and 40 until set (Jorge, 2026-12-10; 40 and 40 before); 100 at the most. */
@@ -33,8 +35,9 @@ public:
     uint8_t reverseStartPct() const { return reverseStartPct_; }
     uint8_t forwardLimitPct() const { return forwardLimitPct_; }
     uint8_t reverseLimitPct() const { return reverseLimitPct_; }
-    /* What the motor is doing: duty in percent of full, positive forward, negative backward (rounded down). */
+    /* What the motor is doing: duty in percent of full, positive forward, negative backward (rounded down); 0 while shorted (see shorted()). */
     int dutyPct() const { return dutyPct_; }
+    bool shorted() const { return shorted_; }
 
 private:
     uint8_t forwardStartPct_ = 10;
@@ -42,6 +45,7 @@ private:
     uint8_t forwardLimitPct_ = 50;
     uint8_t reverseLimitPct_ = 40;
     int dutyPct_ = 0;
+    bool shorted_ = false;
 };
 
 }  // namespace sdv::vehicle

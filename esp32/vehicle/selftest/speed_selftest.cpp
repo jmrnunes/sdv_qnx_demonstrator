@@ -27,6 +27,17 @@ int main()
     check(std::fabs(oneTurnPerS - (0.385F * 0.34F)) < 1e-6F, "one sensor turn a second is 0.385 wheel turns of 0.34 m");
     check(std::fabs(wheelSpeedMps(-2048 * 45, 2.0F) + 22.5F * 0.385F * 0.34F / 2.0F * 1.0F) < 1e-4F, "negative counts give a backward speed");
     check(wheelSpeedMps(1000, 0.0F) == 0.0F, "no time: no speed, not a division by zero");
+    int8_t direction = 0;
+    const float oneMps = 1.0F / (0.385F * 0.34F) * 4096.0F;   // counts a second at 1 m/s
+    check(std::fabs(sampleSpeed(static_cast<int>(oneMps / 1250.0F + 0.5F), 800, direction) - 36.0F) < 0.6F, "a sample at 1 m/s over 800 us is 36 (the truck's km/h times 10)");
+    direction = 0;
+    check((sampleSpeed(1, 800, direction) > 0.0F) && (direction == 1), "below 1 km/h any sign is believed");
+    sampleSpeed(20, 800, direction);
+    check((sampleSpeed(-20, 800, direction) > 0.0F) && (direction == 1), "above it a sudden turn round is a reading error: the believed sign stays");
+    sampleSpeed(-1, 800, direction);
+    check((direction == -1) && (sampleSpeed(-20, 800, direction) < 0.0F), "after passing near 0 the new direction is believed");
+    check(std::fabs(sampleSpeed(2000, 800, direction)) == 200.0F, "clamped to 200");
+    check(sampleSpeed(5, 0, direction) == 0.0F, "no time: 0, not a division by zero");
     std::printf("%s\n", (failures == 0) ? "all checks passed" : "CHECKS FAILED");
     return (failures == 0) ? 0 : 1;
 }

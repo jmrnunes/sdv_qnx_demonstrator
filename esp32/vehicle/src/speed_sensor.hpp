@@ -1,6 +1,10 @@
-/* The truck's speed, from the AS5600 on the central gearbox (bus 1, alone on it; docs/hardware/vehicle_pinout.md). A task of its own reads the raw angle every
- * kReadPeriodMs and adds up each step, unwrapped (valid while the shaft turns less than half a turn between two reads); the main loop asks for the speed over the
- * time since it last asked. Positive is forward (the count rises in gear D, seen on the truck 2026-12-09).
+/* The truck's speed, from the AS5600 on the central gearbox (bus 1, alone on it; docs/hardware/vehicle_pinout.md). A task of its own, woken by a timer every
+ * kReadPeriodUs, reads the raw angle and adds up each step, unwrapped (valid while the shaft turns less than half a turn between two reads). Two speeds come of it:
+ *   - over a window: the main loop asks for the speed over the time since it last asked (the frame, the motion sensor);
+ *   - each sample's (for the brake, brake_control.hpp): the step over the actual time since the read before, in the truck's own km/h times 10, with a direction
+ *     filter: below kLockSample any sign is believed (also how the first direction is set); above it, a sign against the believed one is a reading error, since
+ *     the truck cannot turn round without passing near 0, and the sample keeps the believed sign. Clamped to kMaxSample.
+ * Positive is forward (the count rises in gear D, seen on the truck 2026-12-09).
  *
  * The arithmetic is in the inline functions below, so the laptop test checks it without the chip. */
 #pragma once
@@ -34,15 +38,41 @@ inline float wheelSpeedMps(int32_t counts, float seconds)
     return static_cast<float>(counts) / static_cast<float>(kShaftCounts) / seconds * kSensorToWheel * kWheelPerimeterM;
 }
 
+constexpr float kSampleScale = 10.0F;    // a sample's unit: the truck's own km/h times this
+constexpr float kLockSample = 10.0F;     // 1 km/h of the truck
+constexpr float kMaxSample = 200.0F;
+
+/* One sample's speed from its step (counts) over `elapsedUs`, direction filtered; `direction` (+1, -1, 0 not yet known) is kept between samples. */
+inline float sampleSpeed(int step, uint32_t elapsedUs, int8_t& direction)
+{
+    if (elapsedUs == 0U) {
+        return 0.0F;
+    }
+    float speed = wheelSpeedMps(step, static_cast<float>(elapsedUs) / 1000000.0F) * 3.6F * kSampleScale;
+    const int8_t sign = (speed > 0.0F) ? static_cast<int8_t>(1) : ((speed < 0.0F) ? static_cast<int8_t>(-1) : static_cast<int8_t>(0));
+    const float size = (speed < 0.0F) ? -speed : speed;
+    if (size < kLockSample) {
+        direction = sign;
+    } else if ((direction != 0) && (sign != 0) && (sign != direction)) {
+        speed = size * static_cast<float>(direction);
+    } else if (sign != 0) {
+        direction = sign;
+    }
+    return (speed > kMaxSample) ? kMaxSample : ((speed < -kMaxSample) ? -kMaxSample : speed);
+}
+
 #ifdef ARDUINO
 class SpeedSensor {
 public:
-    static constexpr uint32_t kReadPeriodMs = 2;
+    static constexpr uint32_t kReadPeriodUs = 800;
 
     /* Starts bus 1 and the reading task. False if the sensor does not answer (the task is not started then). */
     bool begin();
     /* The speed since the last call, in m/s, signed. False before the first reading. */
     bool speed(uint32_t nowMs, float& mps);
+    /* The latest sample: its size, and its direction (+1, -1; 0 within 0.5 of standstill). */
+    float sampleSize() const;
+    int8_t sampleDirection() const;
     uint32_t reads() const;
     uint32_t fails() const;
     bool magnet() const { return magnet_; }
