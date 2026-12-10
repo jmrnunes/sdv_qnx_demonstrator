@@ -28,10 +28,9 @@
  * Step D5, the small display (status_screen.hpp): the pack, the speed and gear, the steering, and who commands (the core, the gateway's failsafe, or nobody). The text
  * is set every kScreenTextPeriods; the display's own task, at the lowest priority, draws and sends it (status_screen.hpp), so the loop never runs the display.
  *
- * Step E, the brake (brake_control.hpp): with brake asked in D or R, the motor pushes against the gear in proportion to the brake while the truck still moves, with
- * the time limit, the anti-lock style cap and the last-resort short-brake pulse described there. The motor runs on a tick of its own (kMotorTickMs), as the brake's
- * ramps count ticks; the throttle still acts at once when a command arrives. The brake's speed is taken over each tick, direction filtered; the frame's speed is
- * the mean over kSpeedWindowMs, as before. In P and N, and on its own, the motor coasts as in step C.
+ * Step E, the brake (brake_control.hpp): with brake asked in D or R, the motor pushes against the gear in proportion to the brake while the truck still moves,
+ * ramped. The motor runs on a tick of its own (kMotorTickMs), as the brake's ramp counts ticks; the throttle still acts at once when a command arrives. The brake's
+ * speed is taken over each tick; the frame's speed is the mean over kSpeedWindowMs, as before. In P and N, and on its own, the motor coasts as in step C.
  *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
@@ -118,9 +117,6 @@ sdv::vehicle::Outputs outputs{pca};
 bool pcaOk = false;
 sdv::vehicle::Traction traction;
 sdv::vehicle::BrakeControl brake;
-sdv::vehicle::SpeedDirection speedDirection;
-uint32_t brakeTimeouts = 0;   // for the REPORT line
-uint32_t brakePulses = 0;
 
 /* ---- the sensors ---- */
 sdv::vehicle::SpeedSensor speedSensor;
@@ -128,8 +124,7 @@ bool speedOk = false;
 bool rangersOk = false;
 float wheelSpeedMps = 0.0F;   // signed, at the truck's own size, over the last window
 uint32_t speedAtMs = 1;       // when that window ended (never zero)
-float brakeSpeedMps = 0.0F;   // over the last kMotorTickMs, direction filtered (brake_control.hpp)
-float forwardAccelMps2 = 0.0F;   // the motion sensor's last x (forward), gravity removed; for the brake's last-resort pulse
+float brakeSpeedMps = 0.0F;   // over the last kMotorTickMs, for the brake (brake_control.hpp)
 sdv::vehicle::MotionMeasure motionMeasure;
 bool motionOk = false;
 uint32_t motionReads = 0;
@@ -147,36 +142,20 @@ uint32_t batteryFails = 0;
 void driveMotor(bool aloneNow, bool tick, uint32_t nowMs)
 {
     const int before = traction.dutyPct();
-    const bool shortedBefore = traction.shorted();
     if (aloneNow || (command.brakePct == 0)) {
         brake.reset();
         traction.drive(static_cast<char>(engagedGear), gauge.allowedThrottle(command.throttlePct), !aloneNow);
     } else if (tick) {
-        const bool timedOutBefore = brake.timedOut();
-        const bool pulseBefore = brake.pulseFired();
         sdv::vehicle::BrakeInput in;
         in.brakePct = command.brakePct;
         in.gear = static_cast<char>(engagedGear);
         in.speedMps = brakeSpeedMps;
-        in.direction = speedDirection.direction();
-        in.accelXMps2 = forwardAccelMps2;
-        in.nowMs = nowMs;
-        const sdv::vehicle::BrakeOutput out = brake.step(in);
-        if (out.drive == sdv::vehicle::BrakeDrive::Thrust) {
-            traction.push(engagedGear == 'R', out.dutyPct);   // against the gear: forward in R, backward in D
-        } else if (out.drive == sdv::vehicle::BrakeDrive::Short) {
-            traction.shortBrake(out.dutyPct);
-        } else {
-            traction.off();
-        }
-        brakeTimeouts += (brake.timedOut() && !timedOutBefore) ? 1U : 0U;
-        brakePulses += (brake.pulseFired() && !pulseBefore) ? 1U : 0U;
+        traction.push(engagedGear == 'R', brake.step(in));   // against the gear: forward in R, backward in D; 0 is off
     }
-    if ((traction.dutyPct() != before) || (traction.shorted() != shortedBefore)) {
-        Serial.printf("%lu ms: motor duty %+d %%%s (gear %c, throttle %u %%, brake %u %%, speed %.3f m/s, brake cap %.0f %%%s)\n", static_cast<unsigned long>(nowMs),
-                      traction.dutyPct(), traction.shorted() ? " SHORTED" : "", static_cast<char>(engagedGear), static_cast<unsigned>(command.throttlePct),
-                      static_cast<unsigned>(command.brakePct), static_cast<double>(brakeSpeedMps), static_cast<double>(brake.authorityPct()),
-                      brake.timedOut() ? ", TIMED OUT" : "");
+    if (traction.dutyPct() != before) {
+        Serial.printf("%lu ms: motor duty %+d %% (gear %c, throttle %u %%, brake %u %%, speed %.3f m/s)\n", static_cast<unsigned long>(nowMs), traction.dutyPct(),
+                      static_cast<char>(engagedGear), static_cast<unsigned>(command.throttlePct), static_cast<unsigned>(command.brakePct),
+                      static_cast<double>(brakeSpeedMps));
     }
 }
 
@@ -301,7 +280,6 @@ bool motionPart(uint32_t nowMs, frames::Frame& out)
         return false;
     }
     ++motionReads;
-    forwardAccelMps2 = measured.axMps2;
     measured.frontSteerRad = sim::frontRadians(alone ? static_cast<int8_t>(0) : command.steeringPct);   // the angle applied (straight when on its own)
     out = sim::motionFrame(measured, nowMs);
     return true;
@@ -404,7 +382,7 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
                   static_cast<unsigned long>(ranges.mm[2]), static_cast<unsigned long>(ranges.mm[3]), ranges.current ? 1 : 0,
                   static_cast<unsigned long>(sdv::vehicle::cornerTimeouts()));
     Serial.printf(" motion_reads=%lu motion_fails=%lu", static_cast<unsigned long>(motionReads), static_cast<unsigned long>(motionFails));
-    Serial.printf(" brake_timeouts=%lu brake_pulses=%lu pca=%d duty=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", static_cast<unsigned long>(brakeTimeouts), static_cast<unsigned long>(brakePulses), pcaOk ? 1 : 0, traction.dutyPct(), static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
+    Serial.printf(" pca=%d duty=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, traction.dutyPct(), static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
                   static_cast<unsigned>(command.errorCode));
     window.newWindow();
 }
@@ -481,7 +459,7 @@ void loop()
         static uint32_t windows = 0;
         float mps = 0.0F;
         if (speedOk && speedSensor.speed(nowMs, mps)) {
-            brakeSpeedMps = speedDirection.filter(mps);
+            brakeSpeedMps = mps;
             speedSum += mps;
             if (++windows == kWindowsPerSpeed) {   // the frame's speed: the mean of the brake's windows, so over kSpeedWindowMs as before
                 wheelSpeedMps = speedSum / static_cast<float>(kWindowsPerSpeed);
