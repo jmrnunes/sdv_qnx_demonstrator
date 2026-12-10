@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-09. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
+Status on 2026-12-10. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -17,7 +17,7 @@ Status on 2026-12-09. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [x] Log screen: the Logs application, development builds only; single messages lost outside tests are counted, not listed (on the card)
 - [~] Safety core: turn indicators, beams and horn from the joystick (built 2026-12-05; seen on the cluster; the bench vehicle has no horn); steering trim built 2026-12-06: native test, and on the Pi from the card on 2026-12-07 the remote's trim reaches the core as a signed value (the effect on the commanded steering not seen: no vehicle in that run)
 - [~] Requests from Linux: only the cruise control proposals and, in development builds, the fault injection's buttons
-- [~] Gateway takes over when the core fails: tried on the truck on 2026-12-08 with a stand-in on the gateway board (the remote's demands passed on at once as drive commands: lights, both servos and the motor followed, 0.1 ms in the gateway); the repository's gateway firmware does not do it yet
+- [x] Gateway takes over when the core fails (branch `trio-redo`, 2026-12-10): with no frame from the Pi for 500 ms the gateway turns each remote frame into the drive command (unit 3, error code 1; `esp32/common/failsafe_relay.hpp`), trim at 20 %; 5-minute runs within 1 % missing, nothing refused; checked by the author on the stand ([S17](../studies/S17_trio_redo.md)). Open: twice the gateway stopped sending right after its USB port was opened, cause not known
 - [~] Cruise control, proposed on the infotainment and decided by the core ([cruise_control.md](../architecture/cruise_control.md)): built 2026-12-05, on the
   Pi's card, the 0.5 s wait before "following" included (not tried on the table since); holding, the arrows and the brake tried on the table;
   following and slopes not; its way from Linux into the core is not in the failure analysis
@@ -27,14 +27,14 @@ Status on 2026-12-09. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 ## Vehicle side — the biggest gap
 
 - [x] Boards made; lights tested on the bench
-- [~] Printed surround of the screens: nearly ready
-- [~] Vehicle assembled, firmware written: on the assembled truck, 2026-12-08 to 09, all working with the gateway stand-in: lights, both servos, motor, speed, battery gauge, display, motion at full size, four corners ([S16](../studies/S16_vehicle_bring_up_on_the_truck.md)); the firmware is a test build outside the repository, to be ported; the bench firmware in the repository is the older one; the beeper and the RGB cabin LED have no code, the Park lock servo is dropped for now
+- [x] Printed surround of the screens: ready (2026-12-10)
+- [x] Vehicle assembled, firmware written (branch `trio-redo`, 2026-12-10, env `vehicle`): built step by step and each step measured for 5 minutes ([S17](../studies/S17_trio_redo.md)): radio, lights, both servos, motor, speed, battery gauge, corners (rewritten without busy waiting), motion, display (own task), the brake (accepted by the author), throttle inertia (4 s from 50 %), the motor's rpm from the gearbox (3.8 to 1); checked by the author on the stand, the gateway unplugged included. Not measured: the link with the motor under load; the motor's temperature (no sensor, sent as 0); lights are not fed back (the truck obeys the commands). The beeper and the RGB cabin LED have no code, the Park lock servo is dropped for now
 - [~] Remote assembled, firmware written: bench firmware with typed controls; `controls` build reads steering, throttle/brake and the gear lever from the ADS1115 (read on
   the table 2026-12-06, native test; on 2026-12-07 the Pi, booted from its card, saw steering, throttle, brake, trim and the gears move as the controls were moved, with no vehicle connected); the trim is read and sent (measured 2026-12-06; direction from the order of the moves, left negative and right positive as seen on the Pi), the core applies it (tried natively; on the Pi only its arrival seen); the joystick and its press read by a probe, not in this firmware; no recentre button
 - [~] Low battery: usable-power gauge, warning, capped throttle, no motor drive ([rules](../architecture/driver_warnings.md#4-the-vehicles-low-battery-since-2026-12-05)):
   built, tried on the table with typed voltages; thresholds not checked on a discharge; no real motor; on the Pi's card
-- [~] Calibration measured on the truck: servo middle and travel (both 1625 µs, ±500 µs), wheel perimeter 0.34 m, 0.385 wheel turns per sensor turn, motor start duty (10 % forward, 12 % reverse, wheels in the air) are measured; not yet: the steering angle in degrees, the speed over a measured distance, the motion sensor's offsets, anything on the ground
-- [ ] Drive with the safety core in the loop: the remote's path through the gateway and the real core on the Pi is clean (0.07 % missing, S15); the vehicle's frame is not understood by the core until the one-frame protocol is built (decided, half done)
+- [x] Calibration measured on the truck: servo middles (front 1645 µs, rear 1625 µs) and travel ±500 µs; the steering wheel table, servo position to front angle, for the stability control (`config/vehicle_calibration.json`, `steering.wheel_table`: circles on the tiles at 37, 77 and 96 % of the travel, 2026-12-09, right as the mirror of left); wheel perimeter 0.34 m; 0.385 wheel turns per sensor turn; motor 3.8 turns per sensor turn; motor start duty 10 % forward, 12 % reverse. Not yet: the speed over a measured distance, the motion sensor's offsets
+- [ ] Drive with the safety core in the loop: the remote's path through the gateway and the real core on the Pi is clean (0.07 % missing, S15); the one-frame protocol is built on the boards (branch `trio-redo`); left: the Pi image with the 10-byte drive command and the 36-byte gateway status, and the gateway passing on the core's commands (last, by the author's order)
 
 ## Fault injection
 
@@ -60,7 +60,7 @@ Status on 2026-12-09. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 - [~] Video under 3 minutes, showing the system on the device
 - [ ] Architecture diagram, 16:9, for the video: in PowerPoint with separate elements if possible, so that the author can animate it being built up; otherwise
   a plain image to be adapted
-- [~] Rebuilds from a clean clone (checked on 4 December with the warning sounds; to be repeated after the last commit); the card writing script is not verified
+- [~] Rebuilds from a clean clone (checked on 4 December with the warning sounds; to be repeated after the last commit, branch `trio-redo` not yet checked); the card writing script is not verified
 - [ ] Repository and submodule public, licence visible
 - [ ] Video on YouTube; Devpost form
 
