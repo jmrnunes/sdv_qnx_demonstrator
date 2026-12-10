@@ -8,7 +8,7 @@ namespace sdv::vehicle {
 
 /* Inertia on the throttle: the duty rises as soon as the throttle asks for more, but falls toward a lower target at most kCoastDownPctPerS, so the wheels slow
  * down gradually when the throttle is let off, as a heavier vehicle would. The answer for `current` (the duty now) after `seconds`. */
-constexpr float kCoastDownPctPerS = 35.0F;   // a duty of 50 % falls to 0 in about 1.4 s
+constexpr float kCoastDownPctPerS = 12.5F;   // a duty of 50 % falls to 0 in 4 s (Jorge, 2026-12-10: 3 to 5 s; 1.4 s at 35 %/s was too quick)
 inline float coastDown(float current, float target, float seconds)
 {
     if (target >= current) {
