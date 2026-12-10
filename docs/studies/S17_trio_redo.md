@@ -79,3 +79,26 @@ The truck's serial transmit buffer was raised to 2 KB. **5-minute run (11:07, `s
 - **Relay latency (counted from this start):** 9816 pairs, median 2.0 ms, 99th percentile 11.0 ms, maximum 29.4 ms.
 
 This is the reference that every later step is compared with.
+
+## Step B: + lights and both steering servos (the repository's `outputs` and `pca9685`, unchanged)
+
+Applied when a command arrives and again every period; bus 0 at 400 kHz with a 50 ms timeout.
+
+**First 5-minute run (11:13, `stepB_5min_*`): not valid; the gateway failed. OPEN, cause not known.**
+
+- From 11:13:28 to 11:18:38 the gateway's USB stream held nothing but copies of one remote frame (counter 86772).
+- They came at about 17,000 a second, more than the 115200-baud link can carry, so part of that picture is on the laptop side.
+- The truck heard no drive command in that time (it never received a first one, so it stayed in its start-up safe state).
+- The gateway restarted by itself at about 11:19:30: its status counter started again from 0. Its reset reason is not reported. Since then it works.
+- The truck's side was clean throughout: remote heard at 0.39 % missing, loop gap 3 ms, the PWM module answered.
+- In a later 60 s capture, 56 of 1997 remote frames came twice in a row on the gateway's USB. The remote sends each counter once. Not seen in run 2.
+- The logger now also saves the gateway's raw bytes (`*_gateway_raw.bin`), so a repeat can be traced to the board or to the laptop.
+
+**Second 5-minute run (11:22, `stepB_5min_run2_*`): PASS.**
+
+- **Links:** remote -> truck 0.24 %, failsafe -> truck 0.37 %, truck -> gateway 0.39 %, remote -> gateway 0.23 % missing. Longest silence 89 ms at the truck; none over 500 ms; nothing refused; no restart; no repeated frames.
+- **Truck loop, longest gap:** 4 ms (3 ms in A2).
+- **Relay latency (worst 5 s window):** maximum 25.3 ms, median 2.0 ms, 99th percentile 12.5 ms.
+- **Undecodable chunks:** 248, all in the first 3 s after the port opened (inside the warm-up). They are repeated fragments of a truck frame without delimiters, in the bytes as received from the USB adapter.
+
+The outputs do not make the link worse. Lights and servos still have to be checked by eye with Jorge.

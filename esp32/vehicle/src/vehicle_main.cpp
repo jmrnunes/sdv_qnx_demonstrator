@@ -6,10 +6,15 @@
  * its own (its safe state); every entry into it is printed with the silence that caused it, and the reason of the last restart is printed at start, so that a
  * blink of the hazard lights can be explained afterwards. The traction motor's pins are held low.
  *
+ * Step B, the lights and the two steering servos on the PWM module (outputs.hpp, pca9685.hpp, bus 0): applied when a command arrives and again every period
+ * (blinking, and the safe state: hazard lights, brake light, wheels straight).
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
 #include <Arduino.h>
+#include <Wire.h>
+#include <esp_log.h>
 #include <esp_system.h>
 
 #include <array>
@@ -17,6 +22,8 @@
 #include "frame.hpp"
 #include "golden.hpp"
 #include "link_stats.hpp"
+#include "outputs.hpp"
+#include "pca9685.hpp"
 #include "pins.hpp"
 #include "radio.hpp"
 #include "radio_queue.hpp"
@@ -32,6 +39,8 @@ constexpr uint32_t kBaud = 115200;
 constexpr uint32_t kPeriodMs = 30;         // the vehicle's frame, as every sender of the link
 constexpr uint32_t kAloneAfterMs = 500;    // no command for this long: the vehicle is on its own
 constexpr uint32_t kReportMs = 5000;
+constexpr uint32_t kBus0Hz = 400000;
+constexpr uint16_t kBus0TimeoutMs = 50;
 
 sdv::esp32::RadioQueue radioQueue;
 uint32_t radioQueueFull = 0;   // written by the Wi-Fi task only
@@ -58,6 +67,12 @@ bool haveCommand = false;
 bool alone = true;
 uint32_t aloneEntries = 0;
 uint8_t lastErrorCode = 0xFF;
+uint8_t engagedGear = 'P';   // the command may carry no gear (0): the vehicle keeps the one it has
+
+/* ---- the outputs ---- */
+sdv::vehicle::Pca9685 pca;
+sdv::vehicle::Outputs outputs{pca};
+bool pcaOk = false;
 
 const char* resetReason()
 {
@@ -106,10 +121,14 @@ void takeCommand(const sim::DriveCommand& received, uint32_t nowMs)
     command = received;
     commandAtMs = nowMs;
     haveCommand = true;
+    if ((command.gear == 'P') || (command.gear == 'R') || (command.gear == 'N') || (command.gear == 'D')) {
+        engagedGear = command.gear;
+    }
     if (alone) {
         alone = false;
         Serial.printf("%lu ms: commands again, no longer on its own\n", static_cast<unsigned long>(nowMs));
     }
+    outputs.apply(command, false, static_cast<char>(engagedGear), nowMs);   // at once, not at the next period
 }
 
 void handle(const sdv::esp32::RadioItem& item)
@@ -165,7 +184,7 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
                   static_cast<double>(w.medianUs) / 1000.0, static_cast<double>(w.p99Us) / 1000.0, static_cast<double>(w.maxUs) / 1000.0);
     Serial.printf(" relay_run_n=%lu relay_run_unpaired=%lu relay_run_median_ms=%.2f relay_run_p99_ms=%.2f relay_run_max_ms=%.2f", static_cast<unsigned long>(r.count),
                   static_cast<unsigned long>(r.unpaired), static_cast<double>(r.medianUs) / 1000.0, static_cast<double>(r.p99Us) / 1000.0, static_cast<double>(r.maxUs) / 1000.0);
-    Serial.printf(" loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
+    Serial.printf(" pca=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
                   static_cast<unsigned>(command.errorCode));
     window.newWindow();
 }
@@ -195,7 +214,12 @@ void setup()
     if (!radioQueue.begin() || !sdv::esp32::radioStart(onRadio)) {
         stop("the radio did not start");
     }
-    Serial.println("vehicle: step A (radio only), radio on");
+    esp_log_level_set("Wire", ESP_LOG_NONE);   // a device that does not answer must not flood the console
+    Wire.begin(sdv::vehicle::kSdaBus0, sdv::vehicle::kSclBus0, kBus0Hz);
+    Wire.setTimeOut(kBus0TimeoutMs);
+    pcaOk = pca.begin(Wire);
+    outputs.servos(true);
+    Serial.printf("vehicle: step B (radio, lights, steering servos), radio on, PWM module %s\n", pcaOk ? "ok" : "MISSING");
 }
 
 void loop()
@@ -220,6 +244,7 @@ void loop()
     if ((nowMs - periodAt) >= kPeriodMs) {
         periodAt = nowMs;
         sendVehicleFrame(nowMs);
+        outputs.apply(command, alone, static_cast<char>(engagedGear), nowMs);
     }
     if ((nowMs - reportAt) >= kReportMs) {
         reportAt = nowMs;
