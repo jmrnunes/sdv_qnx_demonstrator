@@ -182,7 +182,7 @@ Read every period on bus 0. The motion part carries accelerations full-size with
 - **Truck loop, longest gap:** 5 ms.
 - **Relay latency:** median 2.0 ms, 99th percentile 10.5 ms, maximum 32.3 ms.
 
-## Step D5: + the display (`status_screen`). OPEN: a 29 ms stall of the vehicle's loop once a second, cause not known
+## Step D5: + the display (`status_screen`). The 29 ms loop stall is gone with the display in its own task (D5c); its cause is still not known
 
 **With `status_screen` unchanged (12:15, `stepD5_5min_*`).** The links pass: 0.29 to 0.40 % missing, longest silence 102 ms, relay p99 11.75 ms. But the loop's longest gap is 28 to 30 ms
 in every 5 s window, against 4 to 6 ms in D4. One strip of the picture took 5.4 ms to send, the strip that also draws 8.5 ms.
@@ -198,6 +198,13 @@ in 33 periods, about 1 s). The links pass: 0.26 to 0.31 % missing, longest silen
 - **With timing code around the display call, or around every part of the loop, the stall does not appear: the gap is 6 to 10 ms.** Without it, the stall comes back. Why the
   timing code changes the result is not known.
 
-Not yet tried:
-- Running the display in a task of its own, at low priority, so its drawing (memory only, no bus) never holds the loop.
-- Leaving the display out of the vehicle firmware.
+**D5c: the display in a task of its own (commit 3de5fa1, Jorge's choice).** The task runs at the lowest priority on core 1 and draws and sends a whole picture each
+time the loop sets new text (3 times a second), one piece per tick. The same build raises the forward motor limit from 40 to 50 % (Jorge); the motor did not turn in the run.
+
+- First try (15:27, `failed_runs/D5c_*`): stopped. 5 s in, the gateway stopped sending commands (142 heard, then none) and its USB port gave the laptop one remote frame
+  repeated 1,003,683 times (25 MB in under a minute, more than 115200 baud can carry, so the repetition is on the laptop's side). The truck entered its safe state after
+  502 ms. This is the same failure as the first step-B run at 11:13. Both times it began right after the logger opened the gateway's port; other openings were fine.
+  All three boards are on one USB expander. Cause not known.
+- Second try (15:33, `D5c_*`), 300 s: **pass.** Loop's longest gap **6 ms**. Truck heard the remote 0.61 % missing, the failsafe commands 0.45 %, longest silence 114 ms;
+  the gateway heard the truck 0.90 % missing (the highest of all runs, still within 1 %), the remote 0.19 %. Nothing refused, no restart, no safe-state entry.
+  Relay latency median 2.00 ms, p99 15.25 ms, max 63.6 ms (since start; worst 5 s window 41.8 ms).
