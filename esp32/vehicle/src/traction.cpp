@@ -34,6 +34,41 @@ void Traction::off()
     ledcWrite(kReverseChannel, 0);
     digitalWrite(kMotorEnablePin, LOW);
     dutyPct_ = 0;
+    shorted_ = false;
+}
+
+namespace {
+
+uint32_t dutyCounts(float pct)
+{
+    const float limited = (pct < 0.0F) ? 0.0F : ((pct > 100.0F) ? 100.0F : pct);
+    return static_cast<uint32_t>(limited * static_cast<float>(kFullDuty) / 100.0F);
+}
+
+}  // namespace
+
+void Traction::push(bool forward, float dutyPct)
+{
+    const uint32_t duty = dutyCounts(dutyPct);
+    if (duty == 0U) {
+        off();
+        return;
+    }
+    ledcWrite(forward ? kForwardChannel : kReverseChannel, duty);
+    ledcWrite(forward ? kReverseChannel : kForwardChannel, 0);
+    digitalWrite(kMotorEnablePin, HIGH);
+    dutyPct_ = forward ? static_cast<int>(dutyPct) : -static_cast<int>(dutyPct);
+    shorted_ = false;
+}
+
+void Traction::shortBrake(float dutyPct)
+{
+    const uint32_t duty = dutyCounts(dutyPct);
+    ledcWrite(kForwardChannel, duty);
+    ledcWrite(kReverseChannel, duty);
+    digitalWrite(kMotorEnablePin, HIGH);
+    dutyPct_ = 0;
+    shorted_ = true;
 }
 
 void Traction::driveRaw(int signedDutyPct)
@@ -49,6 +84,7 @@ void Traction::driveRaw(int signedDutyPct)
     ledcWrite(forward ? kReverseChannel : kForwardChannel, 0);
     digitalWrite(kMotorEnablePin, HIGH);
     dutyPct_ = forward ? static_cast<int>(pct) : -static_cast<int>(pct);
+    shorted_ = false;
 }
 
 void Traction::drive(char gear, uint8_t throttlePct, bool allowed)
@@ -68,6 +104,7 @@ void Traction::drive(char gear, uint8_t throttlePct, bool allowed)
     ledcWrite(forward ? kReverseChannel : kForwardChannel, 0);
     digitalWrite(kMotorEnablePin, HIGH);
     dutyPct_ = forward ? static_cast<int>(pct) : -static_cast<int>(pct);
+    shorted_ = false;
 }
 
 }  // namespace sdv::vehicle
