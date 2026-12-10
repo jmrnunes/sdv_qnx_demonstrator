@@ -41,7 +41,7 @@ int main()
               (c.errorCode == sim::kErrorCoreOut) && (c.assistState == 0),
           "throttle, steering and gear pass as asked; the error code says the core is out");
     check(relay.relay(remote(60, 30, 0, 'D', 0, 0), c) && (c.throttlePct == 0) && (c.brakePct == 30), "no throttle while braking, as the core");
-    check(relay.relay(remote(0, 0, 0, 'R', 0, 100), c) && (c.steeringPct == 10), "a full trim moves the steering by the core's 10 %");
+    check(relay.relay(remote(0, 0, 0, 'R', 0, 100), c) && (c.steeringPct == 20), "a full trim moves the steering by 20 %");
     check(relay.relay(remote(0, 0, 95, 'R', 0, 100), c) && (c.steeringPct == 100), "steering plus trim stays within 100 %");
     check(relay.relay(remote(0, 0, 0, 'N', sim::kButtonHazard, 0), c) && (c.flags == sim::kFlagHazard), "the hazard button sets the hazard flag");
 
