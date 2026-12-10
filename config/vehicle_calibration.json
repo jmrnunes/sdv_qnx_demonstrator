@@ -5,7 +5,7 @@
     "model.wheelbase_m":               {"value": 0.35,  "unit": "m",     "status": "measured", "how": "distance between the axles of the model"},
     "model.track_width_m":             {"value": 0.23,  "unit": "m",     "status": "measured", "how": "width between the wheels of the model"},
 
-    "steering.wheel_table":            {"value": [[-100, 25.0], [0, 0.0], [100, -25.0]], "unit": "[steering wheel position %, front angle deg, positive left]", "status": "guess", "how": "on the vehicle: tile-grid circles at several wheel positions, left and right separately"},
+    "steering.wheel_table":            {"value": [[-100, 21.7], [-90, 18.5], [-80, 15.9], [-70, 13.8], [-60, 12.0], [-50, 10.4], [-40, 8.8], [-30, 7.1], [-20, 5.2], [-10, 2.9], [0, 0.0], [10, -2.9], [20, -5.2], [30, -7.1], [40, -8.8], [50, -10.4], [60, -12.0], [70, -13.8], [80, -15.9], [90, -18.5], [100, -21.7]], "unit": "[steering wheel position %, front angle deg, positive left]", "status": "measured", "how": "2026-12-09, circles on 30 cm tiles at 37, 77 and 96 % of the servo travel, left turns only: 20.3 deg at 96 %, 15.2 at 77 %, 8.3 at 37 %; a cubic through them and zero, one point every 10 %; right taken as the mirror of left"},
     "steering.rear_max_deg":           {"value": 15.0,  "unit": "deg",   "status": "guess",    "how": "largest rear wheel angle the core asks for; the vehicle turns angles into servo positions with its own calibration"},
     "steering.response_s":             {"value": 0.10,  "unit": "s",     "status": "guess",    "how": "time constant from a steering command to the wheels"},
 

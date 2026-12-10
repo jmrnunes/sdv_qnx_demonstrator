@@ -9,7 +9,7 @@
 namespace sdv::calibration {
 
 constexpr std::uint32_t kParameterCount = 70U;
-constexpr std::uint32_t kGuessCount = 67U;   // parameters not measured yet
+constexpr std::uint32_t kGuessCount = 66U;   // parameters not measured yet
 
 /* The vehicle at full size: the model's measurements times the scale. */
 constexpr float kVehicleWheelbaseM = 4.2F;
@@ -91,10 +91,28 @@ struct SteeringPoint {
     float wheelPct;
     float angleDeg;
 };
-constexpr std::array<SteeringPoint, 3U> kSteeringWheelTable{{
-    {-100.0F, 25.0F},
+constexpr std::array<SteeringPoint, 21U> kSteeringWheelTable{{
+    {-100.0F, 21.7F},
+    {-90.0F, 18.5F},
+    {-80.0F, 15.9F},
+    {-70.0F, 13.8F},
+    {-60.0F, 12.0F},
+    {-50.0F, 10.4F},
+    {-40.0F, 8.8F},
+    {-30.0F, 7.1F},
+    {-20.0F, 5.2F},
+    {-10.0F, 2.9F},
     {0.0F, 0.0F},
-    {100.0F, -25.0F},
+    {10.0F, -2.9F},
+    {20.0F, -5.2F},
+    {30.0F, -7.1F},
+    {40.0F, -8.8F},
+    {50.0F, -10.4F},
+    {60.0F, -12.0F},
+    {70.0F, -13.8F},
+    {80.0F, -15.9F},
+    {90.0F, -18.5F},
+    {100.0F, -21.7F},
 }};
 
 }  // namespace sdv::calibration
