@@ -73,9 +73,9 @@ int main(int argc, char** argv)
             std::printf("remote   no state yet\n");
         }
         if (sdv::core::readConsistent(region.gateway, gateway, gatewayAtMs)) {
-            std::printf("gateway  counter %10u  sender t %10u ms  queued %u  dropped (queue full) %u  dropped (USB full) %u  from the core %u, sent on %u, dropped %u, last %d ms ago  age %llu ms\n",
+            std::printf("gateway  counter %10u  sender t %10u ms  queued %u  dropped (queue full) %u  dropped (USB full) %u  from the core %u, sent on %u, dropped %u, last %d ms ago  failsafe sent %u, refused %u  age %llu ms\n",
                         gateway.counter, gateway.timestampMs, gateway.queued, gateway.droppedQueueFull, gateway.droppedUsbFull, gateway.framesFromPi, gateway.framesToRadio,
-                        gateway.droppedFromPi, (gateway.msSinceFromPi == 0xFFFFFFFFU) ? -1 : static_cast<int>(gateway.msSinceFromPi), static_cast<unsigned long long>(nowMs - gatewayAtMs));
+                        gateway.droppedFromPi, (gateway.msSinceFromPi == 0xFFFFFFFFU) ? -1 : static_cast<int>(gateway.msSinceFromPi), gateway.failsafeSent, gateway.failsafeRefused, static_cast<unsigned long long>(nowMs - gatewayAtMs));
         } else {
             std::printf("gateway  no state yet\n");
         }

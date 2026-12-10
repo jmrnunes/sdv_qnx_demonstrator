@@ -101,6 +101,8 @@ struct GatewayStatus {
     uint32_t framesToRadio = 0U;       // of those, sent on over the radio
     uint32_t droppedFromPi = 0U;       // of those, not sent (radio refused, or the frame could not be unwrapped)
     uint32_t msSinceFromPi = 0xFFFFFFFFU;   // the gateway's own clock; 0xFFFFFFFF: it has received nothing from the core yet
+    uint32_t failsafeSent = 0U;        // drive commands the gateway made itself from the remote's demands while the core was out (esp32/common/failsafe_relay.hpp)
+    uint32_t failsafeRefused = 0U;     // of those, refused by the radio
 };
 
 /* The last frame the core accepted, whatever its kind: what the auditor needs to join the core's record to a fault injection record (the injection's test tag,

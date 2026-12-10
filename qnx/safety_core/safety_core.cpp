@@ -105,6 +105,8 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         status.framesToRadio = sdv::link::getLe32(&frame.payload[16]);
         status.droppedFromPi = sdv::link::getLe32(&frame.payload[20]);
         status.msSinceFromPi = sdv::link::getLe32(&frame.payload[24]);
+        status.failsafeSent = sdv::link::getLe32(&frame.payload[28]);
+        status.failsafeRefused = sdv::link::getLe32(&frame.payload[32]);
         put(&Region::gateway, status, nowMs);
     }
 }

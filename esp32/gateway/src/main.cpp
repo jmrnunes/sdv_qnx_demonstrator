@@ -11,6 +11,10 @@
  * and sent over the radio unchanged, to the vehicle, which checks them itself. The gateway counts what it received, forwarded and dropped and reports it in
  * its status, with the time since the last frame from the Pi (the safety core's commands are also its heartbeat).
  *
+ * Failsafe: when nothing has come from the Pi for kPiQuietMs (the safety core is out, or the Pi is not there), the gateway makes the drive command itself, one for
+ * each frame of the remote's demands it hears, at once (esp32/common/failsafe_relay.hpp: sent as the core's unit 3, type 4, with the error code that says the core
+ * is out). The vehicle stays driveable; the core's protections are not there. As soon as the Pi's frames come again, they are what goes on the radio.
+ *
  * Simulation build (env gateway_sim, -DSDV_SIMULATE; development only, the production build contains none of this code): it also stands in for the vehicle and
  * the remote. It sends the frames of a simulated vehicle (unit 1) and remote (unit 2) on the USB port, from esp32/common/sim_node.hpp, the same code the fault
  * injector board sends over the radio; the vehicle is a small closed-loop model that obeys the drive commands the Pi sends back, so a round trip through the
@@ -20,11 +24,13 @@
 #include <array>
 #include <atomic>
 
+#include "failsafe_relay.hpp"
 #include "frame.hpp"
 #include "golden.hpp"
 #include "radio.hpp"
 #include "radio_queue.hpp"
 #include "relay_rx.hpp"
+#include "sim_signals.hpp"
 #ifdef SDV_SIMULATE
 #include "sim_node.hpp"
 #endif
@@ -38,8 +44,11 @@ constexpr uint32_t kBaud = 115200;
 constexpr uint8_t kLedPin = 2;
 constexpr uint8_t kGatewayUnit = 0;
 constexpr uint8_t kTypeGatewayStatus = 16;  // payload (u32 each): radio frames queued, dropped for a full queue, dropped for a full USB buffer, frames from the Pi,
-                                            // frames sent on over the radio, frames from the Pi dropped, milliseconds since the last frame from the Pi (0xFFFFFFFF: none yet)
-constexpr uint8_t kStatusLength = 28;
+                                            // frames sent on over the radio, frames from the Pi dropped, milliseconds since the last frame from the Pi (0xFFFFFFFF: none yet),
+                                            // failsafe commands made from the remote's demands, of those refused by the radio
+constexpr uint8_t kStatusLength = 36;
+constexpr uint32_t kPiQuietMs = 500;        // nothing from the Pi for this long: the failsafe makes the commands (as long as the core's own stale limit)
+constexpr uint32_t kRemoteQuietMs = 500;    // the remote silent this long: a joystick held when it comes back counts as no push
 constexpr uint32_t kNeverMs = 0xFFFFFFFFU;
 constexpr uint32_t kStatusPeriodMs = 1000;
 
@@ -52,6 +61,12 @@ std::atomic<uint32_t> droppedUsbFull{0};
 std::atomic<uint32_t> framesFromPi{0};
 std::atomic<uint32_t> framesToRadio{0};
 std::atomic<uint32_t> droppedFromPi{0};
+uint32_t failsafeSent = 0;
+uint32_t failsafeRefused = 0;
+uint32_t failsafeCounter = 0;
+uint32_t lastRemoteMs = 0;
+bool haveRemote = false;
+FailsafeRelay failsafe;
 uint32_t lastFromPiMs = 0;
 bool haveFromPi = false;
 sdv::esp32::UsbFrameAssembler usbAssembler;
@@ -104,6 +119,42 @@ void simulate(uint32_t nowMs)
 }
 #endif
 
+bool piQuiet(uint32_t nowMs)
+{
+    return !haveFromPi || ((nowMs - lastFromPiMs) >= kPiQuietMs);
+}
+
+/* With the Pi quiet, a frame of the remote's demands becomes a drive command, sent at once. Any other frame, or a damaged one, is left alone. */
+void failsafeRelay(const uint8_t* uncheckedRaw, size_t uncheckedSize, uint32_t nowMs)
+{
+    Frame remote;
+    if (decodeRaw(uncheckedRaw, uncheckedSize, remote) != DecodeStatus::Ok) {
+        return;
+    }
+    if ((remote.unit != sdv::sim::kUnitRemote) || (remote.type != sdv::sim::kTypeRemoteDemands)) {
+        return;
+    }
+    if (haveRemote && ((nowMs - lastRemoteMs) >= kRemoteQuietMs)) {
+        failsafe.forgetButtons();
+    }
+    lastRemoteMs = nowMs;
+    haveRemote = true;
+    sdv::sim::DriveCommand command;
+    if (!piQuiet(nowMs) || !failsafe.relay(remote, command)) {
+        return;
+    }
+    Frame out = sdv::sim::driveCommandFrame(command);
+    out.counter = failsafeCounter++;
+    out.timestampMs = nowMs;
+    std::array<uint8_t, kMaxRawSize> raw{};
+    const size_t n = encodeRaw(out, raw.data(), raw.size());
+    if ((n != 0) && radioSend(raw.data(), n)) {
+        ++failsafeSent;
+    } else {
+        ++failsafeRefused;
+    }
+}
+
 /* Reads what the Pi wrote on the USB port and hands every complete frame on to the radio, unchanged. */
 void pollPi(uint32_t nowMs)
 {
@@ -141,6 +192,8 @@ void sendStatus()
     putLe32(f.payload.data() + 16, framesToRadio.load());
     putLe32(f.payload.data() + 20, droppedFromPi.load() + usbAssembler.droppedMalformed());
     putLe32(f.payload.data() + 24, haveFromPi ? millis() - lastFromPiMs : kNeverMs);
+    putLe32(f.payload.data() + 28, failsafeSent);
+    putLe32(f.payload.data() + 32, failsafeRefused);
     std::array<uint8_t, kMaxRawSize> raw{};
     const size_t n = encodeRaw(f, raw.data(), raw.size());
     if (n != 0) {
@@ -179,6 +232,7 @@ void loop()
 {
     RadioItem item;
     while (radioQueue.pop(item)) {
+        failsafeRelay(item.uncheckedBytes.data(), item.uncheckedSize, millis());   // first: the vehicle waits for it; the USB copy can wait a moment
         writeWire(item.uncheckedBytes.data(), item.uncheckedSize);
         blink();
     }

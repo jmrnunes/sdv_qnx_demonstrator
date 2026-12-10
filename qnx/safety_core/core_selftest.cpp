@@ -78,6 +78,8 @@ Frame gatewayFrame(uint32_t counter, uint32_t timestampMs)
     sdv::link::putLe32(&f.payload[16], 99U);
     sdv::link::putLe32(&f.payload[20], 1U);
     sdv::link::putLe32(&f.payload[24], 42U);
+    sdv::link::putLe32(&f.payload[28], 12U);
+    sdv::link::putLe32(&f.payload[32], 2U);
     return f;
 }
 
@@ -240,7 +242,7 @@ void testCore()
     send(core, gatewayFrame(1, 100), 5100U);
     GatewayStatus gateway;
     check(readConsistent(region.gateway, gateway, at) && (gateway.queued == 7U) && (gateway.droppedQueueFull == 8U) && (gateway.droppedUsbFull == 9U) && (gateway.framesFromPi == 100U) &&
-              (gateway.framesToRadio == 99U) && (gateway.droppedFromPi == 1U) && (gateway.msSinceFromPi == 42U) && (at == 5100U),
+              (gateway.framesToRadio == 99U) && (gateway.droppedFromPi == 1U) && (gateway.msSinceFromPi == 42U) && (gateway.failsafeSent == 12U) && (gateway.failsafeRefused == 2U) && (at == 5100U),
           "core: the gateway's status frame (28 bytes, with the Pi-to-radio counters) goes to its own slot");
 
     send(core, vehicleFrame(1, 100, 9999));
