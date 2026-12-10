@@ -15,10 +15,15 @@
  * Step D1, the speed (speed_sensor.hpp: the AS5600 on bus 1, read every 2 ms by its own task), taken every kSpeedWindowMs and sent full-size in the state part of the
  * frame. The corner distances are not read yet, so they go as "nothing there" and the state's valid bit stays clear: nothing downstream may trust the part yet.
  *
+ * Step D2, the battery (the INA219 on bus 0, read every kBatteryReadMs; battery_gauge.hpp, fed once a second): the gauge caps the throttle of a low pack and stops the
+ * motor of an empty one (kept over a restart in the board's flash), and the drive part of the frame carries the engaged gear, the gauge and its warnings. The motor's
+ * temperature and speed are not measured: sent as 0. The REPORT line gives the lowest and highest voltage of each window, to see a dip under load.
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
 #include <Arduino.h>
+#include <Preferences.h>
 #include <Wire.h>
 #include <esp_log.h>
 #include <esp_system.h>
@@ -33,6 +38,8 @@
 #include "pins.hpp"
 #include "radio.hpp"
 #include "radio_queue.hpp"
+#include "sensors.hpp"
+#include "battery_gauge.hpp"
 #include "calibration_values.hpp"
 #include "sim_signals.hpp"
 #include "speed_sensor.hpp"
@@ -51,6 +58,10 @@ constexpr uint32_t kReportMs = 5000;
 constexpr uint32_t kBus0Hz = 400000;
 constexpr uint16_t kBus0TimeoutMs = 50;
 constexpr uint32_t kSpeedWindowMs = 100;
+constexpr uint32_t kBatteryReadMs = 100;
+constexpr uint32_t kGaugeMs = 1000;           // the gauge averages over 20 s: once a second is enough
+constexpr const char* kStore = "vehicle";     // the flash keeps over a restart that the pack was found empty
+constexpr const char* kStoreEmpty = "empty";
 
 sdv::esp32::RadioQueue radioQueue;
 uint32_t radioQueueFull = 0;   // written by the Wi-Fi task only
@@ -89,13 +100,20 @@ sdv::vehicle::Traction traction;
 sdv::vehicle::SpeedSensor speedSensor;
 bool speedOk = false;
 float wheelSpeedMps = 0.0F;   // signed, at the truck's own size, over the last window
+sdv::vehicle::BatteryGauge gauge;
+Preferences store;
+bool storedEmpty = false;
+float batteryVolts = 0.0F;
+float batteryMinV = 99.0F;    // over the report window
+float batteryMaxV = 0.0F;
+uint32_t batteryFails = 0;
 
 /* The outputs and the motor from the command as it stands; `alone`: on its own. */
 void actuate(bool aloneNow, uint32_t nowMs)
 {
     outputs.apply(command, aloneNow, static_cast<char>(engagedGear), nowMs);
     const int before = traction.dutyPct();
-    traction.drive(static_cast<char>(engagedGear), command.throttlePct, !aloneNow && (command.brakePct == 0));
+    traction.drive(static_cast<char>(engagedGear), gauge.allowedThrottle(command.throttlePct), !aloneNow && (command.brakePct == 0));
     if (traction.dutyPct() != before) {
         Serial.printf("%lu ms: motor duty %+d %% (gear %c, throttle %u %%, brake %u %%)\n", static_cast<unsigned long>(nowMs), traction.dutyPct(), static_cast<char>(engagedGear),
                       static_cast<unsigned>(command.throttlePct), static_cast<unsigned>(command.brakePct));
@@ -144,11 +162,37 @@ frames::Frame statePart(uint32_t nowMs)
     return f;
 }
 
+/* The drive part: the engaged gear, motor speed (not measured: 0), the gauge, motor temperature (not measured: 0), lights (not reported yet: 0), the battery's warnings. */
+frames::Frame drivePart(uint32_t nowMs)
+{
+    frames::Frame f = sim::vehicleDrive(nowMs);
+    f.payload[0] = engagedGear;
+    frames::putLe16(f.payload.data() + 1, 0);
+    f.payload[3] = gauge.percent();
+    f.payload[4] = 0;
+    f.payload[5] = 0;
+    uint8_t warnings = 0;
+    const sdv::vehicle::BatteryStage stage = gauge.stage();
+    if (stage != sdv::vehicle::BatteryStage::Normal) {
+        warnings = static_cast<uint8_t>(warnings | sim::kWarnBattery);
+    }
+    if (stage == sdv::vehicle::BatteryStage::Limited) {
+        warnings = static_cast<uint8_t>(warnings | sim::kWarnPowerLimited);
+    }
+    if (stage == sdv::vehicle::BatteryStage::Empty) {
+        warnings = static_cast<uint8_t>(warnings | sim::kWarnNoDrive);
+    }
+    f.payload[6] = warnings;
+    return f;
+}
+
 void sendVehicleFrame(uint32_t nowMs)
 {
     const frames::Frame none = sim::vehicleState(nowMs);   // stands for a part with no data: not marked usable, so it goes as zeros
     const frames::Frame state = statePart(nowMs);
-    frames::Frame f = sim::vehicleFrame(state, none, none, speedOk ? sim::kPartState : static_cast<uint8_t>(0));
+    const frames::Frame drive = drivePart(nowMs);
+    const uint8_t parts = static_cast<uint8_t>((speedOk ? sim::kPartState : 0) | ((gauge.present() || gauge.latched()) ? sim::kPartDrive : 0));
+    frames::Frame f = sim::vehicleFrame(state, none, drive, parts);
     f.timestampMs = nowMs;
     sendFrame(f);
 }
@@ -228,6 +272,11 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
                   static_cast<unsigned long>(r.unpaired), static_cast<double>(r.medianUs) / 1000.0, static_cast<double>(r.p99Us) / 1000.0, static_cast<double>(r.maxUs) / 1000.0);
     Serial.printf(" speed_reads=%lu speed_fails=%lu speed_mps=%.3f", static_cast<unsigned long>(speedSensor.reads()), static_cast<unsigned long>(speedSensor.fails()),
                   static_cast<double>(wheelSpeedMps));
+    Serial.printf(" battery_v=%.2f battery_min_v=%.2f battery_max_v=%.2f battery_fails=%lu gauge_pct=%u gauge_stage=%d", static_cast<double>(batteryVolts),
+                  static_cast<double>(batteryMinV), static_cast<double>(batteryMaxV), static_cast<unsigned long>(batteryFails), static_cast<unsigned>(gauge.percent()),
+                  static_cast<int>(gauge.stage()));
+    batteryMinV = 99.0F;
+    batteryMaxV = 0.0F;
     Serial.printf(" pca=%d duty=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, traction.dutyPct(), static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
                   static_cast<unsigned>(command.errorCode));
     window.newWindow();
@@ -265,8 +314,15 @@ void setup()
     outputs.servos(true);
     traction.begin();
     speedOk = speedSensor.begin();
-    Serial.printf("vehicle: step D1 (radio, lights, steering servos, motor, speed), radio on, PWM module %s, speed sensor %s, magnet %s\n", pcaOk ? "ok" : "MISSING",
-                  speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen");
+    if (store.begin(kStore)) {
+        storedEmpty = store.getBool(kStoreEmpty, false);
+        gauge = sdv::vehicle::BatteryGauge{storedEmpty};
+    }
+    float volts = 0.0F;
+    const bool batteryOk = sdv::vehicle::readBatteryVolts(Wire, volts);
+    Serial.printf("vehicle: step D2 (radio, lights, steering servos, motor, speed, battery), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V)%s\n",
+                  pcaOk ? "ok" : "MISSING", speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen", batteryOk ? "ok" : "MISSING", static_cast<double>(volts),
+                  storedEmpty ? ", pack was found EMPTY before this restart" : "");
 }
 
 void loop()
@@ -292,6 +348,32 @@ void loop()
     if (speedOk && ((nowMs - speedAt) >= kSpeedWindowMs)) {
         speedAt = nowMs;
         speedSensor.speed(nowMs, wheelSpeedMps);
+    }
+    static uint32_t batteryAt = 0;
+    if ((nowMs - batteryAt) >= kBatteryReadMs) {
+        batteryAt = nowMs;
+        float volts = 0.0F;
+        if (sdv::vehicle::readBatteryVolts(Wire, volts)) {
+            batteryVolts = volts;
+            batteryMinV = (volts < batteryMinV) ? volts : batteryMinV;
+            batteryMaxV = (volts > batteryMaxV) ? volts : batteryMaxV;
+        } else {
+            ++batteryFails;
+        }
+    }
+    static uint32_t gaugeAt = 0;
+    if (((nowMs - gaugeAt) >= kGaugeMs) && (batteryVolts > 0.0F)) {
+        gaugeAt = nowMs;
+        const sdv::vehicle::BatteryStage before = gauge.stage();
+        gauge.reading(batteryVolts, nowMs);
+        if (gauge.stage() != before) {
+            Serial.printf("%lu ms: battery stage now %d (0 normal, 1 low, 2 limited, 3 empty), gauge %u %%\n", static_cast<unsigned long>(nowMs), static_cast<int>(gauge.stage()),
+                          static_cast<unsigned>(gauge.percent()));
+        }
+        if (gauge.latched() != storedEmpty) {
+            storedEmpty = gauge.latched();
+            store.putBool(kStoreEmpty, storedEmpty);
+        }
     }
     if ((nowMs - periodAt) >= kPeriodMs) {
         periodAt = nowMs;

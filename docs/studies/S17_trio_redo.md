@@ -127,3 +127,16 @@ bit clear until they are read. The arithmetic has a native test.
 - **Links:** remote -> truck 0.40 %, failsafe -> truck 0.35 %, truck -> gateway 0.44 %, remote -> gateway 0.33 % missing. Longest silence 103 ms at the truck; none over 500 ms; nothing refused; no restart.
 - **Truck loop, longest gap:** 5 ms.
 - **Relay latency:** median 2.0 ms, 99th percentile 9.75 ms, maximum 23.5 ms.
+
+## Step D2: + the battery (the repository's `battery_gauge` and `sensors` read, unchanged)
+
+The INA219 is read every 100 ms and the gauge fed once a second. The gauge caps the throttle of a low pack, and the empty latch is kept in flash. The drive part now goes in the
+frame: engaged gear, gauge and battery warnings; the motor's speed and temperature are not measured and go as 0.
+
+**5-minute run (11:43, `stepD2_5min_*`): PASS.**
+
+- **Battery:** 7.68 V (lowest 7.67 V), gauge 56 %, stage normal, 0 reads failed.
+- **Links:** remote -> truck 0.38 %, failsafe -> truck 0.36 %, truck -> gateway 0.47 %, remote -> gateway 0.33 % missing. Longest silence 96 ms at the truck; none over 500 ms; nothing refused; no restart.
+- **Truck loop, longest gap:** 5 ms.
+- **Relay latency:** median 2.0 ms, 99th percentile 13.25 ms, maximum 39.6 ms. Higher than steps A2 to D1 (maximum 23 to 29 ms, 99th percentile 10 to 12.5 ms); one run, watched in the next steps.
+- **Gateway:** one frame dropped for a full USB buffer, on the laptop side.
