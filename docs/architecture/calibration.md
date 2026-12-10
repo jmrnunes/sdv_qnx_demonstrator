@@ -1,8 +1,9 @@
 # Calibration
 
 One table holds what depends on the vehicle: [`config/vehicle_calibration.json`](../../config/vehicle_calibration.json). Every entry has a value, a unit, how to
-obtain it, and a status: `measured` or `guess`. **Today only the three measurements of the model are measured (scale 12, wheelbase 0.35 m, width 0.23 m); every
-other value is a guess.** The safety core prints that count when it starts. A guess is good enough for tests on injected data. It is not good enough to drive.
+obtain it, and a status: `measured` or `guess`. **The status of each value is in the table itself**: the three measurements of the model (scale 12, wheelbase 0.35 m,
+width 0.23 m) and the steering wheel table (2026-12-09) are measured; the truck's own values (servo middles, wheel perimeter, sensor-to-wheel and
+sensor-to-motor ratios, start duties) are in its firmware and listed in [the checklist](../plan/checklist.md); the rest are guesses. The safety core prints that count when it starts. A guess is good enough for tests on injected data. It is not good enough to drive.
 
 ## Changing a value
 
