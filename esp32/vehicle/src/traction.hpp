@@ -15,7 +15,7 @@ public:
     void off();
     /* For measuring the motor: a duty, in percent of full, positive forward and negative backward (100 at most), without the limits. */
     void driveRaw(int signedDutyPct);
-    /* The most duty, in percent of full, that a throttle of 100 gives, forward and in reverse: 40 and 40 until set; 100 at the most. */
+    /* The most duty, in percent of full, that a throttle of 100 gives, forward and in reverse: 50 and 40 until set (Jorge, 2026-12-10; 40 and 40 before); 100 at the most. */
     void setLimitsPct(uint8_t forward, uint8_t reverse)
     {
         forwardLimitPct_ = (forward > 100) ? static_cast<uint8_t>(100) : forward;
@@ -37,7 +37,7 @@ public:
 private:
     uint8_t forwardStartPct_ = 10;
     uint8_t reverseStartPct_ = 12;
-    uint8_t forwardLimitPct_ = 40;
+    uint8_t forwardLimitPct_ = 50;
     uint8_t reverseLimitPct_ = 40;
     int dutyPct_ = 0;
 };

@@ -26,7 +26,7 @@
  * steering angle the vehicle has applied (from the calibrated table), in the motion part of the frame. A failed reading leaves the part out of that frame.
  *
  * Step D5, the small display (status_screen.hpp): the pack, the speed and gear, the steering, and who commands (the core, the gateway's failsafe, or nobody). The text
- * is set every kScreenTextPeriods; each period the display does one small piece of work (status_screen.hpp), so it never holds the loop long.
+ * is set every kScreenTextPeriods; the display's own task, at the lowest priority, draws and sends it (status_screen.hpp), so the loop never runs the display.
  *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
@@ -70,7 +70,7 @@ constexpr uint32_t kReportMs = 5000;
 constexpr uint32_t kBus0Hz = 400000;
 constexpr uint16_t kBus0TimeoutMs = 50;
 constexpr uint32_t kSpeedWindowMs = 100;
-constexpr uint32_t kScreenTextPeriods = 10;   // the text 3 times a second; a whole picture takes 8 periods
+constexpr uint32_t kScreenTextPeriods = 10;   // the text 3 times a second; a whole picture takes about 33 ms of the display's task
 constexpr uint32_t kBatteryReadMs = 100;
 constexpr uint32_t kGaugeMs = 1000;           // the gauge averages over 20 s: once a second is enough
 constexpr const char* kStore = "vehicle";     // the flash keeps over a restart that the pack was found empty
@@ -187,9 +187,8 @@ void updateScreen(uint32_t nowMs)
             snprintf(lines[4].data(), lines[4].size(), "%s T%u B%u", (command.errorCode == sim::kErrorCoreOut) ? "FAILSAFE" : "core", static_cast<unsigned>(command.throttlePct),
                      static_cast<unsigned>(command.brakePct));
         }
-        screen.set(lines);
+        screen.set(lines);   // the display's own task draws and sends it (status_screen.hpp)
     }
-    screen.step();
     (void)nowMs;
 }
 
@@ -399,10 +398,10 @@ void setup()
     }
     rangersOk = sdv::vehicle::startCornerRangers();
     motionOk = sdv::vehicle::startMotion(Wire);
-    screenOk = screen.begin(Wire);
+    screenOk = screen.begin(Wire) && screen.startTask();
     float volts = 0.0F;
     const bool batteryOk = sdv::vehicle::readBatteryVolts(Wire, volts);
-    Serial.printf("vehicle: step D5 (radio, lights, steering servos, motor, speed, battery, corners, motion, display), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s, display %s%s\n",
+    Serial.printf("vehicle: step D5c (radio, lights, steering servos, motor, speed, battery, corners, motion, display), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s, display %s%s\n",
                   pcaOk ? "ok" : "MISSING", speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen", batteryOk ? "ok" : "MISSING", static_cast<double>(volts),
                   rangersOk ? "ok" : "FAILED", motionOk ? "ok" : "MISSING", screenOk ? "ok" : "MISSING", storedEmpty ? ", pack was found EMPTY before this restart" : "");
 }
