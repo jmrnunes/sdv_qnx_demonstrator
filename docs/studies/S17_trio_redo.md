@@ -230,3 +230,19 @@ Let off, the duty falls at most `kCoastDownPctPerS`; more throttle acts at once;
 
 Steering front and rear, pedal and motor, brake, throttle inertia, gear, indicators, beams, horn (on the fog lights), hazard, display; and the gateway unplugged:
 the truck goes to its safe state. Confirmed by Jorge, not timed by a log.
+
+## The bridge to the Pi (gateway, 2026-12-10)
+
+Before, the gateway sent each frame from the Pi over the radio the moment it was read, so the radio followed the Pi's timing; on the Pi about half the core's
+commands had been dropped (one run, not proven to be that). Now, as the earlier gateway did: the latest frame from the Pi is kept, and a task of its own sends
+it every 30 ms on the gateway's clock; a frame replaced before its send is not sent, the latest is repeated while nothing new comes, the failsafe takes over
+after 500 ms of quiet. The gateway reports what it saw of the Pi (status type 16, now 48 bytes; the core reads it): gaps in the core's counter, the longest wait
+between two frames, waits of 100 ms or more. So a stall or a loss is placed: before the gateway (the Pi, the cable) or after it (the radio, the truck).
+
+Measured with the laptop standing in for the core on the gateway's USB port (`trio_measure.py --core`: a command at once on each vehicle frame, otherwise
+every 30 ms, as the core), `bridge_5min_*`, 300 s:
+- laptop to gateway: 16152 frames received (54/s), none missing in the counter, longest wait 35 ms, no wait of 100 ms or more;
+- gateway to radio: 9406 new frames sent (the rest replaced before their send, by design), nothing refused;
+- truck: the core's commands heard 9826 times in 295 s, 33.3/s against 33.3/s sent (the truck's "missing" counts the replaced frames and its "restarts" the
+  repeats, both by design); longest silence 93 ms, none over 500 ms, no safe-state entry; the remote 0.84 % missing, longest silence 103 ms.
+On the Pi the same status shows where a stall or loss is: a long wait or missing counter at the gateway is the Pi's side.

@@ -65,7 +65,7 @@ constexpr size_t kRemoteDemandsLength = 6U;
 constexpr uint8_t kTypeDriveCommand = 4U;   // sent by the core (unit 3), not received by it
 constexpr size_t kDriveCommandLength = 10U;  // the last byte is the error code: always 0 (none) from the core
 constexpr uint8_t kTypeGatewayStatus = 16U;
-constexpr size_t kGatewayStatusLength = 36U;   // 28 until 2026-12-10 (the failsafe's two counters added)
+constexpr size_t kGatewayStatusLength = 48U;   // 28, then 36 on 2026-12-10 (the failsafe's two counters), then 48 the same day (what the gateway saw of the Pi)
 
 constexpr uint64_t kRestartSilenceMs = 500U;        // as long as the control logic's kStaleAfterMs: the unit was already lost
 constexpr uint32_t kRestartClockMs = 3000U;         // a sender whose clock reads at most this has just started

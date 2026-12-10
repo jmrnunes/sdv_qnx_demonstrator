@@ -107,6 +107,9 @@ void SafetyCore::publishFrame(const sdv::link::Frame& frame, uint64_t nowMs) noe
         status.msSinceFromPi = sdv::link::getLe32(&frame.payload[24]);
         status.failsafeSent = sdv::link::getLe32(&frame.payload[28]);
         status.failsafeRefused = sdv::link::getLe32(&frame.payload[32]);
+        status.piMissing = sdv::link::getLe32(&frame.payload[36]);
+        status.piLongestGapMs = sdv::link::getLe32(&frame.payload[40]);
+        status.piLongGaps = sdv::link::getLe32(&frame.payload[44]);
         put(&Region::gateway, status, nowMs);
     }
 }

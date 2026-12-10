@@ -7,9 +7,13 @@
  * The USB port carries frames and nothing else: this program never prints text on it. Result of the start-up self-check (the golden frame
  * of sdv_common_components/link/golden.hpp, run on this chip): the LED stays on for 1 s if it passed, and blinks fast for ever if it did not.
  *
- * The other direction: frames the Pi writes on the USB port (the safety core's drive commands, unit 3) are found in the byte stream (esp32/common/relay_rx.hpp)
- * and sent over the radio unchanged, to the vehicle, which checks them itself. The gateway counts what it received, forwarded and dropped and reports it in
- * its status, with the time since the last frame from the Pi (the safety core's commands are also its heartbeat).
+ * The other direction: frames the Pi writes on the USB port (the safety core's drive commands, unit 3) are found in the byte stream (esp32/common/relay_rx.hpp).
+ * The latest one is kept, and a task of its own sends it over the radio, unchanged, every kSendPeriodMs, on the gateway's clock, not the Pi's: a late or
+ * bunched write from the Pi does not reach the radio as a late or bunched send, and a frame the Pi writes again before the next send replaces the one
+ * waiting (the vehicle wants the newest command, not every one). While nothing new came, the latest is sent again (a repeat, same counter), until the Pi
+ * has been quiet for kPiQuietMs. So that a stall or a loss can be placed, the gateway reports in its status what it saw of the Pi: frames, the gaps in the
+ * core's counter (frames lost before the gateway, in the Pi or on the cable), the longest wait between two frames, and the waits over kPiGapMs; and what
+ * it did with them: new frames sent, refused by the radio. The time since the last frame from the Pi is there too (the core's commands are its heartbeat).
  *
  * Failsafe: when nothing has come from the Pi for kPiQuietMs (the safety core is out, or the Pi is not there), the gateway makes the drive command itself, one for
  * each frame of the remote's demands it hears, at once (esp32/common/failsafe_relay.hpp: sent as the core's unit 3, type 4, with the error code that says the core
@@ -21,6 +25,7 @@
  * safety core can be seen. They are written straight to the port: the radio path is not exercised by the simulation. */
 #include <Arduino.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 
@@ -44,9 +49,15 @@ constexpr uint32_t kBaud = 115200;
 constexpr uint8_t kLedPin = 2;
 constexpr uint8_t kGatewayUnit = 0;
 constexpr uint8_t kTypeGatewayStatus = 16;  // payload (u32 each): radio frames queued, dropped for a full queue, dropped for a full USB buffer, frames from the Pi,
-                                            // frames sent on over the radio, frames from the Pi dropped, milliseconds since the last frame from the Pi (0xFFFFFFFF: none yet),
-                                            // failsafe commands made from the remote's demands, of those refused by the radio
-constexpr uint8_t kStatusLength = 36;
+                                            // new frames from the Pi sent over the radio, frames from the Pi dropped (refused by the radio, or not unwrapped),
+                                            // milliseconds since the last frame from the Pi (0xFFFFFFFF: none yet), failsafe commands made from the remote's demands,
+                                            // of those refused by the radio, frames missing in the core's counter, the longest wait between two frames from the Pi
+                                            // since the last status (ms), waits over kPiGapMs (since the start)
+constexpr uint8_t kStatusLength = 48;
+constexpr uint32_t kSendPeriodMs = 30;      // the Pi's latest frame goes on the radio this often, as every sender of the link
+constexpr UBaseType_t kSendPriority = 2;    // above the loop (1): the send does not wait for the USB copy
+constexpr BaseType_t kSendCore = 1;
+constexpr uint32_t kPiGapMs = 100;          // a wait this long between two frames from the Pi is counted: the core sends at least every 30 ms
 constexpr uint32_t kPiQuietMs = 500;        // nothing from the Pi for this long: the failsafe makes the commands (as long as the core's own stale limit)
 constexpr uint32_t kRemoteQuietMs = 500;    // the remote silent this long: a joystick held when it comes back counts as no push
 constexpr uint32_t kNeverMs = 0xFFFFFFFFU;
@@ -67,8 +78,21 @@ uint32_t failsafeCounter = 0;
 uint32_t lastRemoteMs = 0;
 bool haveRemote = false;
 FailsafeRelay failsafe;
-uint32_t lastFromPiMs = 0;
-bool haveFromPi = false;
+volatile uint32_t lastFromPiMs = 0;
+volatile bool haveFromPi = false;
+
+/* The latest frame from the Pi, written by the loop, sent by the send task. */
+portMUX_TYPE latestLock = portMUX_INITIALIZER_UNLOCKED;
+std::array<uint8_t, kMaxRawSize> latestRaw{};
+size_t latestSize = 0;
+bool latestSent = true;     // false while a frame waits that has not been sent yet
+
+/* What the gateway saw of the Pi, for the status. */
+uint32_t piMissing = 0;
+uint32_t piLastCounter = 0;
+bool piCounterSeen = false;
+uint32_t piLongestGapMs = 0;   // since the last status
+std::atomic<uint32_t> piLongGaps{0};
 sdv::esp32::UsbFrameAssembler usbAssembler;
 uint32_t statusCounter = 0;
 uint32_t lastStatusMs = 0;
@@ -155,25 +179,70 @@ void failsafeRelay(const uint8_t* uncheckedRaw, size_t uncheckedSize, uint32_t n
     }
 }
 
-/* Reads what the Pi wrote on the USB port and hands every complete frame on to the radio, unchanged. */
+/* Reads what the Pi wrote on the USB port; every complete frame becomes the latest, for the send task. The frame goes on unchanged; it is decoded here only
+ * to follow the core's counter. */
 void pollPi(uint32_t nowMs)
 {
     while (Serial.available() > 0) {
         const UsbFrameAssembler::Frame frame = usbAssembler.feed(static_cast<uint8_t>(Serial.read()));
-        if (frame.uncheckedSize == 0) {
+        if ((frame.uncheckedSize == 0) || (frame.uncheckedSize > kMaxRawSize)) {
             continue;
         }
         framesFromPi.fetch_add(1);
+        if (haveFromPi) {
+            const uint32_t gap = nowMs - lastFromPiMs;
+            piLongestGapMs = (gap > piLongestGapMs) ? gap : piLongestGapMs;
+            if (gap >= kPiGapMs) {
+                piLongGaps.fetch_add(1);
+            }
+        }
+        Frame decoded;
+        if (decodeRaw(frame.uncheckedRaw, frame.uncheckedSize, decoded) == DecodeStatus::Ok) {
+            if (piCounterSeen && (decoded.counter > piLastCounter)) {
+                piMissing += decoded.counter - piLastCounter - 1U;
+            }
+            piLastCounter = decoded.counter;
+            piCounterSeen = true;
+        }
+        portENTER_CRITICAL(&latestLock);
+        std::copy(frame.uncheckedRaw, frame.uncheckedRaw + frame.uncheckedSize, latestRaw.begin());
+        latestSize = frame.uncheckedSize;
+        latestSent = false;
         lastFromPiMs = nowMs;
         haveFromPi = true;
-        if (radioSend(frame.uncheckedRaw, frame.uncheckedSize)) {
-            framesToRadio.fetch_add(1);
-        } else {
-            droppedFromPi.fetch_add(1);
-        }
+        portEXIT_CRITICAL(&latestLock);
 #ifdef SDV_SIMULATE
         simNode.accept(frame.uncheckedRaw, frame.uncheckedSize, nowMs);
 #endif
+    }
+}
+
+/* Every kSendPeriodMs, on the gateway's clock: the Pi's latest frame on the radio, while the Pi is not quiet (then the failsafe takes over). */
+void sendTask(void*)
+{
+    TickType_t last = xTaskGetTickCount();
+    std::array<uint8_t, kMaxRawSize> raw{};
+    for (;;) {
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(kSendPeriodMs));
+        size_t size = 0;
+        bool fresh = false;
+        bool isNew = false;
+        portENTER_CRITICAL(&latestLock);
+        if (haveFromPi && ((millis() - lastFromPiMs) < kPiQuietMs) && (latestSize != 0)) {
+            std::copy(latestRaw.begin(), latestRaw.begin() + latestSize, raw.begin());
+            size = latestSize;
+            fresh = true;
+            isNew = !latestSent;
+            latestSent = true;
+        }
+        portEXIT_CRITICAL(&latestLock);
+        if (!fresh) {
+            continue;
+        }
+        const bool sent = radioSend(raw.data(), size);
+        if (isNew) {
+            (sent ? framesToRadio : droppedFromPi).fetch_add(1);
+        }
     }
 }
 
@@ -194,6 +263,10 @@ void sendStatus()
     putLe32(f.payload.data() + 24, haveFromPi ? millis() - lastFromPiMs : kNeverMs);
     putLe32(f.payload.data() + 28, failsafeSent);
     putLe32(f.payload.data() + 32, failsafeRefused);
+    putLe32(f.payload.data() + 36, piMissing);
+    putLe32(f.payload.data() + 40, piLongestGapMs);
+    putLe32(f.payload.data() + 44, piLongGaps.load());
+    piLongestGapMs = 0;
     std::array<uint8_t, kMaxRawSize> raw{};
     const size_t n = encodeRaw(f, raw.data(), raw.size());
     if (n != 0) {
@@ -221,6 +294,9 @@ void setup()
         failForever();
     }
     if (!radioQueue.begin() || !radioStart(onRadio)) {
+        failForever();
+    }
+    if (xTaskCreatePinnedToCore(sendTask, "send", 4096, nullptr, kSendPriority, nullptr, kSendCore) != pdPASS) {
         failForever();
     }
     digitalWrite(kLedPin, HIGH);
