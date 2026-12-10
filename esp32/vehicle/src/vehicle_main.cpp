@@ -1,0 +1,229 @@
+/* The vehicle's firmware (env vehicle; docs/hardware/vehicle_pinout.md, docs/architecture/link_frame.md). Built up one part at a time, each part measured on the
+ * truck before the next (docs/studies/S17_trio_redo.md).
+ *
+ * Step A, the radio only: every kPeriodMs it sends its one frame (type 1; parts with no data yet are marked unusable), and it takes the drive command (type 4,
+ * unit 3: the safety core's, or the gateway's failsafe when the core is out, told apart by the error code). No command for kAloneAfterMs and the vehicle is on
+ * its own (its safe state); every entry into it is printed with the silence that caused it, and the reason of the last restart is printed at start, so that a
+ * blink of the hazard lights can be explained afterwards. The traction motor's pins are held low.
+ *
+ * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
+ * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
+ * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
+#include <Arduino.h>
+#include <esp_system.h>
+
+#include <array>
+
+#include "frame.hpp"
+#include "golden.hpp"
+#include "link_stats.hpp"
+#include "pins.hpp"
+#include "radio.hpp"
+#include "radio_queue.hpp"
+#include "sim_signals.hpp"
+
+namespace frames = sdv::link;
+namespace sim = sdv::sim;
+using sdv::esp32::LinkStats;
+
+namespace {
+
+constexpr uint32_t kBaud = 115200;
+constexpr uint32_t kPeriodMs = 30;         // the vehicle's frame, as every sender of the link
+constexpr uint32_t kAloneAfterMs = 500;    // no command for this long: the vehicle is on its own
+constexpr uint32_t kReportMs = 5000;
+
+sdv::esp32::RadioQueue radioQueue;
+uint32_t radioQueueFull = 0;   // written by the Wi-Fi task only
+
+void onRadio(const uint8_t* uncheckedData, size_t uncheckedSize)
+{
+    if (!radioQueue.push(uncheckedData, uncheckedSize, static_cast<uint32_t>(micros()))) {
+        ++radioQueueFull;
+    }
+}
+
+/* ---- the link ---- */
+uint32_t counter = 0;
+uint32_t sent = 0;
+uint32_t sendRefused = 0;
+uint32_t refusedDecode = 0;
+LinkStats window;
+LinkStats run;
+
+/* ---- the command ---- */
+sim::DriveCommand command{};
+uint32_t commandAtMs = 0;
+bool haveCommand = false;
+bool alone = true;
+uint32_t aloneEntries = 0;
+uint8_t lastErrorCode = 0xFF;
+
+const char* resetReason()
+{
+    switch (esp_reset_reason()) {
+        case ESP_RST_POWERON: return "power on";
+        case ESP_RST_EXT: return "external pin";
+        case ESP_RST_SW: return "software";
+        case ESP_RST_PANIC: return "panic";
+        case ESP_RST_INT_WDT: return "interrupt watchdog";
+        case ESP_RST_TASK_WDT: return "task watchdog";
+        case ESP_RST_WDT: return "other watchdog";
+        case ESP_RST_DEEPSLEEP: return "deep sleep";
+        case ESP_RST_BROWNOUT: return "BROWNOUT";
+        case ESP_RST_SDIO: return "sdio";
+        default: return "unknown";
+    }
+}
+
+void sendFrame(frames::Frame f)
+{
+    f.counter = counter++;
+    std::array<uint8_t, frames::kMaxRawSize> raw{};
+    const size_t n = frames::encodeRaw(f, raw.data(), raw.size());
+    ++sent;
+    if ((n == 0) || !sdv::esp32::radioSend(raw.data(), n)) {
+        ++sendRefused;
+    }
+}
+
+/* Step A: no part has data yet. */
+void sendVehicleFrame(uint32_t nowMs)
+{
+    const frames::Frame none = sim::vehicleState(nowMs);   // only its time is used: no part is marked usable, so every part goes as zeros
+    frames::Frame f = sim::vehicleFrame(none, none, none, 0);
+    f.timestampMs = nowMs;
+    sendFrame(f);
+}
+
+void takeCommand(const sim::DriveCommand& received, uint32_t nowMs)
+{
+    if (received.errorCode != lastErrorCode) {
+        Serial.printf("%lu ms: command error code now %u (%s)\n", static_cast<unsigned long>(nowMs), static_cast<unsigned>(received.errorCode),
+                      (received.errorCode == sim::kErrorNone) ? "the safety core" : ((received.errorCode == sim::kErrorCoreOut) ? "core out: the gateway's failsafe" : "unknown"));
+        lastErrorCode = received.errorCode;
+    }
+    command = received;
+    commandAtMs = nowMs;
+    haveCommand = true;
+    if (alone) {
+        alone = false;
+        Serial.printf("%lu ms: commands again, no longer on its own\n", static_cast<unsigned long>(nowMs));
+    }
+}
+
+void handle(const sdv::esp32::RadioItem& item)
+{
+    frames::Frame f;
+    if (frames::decodeRaw(item.uncheckedBytes.data(), item.uncheckedSize, f) != frames::DecodeStatus::Ok) {
+        ++refusedDecode;
+        return;
+    }
+    window.heard(f.unit, f.counter, item.receivedAtUs);
+    run.heard(f.unit, f.counter, item.receivedAtUs);
+    if ((f.unit == sim::kUnitRemote) && (f.type == sim::kTypeRemoteDemands)) {
+        window.remoteFrame(item.receivedAtUs);
+        run.remoteFrame(item.receivedAtUs);
+        return;
+    }
+    sim::DriveCommand received;
+    if ((f.unit == sim::kUnitCore) && sim::readDriveCommand(f, received)) {
+        if (received.errorCode == sim::kErrorCoreOut) {   // only the failsafe's commands are made from a remote frame
+            window.relayedCommand(item.receivedAtUs);
+            run.relayedCommand(item.receivedAtUs);
+        }
+        takeCommand(received, millis());
+    }
+}
+
+void checkAlone(uint32_t nowMs)
+{
+    if (!alone && (nowMs - commandAtMs) > kAloneAfterMs) {
+        alone = true;
+        ++aloneEntries;
+        Serial.printf("%lu ms: ON ITS OWN: no command for %lu ms (entry %lu)\n", static_cast<unsigned long>(nowMs), static_cast<unsigned long>(nowMs - commandAtMs),
+                      static_cast<unsigned long>(aloneEntries));
+    }
+}
+
+void printUnit(const char* name, const LinkStats::Unit& total, const LinkStats::Unit& win)
+{
+    Serial.printf(" %s_heard=%lu %s_missing=%lu %s_restarts=%lu %s_silence_ms=%.1f %s_silence_run_ms=%.1f %s_over500=%lu", name, static_cast<unsigned long>(total.heard), name,
+                  static_cast<unsigned long>(total.missing), name, static_cast<unsigned long>(total.restarts), name, static_cast<double>(win.longestSilenceUs) / 1000.0, name,
+                  static_cast<double>(total.longestSilenceUs) / 1000.0, name, static_cast<unsigned long>(total.longSilences));
+}
+
+void report(uint32_t nowMs, uint32_t loopGapMs)
+{
+    const LinkStats::Latency w = window.latency();
+    const LinkStats::Latency r = run.latency();
+    Serial.printf("REPORT t_ms=%lu sent=%lu send_refused=%lu decode_refused=%lu queue_full=%lu", static_cast<unsigned long>(nowMs), static_cast<unsigned long>(sent),
+                  static_cast<unsigned long>(sendRefused), static_cast<unsigned long>(refusedDecode), static_cast<unsigned long>(radioQueueFull));
+    printUnit("remote", run.unit(sim::kUnitRemote), window.unit(sim::kUnitRemote));
+    printUnit("core", run.unit(sim::kUnitCore), window.unit(sim::kUnitCore));
+    Serial.printf(" relay_n=%lu relay_unpaired=%lu relay_median_ms=%.2f relay_p99_ms=%.2f relay_max_ms=%.2f", static_cast<unsigned long>(w.count), static_cast<unsigned long>(w.unpaired),
+                  static_cast<double>(w.medianUs) / 1000.0, static_cast<double>(w.p99Us) / 1000.0, static_cast<double>(w.maxUs) / 1000.0);
+    Serial.printf(" relay_run_n=%lu relay_run_unpaired=%lu relay_run_median_ms=%.2f relay_run_p99_ms=%.2f relay_run_max_ms=%.2f", static_cast<unsigned long>(r.count),
+                  static_cast<unsigned long>(r.unpaired), static_cast<double>(r.medianUs) / 1000.0, static_cast<double>(r.p99Us) / 1000.0, static_cast<double>(r.maxUs) / 1000.0);
+    Serial.printf(" loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
+                  static_cast<unsigned>(command.errorCode));
+    window.newWindow();
+}
+
+[[noreturn]] void stop(const char* why)
+{
+    for (;;) {
+        Serial.printf("vehicle: %s; stopped\n", why);
+        delay(2000);
+    }
+}
+
+}  // namespace
+
+void setup()
+{
+    for (const uint8_t pin : {sdv::vehicle::kMotorEnablePin, sdv::vehicle::kMotorForwardPin, sdv::vehicle::kMotorReversePin}) {   // the traction motor stays off
+        digitalWrite(pin, LOW);
+        pinMode(pin, OUTPUT);
+    }
+    Serial.begin(kBaud);
+    Serial.printf("\nvehicle: started, last reset: %s\n", resetReason());
+    if (!frames::golden::check()) {
+        stop("the frame code fails its golden check on this chip");
+    }
+    if (!radioQueue.begin() || !sdv::esp32::radioStart(onRadio)) {
+        stop("the radio did not start");
+    }
+    Serial.println("vehicle: step A (radio only), radio on");
+}
+
+void loop()
+{
+    static uint32_t periodAt = 0;
+    static uint32_t reportAt = 0;
+    static uint32_t loopAt = 0;
+    static uint32_t loopGapMs = 0;
+    const uint32_t nowMs = millis();
+    if (loopAt != 0) {
+        loopGapMs = ((nowMs - loopAt) > loopGapMs) ? (nowMs - loopAt) : loopGapMs;
+    }
+    loopAt = nowMs;
+
+    sdv::esp32::RadioItem item;
+    while (radioQueue.pop(item)) {
+        handle(item);
+    }
+    if (haveCommand) {
+        checkAlone(millis());
+    }
+    if ((nowMs - periodAt) >= kPeriodMs) {
+        periodAt = nowMs;
+        sendVehicleFrame(nowMs);
+    }
+    if ((nowMs - reportAt) >= kReportMs) {
+        reportAt = nowMs;
+        report(nowMs, loopGapMs);
+        loopGapMs = 0;
+    }
+    delay(1);
+}
