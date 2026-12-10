@@ -134,7 +134,7 @@ catalogue against the receive checks and the control logic, and the test code in
 
 ## Run on the Pi (2026-11-22, by hand, from /tmp)
 
-With the gateway on a USB port and `devc-serusb -b115200 -d vid=0x10c4,did=0xea60` running: `safety_core /dev/serusb1 50 &`, then `state_dump`.
+With the gateway on a USB port and `devc-serusb -b921600 -d vid=0x10c4,did=0xea60` running (the core itself sets the port raw at 921600): `safety_core /dev/serusb1 50 &`, then `state_dump`.
 
 - Against the real gateway: its status frames were accepted one per second, in order; after an unread period the first read gave the oldest 70 frames,
   a jump of 225 counted as frames missing, and nothing repeated.

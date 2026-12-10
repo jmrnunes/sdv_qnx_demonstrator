@@ -274,7 +274,7 @@ Open:
 - which joystick direction is the left blinker;
 - a rate of 20 per second for four ultrasonic sensors read in turn is not measured;
 - radio and cable load: about 230 frames a second on the radio, not measured; about 5.7 kB/s to the Pi and 1.5 kB/s from it, of the
-  11.5 kB/s that 115200 baud carries;
+  11.5 kB/s that 115200 baud carries (921600 since 2026-12-10, about 92 kB/s);
 - not carried: a motor temperature (the simulation sends one, the truck has no sensor; the temperature on the cluster is that of the Pi's own processor, read on the
   Pi), the anti-lock, obstacle and general warnings of the simulation (the core can derive an obstacle warning), the cabin RGB light, the lidar;
 - the new rows need identifiers in the assumptions register (error flags, command source), and A-044 says the gateway only relays, which no longer covers it;

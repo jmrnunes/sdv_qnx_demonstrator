@@ -45,7 +45,7 @@ using namespace sdv::esp32;
 
 namespace {
 
-constexpr uint32_t kBaud = 115200;
+constexpr uint32_t kBaud = 921600;   // as the safety core sets the port (qnx/safety_core/main.cpp)
 constexpr uint8_t kLedPin = 2;
 constexpr uint8_t kGatewayUnit = 0;
 constexpr uint8_t kTypeGatewayStatus = 16;  // payload (u32 each): radio frames queued, dropped for a full queue, dropped for a full USB buffer, frames from the Pi,

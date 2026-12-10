@@ -63,7 +63,7 @@ driver() {
     while [ ! -f /tmp/chain.stop ]; do
         if [ ! -e $PORT ] && [ -z "$(slay -p devc-serusb)" ]; then
             log "start devc-serusb"
-            on -C $SAFETY_CPU devc-serusb -b115200 -d vid=0x10c4,did=0xea60,priority=$DRIVER_PRIO >> /tmp/serusb.log 2>&1 &
+            on -C $SAFETY_CPU devc-serusb -b921600 -d vid=0x10c4,did=0xea60,priority=$DRIVER_PRIO >> /tmp/serusb.log 2>&1 &
             waitfor $PORT 3
         fi
         sleep $PORT_LOOK

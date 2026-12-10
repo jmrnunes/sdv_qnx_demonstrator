@@ -17,7 +17,7 @@ Arduino framework on PlatformIO (Arduino-ESP32 2.0.17, platform `espressif32@7.0
 | `common/` | `radio.hpp/.cpp` (ESP-NOW on a fixed channel, to everyone), `radio_queue.hpp` (received packets from the Wi-Fi task to the main loop), `relay_rx` (frames in the gateway's USB input), `sim_signals` (the made-up signals and the model vehicle), `sim_node` (the sender of those signals, with the fault injector of `../injection/`, shared by the fault injector and the gateway's simulation build) and `strict_flags.py` (applies the project's strict warnings to the shared frame code only). |
 
 Build and flash (the board on the laptop): `cd esp32/gateway && pio run -t upload --upload-port /dev/ttyUSB1`. See what the gateway sends:
-`stty -F /dev/ttyUSB1 115200 raw -echo; cat /dev/ttyUSB1 | <build>/frame_dump` (build it with `sdv_common_components/link/build_selftest.sh`). On the laptop (Linux)
+`stty -F /dev/ttyUSB1 921600 raw -echo; cat /dev/ttyUSB1 | <build>/frame_dump` (the gateway runs at 921600 since 2026-12-10) (build it with `sdv_common_components/link/build_selftest.sh`). On the laptop (Linux)
 opening the port resets the board, so the first frame or two are missed; on the Pi see the section below.
 
 ## Vehicle and remote on the bench (2026-12-04)
@@ -122,7 +122,7 @@ The final message set ([vehicle_api.md](../docs/architecture/vehicle_api.md) sec
 
 ## On the Pi (2026-11-20)
 
-The gateway on a Pi USB port is seen as the CP2102 (10c4:ea60); `devc-serusb -b115200 -d vid=0x10c4,did=0xea60` creates `/dev/serusb1` and
+The gateway on a Pi USB port is seen as the CP2102 (10c4:ea60); `devc-serusb -b921600 -d vid=0x10c4,did=0xea60` creates `/dev/serusb1` and
 `cat /dev/serusb1` gives the gateway's status frames, which decode with `link/frame_dump` (counters in order, 1 s apart). The driver was started by hand
 from `/tmp` (the host image built by `make_host_ifs.sh` now carries it and starts it at boot, `qnx/hypervisor/README.md`; booted from the card on 2026-11-27). **Opening the port: not settled.** On 2026-11-20 an open was followed by a counter restarting at 1 and by the chip's start-up text, which the decoder
 refuses. On 2026-11-22, in three opens in one session (the driver started, a first read, a hold, a second read), the counter kept counting across all
