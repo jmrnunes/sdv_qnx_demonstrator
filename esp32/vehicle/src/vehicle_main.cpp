@@ -388,8 +388,8 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
 {
     const LinkStats::Latency w = window.latency();
     const LinkStats::Latency r = run.latency();
-    Serial.printf("REPORT t_ms=%lu sent=%lu send_refused=%lu decode_refused=%lu queue_full=%lu", static_cast<unsigned long>(nowMs), static_cast<unsigned long>(sent),
-                  static_cast<unsigned long>(sendRefused), static_cast<unsigned long>(refusedDecode), static_cast<unsigned long>(radioQueueFull));
+    Serial.printf("REPORT t_ms=%lu sent=%lu send_refused=%lu send_error=%s decode_refused=%lu queue_full=%lu", static_cast<unsigned long>(nowMs), static_cast<unsigned long>(sent),
+                  static_cast<unsigned long>(sendRefused), sdv::esp32::radioLastSendError(), static_cast<unsigned long>(refusedDecode), static_cast<unsigned long>(radioQueueFull));
     printUnit("remote", run.unit(sim::kUnitRemote), window.unit(sim::kUnitRemote));
     printUnit("core", run.unit(sim::kUnitCore), window.unit(sim::kUnitCore));
     Serial.printf(" relay_n=%lu relay_unpaired=%lu relay_median_ms=%.2f relay_p99_ms=%.2f relay_max_ms=%.2f", static_cast<unsigned long>(w.count), static_cast<unsigned long>(w.unpaired),
