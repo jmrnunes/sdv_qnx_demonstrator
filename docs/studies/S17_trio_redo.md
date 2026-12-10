@@ -208,3 +208,14 @@ time the loop sets new text (3 times a second), one piece per tick. The same bui
 - Second try (15:33, `D5c_*`), 300 s: **pass.** Loop's longest gap **6 ms**. Truck heard the remote 0.61 % missing, the failsafe commands 0.45 %, longest silence 114 ms;
   the gateway heard the truck 0.90 % missing (the highest of all runs, still within 1 %), the remote 0.19 %. Nothing refused, no restart, no safe-state entry.
   Relay latency median 2.00 ms, p99 15.25 ms, max 63.6 ms (since start; worst 5 s window 41.8 ms).
+
+## Step E: the brake (`brake_control`)
+
+- **E (649685d):** push against the gear in proportion to the brake (cap 50 %), only while moving, ramped at 1000 %/s, a 2 s limit, an anti-lock style cap on
+  the duty when the direction turns, one last-resort short-brake pulse. The brake's speed was taken over 20 ms windows. On the stand (`stepE_brake_test.txt`)
+  the wheels stopped in about 40 ms and the push drove them backward to -0.3 to -0.4 m/s before the cap acted. Not accepted.
+- **E2 (812b93f):** the same without the cap, the pulse and the limit. Worse (Jorge). Not accepted.
+- **E3 (81fd825):** E's brake again, fed the speed of each sample: the sensor read every 800 us (a timer wakes its task), each sample's speed over the actual
+  time since the read before, direction filtered, in the truck's own km/h times 10. On the stand (`stepE3_brake_test.txt`): 26 motor changes while braking,
+  the anti-lock cap acted (down to 0), 2 short-brake pulses, no time-out, the latest backward sample -3.5 km/h of the truck. **Jorge: "braking is perfect".**
+  Reads: 18602 in 15 s, 0 failed; loop gap 6 ms.
