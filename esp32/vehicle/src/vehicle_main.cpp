@@ -186,6 +186,7 @@ void setup()
         digitalWrite(pin, LOW);
         pinMode(pin, OUTPUT);
     }
+    Serial.setTxBufferSize(2048);   // a REPORT line is about 600 characters: with the default buffer, printing it held the loop up to 44 ms (S17, step A)
     Serial.begin(kBaud);
     Serial.printf("\nvehicle: started, last reset: %s\n", resetReason());
     if (!frames::golden::check()) {

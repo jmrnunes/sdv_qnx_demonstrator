@@ -69,3 +69,13 @@ The firmware is not the cause. The fix is physical: another port, a direct lapto
 - **Truck loop, longest gap:** 44 ms with only the radio running. Suspected: the 600-character REPORT line blocking on the serial transmit buffer. Checked in step A2.
 
 The relay figures count since the truck started, which includes the minutes before the gateway was powered.
+
+## Step A2: the serial buffer (one line changed)
+
+The truck's serial transmit buffer was raised to 2 KB. **5-minute run (11:07, `stepA2_5min_*`): PASS.**
+
+- **Truck's loop, longest gap:** 3 ms, from 44 ms. The REPORT line was the cause.
+- **Links:** remote -> truck 0.42 %, failsafe -> truck 0.37 %, truck -> gateway 0.41 %, remote -> gateway 0.41 % missing. Longest silence 77 ms at the truck; none over 500 ms; nothing refused; no restart.
+- **Relay latency (counted from this start):** 9816 pairs, median 2.0 ms, 99th percentile 11.0 ms, maximum 29.4 ms.
+
+This is the reference that every later step is compared with.
