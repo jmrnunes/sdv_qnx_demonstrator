@@ -257,3 +257,29 @@ battery is in poor shape.
 `discharge1_*`: the same throttle until the gauge would stop the motor. From 7.65 V (gauge 57 %) to 7.55 V (49 %) in about 10 minutes; then, at 18:29:55,
 the truck restarted (its USB dropped and came back, its uptime started again); the restart reason was lost with the port. The author has seen brownouts
 while running and puts them on the battery; to revisit with a better battery. The low point of the pack was not reached.
+
+## The Pi bridge: the link measured on the Pi without the core (2026-12-10)
+
+With the safety core on the Pi, the link was bad: the gateway dropped about 38 to 50 % of the core's new commands, the core refused truck frames as late
+(more than 300 ms over the quickest) and went to vehicle stale with the hazards, and the truck entered its safe state up to 38 times in 3 minutes. The author
+saw about 2 s from a gear change to the screen. A reader on the Pi alone (`link_probe`, core stopped) saw the remote's extra delay at 9 ms or less.
+
+To place the fault, a new test program, [pi_bridge](../../qnx/pi_bridge/README.md), does the gateway's failsafe job from the Pi: each remote frame becomes at
+once a drive command (the gateway's `failsafe_relay`, error code 0), written to the gateway; the truck's frames are read back. Nothing else runs in the link.
+Setup: the Pi's hypervisor host image with the safety core and the core watch stopped, the gateway on the Pi's USB at 921600 baud (the gateway's latch and
+30 ms send task, commit 8c092c0, with the line speed raised to 921600, not yet committed), the truck's console logged on the laptop.
+`pi_run1.txt`, `pi_run1_truck.txt`, 60 s:
+
+| | Measured |
+|---|---|
+| remote to Pi | 32.5 frames/s; after the first second 11 missing in 59 s; longest gap 96 ms; worst extra delay 27 ms |
+| truck to Pi | 33.4 frames/s; after the first second 5 missing; longest gap 175 ms, none over 500 ms; worst extra delay 218 ms |
+| Pi to gateway | 1952 commands written, none failed; longest write 0.7 ms; remote frame to command written 0.8 ms at most |
+| gateway to air | every new command sent, 0 dropped; the Pi's counter showed no new gap during the run |
+| truck (its log) | the commands heard at about 33/s, longest silence 91 ms, none over 500 ms, 0 safe-state entries, 0 refused sends |
+
+The totals' 277 and 279 "missing" are the first second only (the counters jumping when the program started reading). The round trip was not measured: the
+steering did not move during the run. Afterwards the author drove the truck from the remote through the Pi bridge: steering and gears behaved as expected.
+
+Result, accepted by the author as a successful test: **the QNX hypervisor on the Pi 4 does not add significant latency or lost frames to the link.** The
+fault seen with the core is in the core's handling of the link (how it reads, decides and writes), which is the next thing to look at.
