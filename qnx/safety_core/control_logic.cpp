@@ -184,6 +184,7 @@ size_t encodeCommand(const DriveCommand& command, uint32_t counter, uint32_t tim
     sdv::link::putLe16(&frame.payload[5], static_cast<uint16_t>(command.rearAngleDeciDeg));
     frame.payload[7] = command.assistState;
     frame.payload[8] = command.body;
+    frame.payload[9] = 0U;   // error code: none. Only the gateway's failsafe sets one (esp32/common/sim_signals.hpp, kErrorCoreOut)
     return sdv::link::encodeWire(frame, out, capacity);
 }
 

@@ -329,6 +329,7 @@ Frame driveCommandFrame(const DriveCommand& command)
     sdv::link::putLe16(f.payload.data() + 5, static_cast<uint16_t>(command.rearAngleDeciDeg));
     f.payload[7] = command.assistState;
     f.payload[8] = command.body;
+    f.payload[9] = command.errorCode;
     return f;
 }
 
@@ -345,6 +346,7 @@ bool readDriveCommand(const Frame& frame, DriveCommand& command)
     command.rearAngleDeciDeg = static_cast<int16_t>(sdv::link::getLe16(frame.payload.data() + 5));
     command.assistState = frame.payload[7];
     command.body = frame.payload[8];
+    command.errorCode = frame.payload[9];
     return true;
 }
 

@@ -563,7 +563,7 @@ void testCommandFrame()
     }
     sdv::sim::DriveCommand read;
     check((size > 0U) && (result == sdv::link::FeedResult::Frame) && (frame.unit == kUnitCore) && (frame.type == kTypeDriveCommand) && (frame.counter == 77U) && (frame.timestampMs == 123456U) &&
-              sdv::sim::readDriveCommand(frame, read) && (read.throttlePct == 55U) && (read.steeringPct == -37) && (read.gear == 'D') && (read.flags == kFlagHazard),
+              sdv::sim::readDriveCommand(frame, read) && (read.throttlePct == 55U) && (read.steeringPct == -37) && (read.gear == 'D') && (read.flags == kFlagHazard) && (read.errorCode == sdv::sim::kErrorNone),
           "command: the drive command frame decodes (unit 3, type 4) and the simulated vehicle reads the same values");
     check((kUnitCore == sdv::sim::kUnitCore) && (kTypeDriveCommand == sdv::sim::kTypeDriveCommand) && (kDriveCommandLength == sdv::sim::kDriveCommandLength) && (kFlagHazard == sdv::sim::kFlagHazard) &&
               (kFlagSafeState == sdv::sim::kFlagSafeState),

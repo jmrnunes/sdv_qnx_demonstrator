@@ -19,7 +19,7 @@
  *   4  core     (unit 3, the safety core, sent through the gateway to the vehicle) the drive command: throttle, brake, steering, gear (as above, or 0:
  *               keep the engaged gear), flags (the bits below), rear wheel angle in 0.1 degree, positive left (i16; the vehicle turns
  *               it into a servo position with its own calibration),
- *               state of the stability control (u8)                                                          8 bytes
+ *               state of the stability control (u8), body (u8: lights and horn, bits below), error (u8: kError values below, 0 from the core) 10 bytes
  *   5  vehicle  validity (u8: bit 0 accelerations, bit 1 rates, bit 2 steering angles), acceleration x (forward), y (left), z (up) in cm/s^2 with gravity removed (i16 each),
  *               rate about x, y, z in 0.1 degree/s (i16 each, positive to the left about z), roll (here positive right side down) and pitch (here positive nose up; signs not decided) in 0.1 degree (i16 each), front steering angle as
  *               applied, in 0.1 degree, positive left (i16): the vehicle converts the steering wheel's demand with its own calibration            19 bytes
@@ -45,7 +45,7 @@ constexpr uint8_t kTypeDriveCommand = 4;
 constexpr uint8_t kVehicleStateLength = 11;
 constexpr uint8_t kVehicleDriveLength = 7;
 constexpr uint8_t kRemoteDemandsLength = 6;
-constexpr uint8_t kDriveCommandLength = 9;
+constexpr uint8_t kDriveCommandLength = 10;
 /* Type 6, from the core's unit, in development builds of the Pi only: a request from the infotainment to run the fault injection on the vehicle set. Payload:
  * what (TestRequest), and a number that changes with every new request, since each is sent several times. */
 constexpr uint8_t kTypeTestRequest = 6;
@@ -102,6 +102,10 @@ constexpr uint8_t kBodyLowBeam = 0x04;
 constexpr uint8_t kBodyHighBeam = 0x08;
 constexpr uint8_t kBodyHorn = 0x10;
 
+/* The error byte of type 4 (the last one): what the vehicle is to know about who decided the command. */
+constexpr uint8_t kErrorNone = 0;      // the safety core decided it
+constexpr uint8_t kErrorCoreOut = 1;   // the safety core is out: the gateway passes on the remote's demands (failsafe, esp32/common/failsafe_relay.hpp)
+
 constexpr uint16_t kNothingThereMm = 0xFFFF;   // a corner distance with nothing within range
 
 /* The frames at time `nowMs` (the sender's milliseconds since it started). The caller sets the counter: one counter per unit, as link_frame.md defines it.
@@ -146,6 +150,7 @@ struct DriveCommand {
     int16_t rearAngleDeciDeg = 0;
     uint8_t assistState = 0;
     uint8_t body = 0;
+    uint8_t errorCode = 0;   // kErrorNone, or why the command is not the safety core's own (kError values)
 };
 
 /* Fills a Frame of unit 3, type 4 (the caller sets counter and timestamp), and reads one back (false if the frame is not a drive command). */

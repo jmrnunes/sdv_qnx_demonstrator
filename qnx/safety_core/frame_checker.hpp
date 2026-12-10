@@ -63,7 +63,7 @@ constexpr uint8_t kPartDrive = 0x04U;
 constexpr uint8_t kTypeRemoteDemands = 3U;
 constexpr size_t kRemoteDemandsLength = 6U;
 constexpr uint8_t kTypeDriveCommand = 4U;   // sent by the core (unit 3), not received by it
-constexpr size_t kDriveCommandLength = 9U;
+constexpr size_t kDriveCommandLength = 10U;  // the last byte is the error code: always 0 (none) from the core
 constexpr uint8_t kTypeGatewayStatus = 16U;
 constexpr size_t kGatewayStatusLength = 28U;
 
