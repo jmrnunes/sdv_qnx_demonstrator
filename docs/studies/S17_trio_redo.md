@@ -102,3 +102,16 @@ Applied when a command arrives and again every period; bus 0 at 400 kHz with a 5
 - **Undecodable chunks:** 248, all in the first 3 s after the port opened (inside the warm-up). They are repeated fragments of a truck frame without delimiters, in the bytes as received from the USB adapter.
 
 The outputs do not make the link worse. Lights and servos still have to be checked by eye with Jorge.
+
+## Step C: + the traction motor (the repository's `traction`, unchanged)
+
+Driven in 'D' and 'R' while commands arrive and the brake is not pressed; off (coasting) otherwise.
+
+**5-minute run (11:29, `stepC_5min_*`): PASS.**
+
+- **Links:** remote -> truck 0.33 %, failsafe -> truck 0.37 %, truck -> gateway 0.39 %, remote -> gateway 0.34 % missing. Longest silence 90 ms at the truck; none over 500 ms; nothing refused; no restart.
+- **Truck loop, longest gap:** 4 ms.
+- **Relay latency:** median 2.0 ms, 99th percentile 10.5 ms, maximum 27.0 ms.
+
+Nobody was at the remote, so the throttle was 0 and the motor never turned. This run shows that the driver does not disturb the link. It says nothing about the link while
+the motor draws current; that is checked with Jorge driving on the stand.

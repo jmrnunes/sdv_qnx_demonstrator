@@ -4,10 +4,13 @@
  * Step A, the radio only: every kPeriodMs it sends its one frame (type 1; parts with no data yet are marked unusable), and it takes the drive command (type 4,
  * unit 3: the safety core's, or the gateway's failsafe when the core is out, told apart by the error code). No command for kAloneAfterMs and the vehicle is on
  * its own (its safe state); every entry into it is printed with the silence that caused it, and the reason of the last restart is printed at start, so that a
- * blink of the hazard lights can be explained afterwards. The traction motor's pins are held low.
+ * blink of the hazard lights can be explained afterwards. The traction motor's pins are held low from the first instruction (until step C drives it).
  *
  * Step B, the lights and the two steering servos on the PWM module (outputs.hpp, pca9685.hpp, bus 0): applied when a command arrives and again every period
  * (blinking, and the safe state: hazard lights, brake light, wheels straight).
+ *
+ * Step C, the traction motor (traction.hpp, the calibrated start duties and limits): driven in 'D' and 'R' while commands arrive and the brake is not pressed; off
+ * (it coasts) when braking, in another gear, or on its own. Each change of duty is printed.
  *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
@@ -28,6 +31,7 @@
 #include "radio.hpp"
 #include "radio_queue.hpp"
 #include "sim_signals.hpp"
+#include "traction.hpp"
 
 namespace frames = sdv::link;
 namespace sim = sdv::sim;
@@ -73,6 +77,19 @@ uint8_t engagedGear = 'P';   // the command may carry no gear (0): the vehicle k
 sdv::vehicle::Pca9685 pca;
 sdv::vehicle::Outputs outputs{pca};
 bool pcaOk = false;
+sdv::vehicle::Traction traction;
+
+/* The outputs and the motor from the command as it stands; `alone`: on its own. */
+void actuate(bool aloneNow, uint32_t nowMs)
+{
+    outputs.apply(command, aloneNow, static_cast<char>(engagedGear), nowMs);
+    const int before = traction.dutyPct();
+    traction.drive(static_cast<char>(engagedGear), command.throttlePct, !aloneNow && (command.brakePct == 0));
+    if (traction.dutyPct() != before) {
+        Serial.printf("%lu ms: motor duty %+d %% (gear %c, throttle %u %%, brake %u %%)\n", static_cast<unsigned long>(nowMs), traction.dutyPct(), static_cast<char>(engagedGear),
+                      static_cast<unsigned>(command.throttlePct), static_cast<unsigned>(command.brakePct));
+    }
+}
 
 const char* resetReason()
 {
@@ -128,7 +145,7 @@ void takeCommand(const sim::DriveCommand& received, uint32_t nowMs)
         alone = false;
         Serial.printf("%lu ms: commands again, no longer on its own\n", static_cast<unsigned long>(nowMs));
     }
-    outputs.apply(command, false, static_cast<char>(engagedGear), nowMs);   // at once, not at the next period
+    actuate(false, nowMs);   // at once, not at the next period
 }
 
 void handle(const sdv::esp32::RadioItem& item)
@@ -184,7 +201,7 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
                   static_cast<double>(w.medianUs) / 1000.0, static_cast<double>(w.p99Us) / 1000.0, static_cast<double>(w.maxUs) / 1000.0);
     Serial.printf(" relay_run_n=%lu relay_run_unpaired=%lu relay_run_median_ms=%.2f relay_run_p99_ms=%.2f relay_run_max_ms=%.2f", static_cast<unsigned long>(r.count),
                   static_cast<unsigned long>(r.unpaired), static_cast<double>(r.medianUs) / 1000.0, static_cast<double>(r.p99Us) / 1000.0, static_cast<double>(r.maxUs) / 1000.0);
-    Serial.printf(" pca=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
+    Serial.printf(" pca=%d duty=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, traction.dutyPct(), static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
                   static_cast<unsigned>(command.errorCode));
     window.newWindow();
 }
@@ -219,7 +236,8 @@ void setup()
     Wire.setTimeOut(kBus0TimeoutMs);
     pcaOk = pca.begin(Wire);
     outputs.servos(true);
-    Serial.printf("vehicle: step B (radio, lights, steering servos), radio on, PWM module %s\n", pcaOk ? "ok" : "MISSING");
+    traction.begin();
+    Serial.printf("vehicle: step C (radio, lights, steering servos, motor), radio on, PWM module %s\n", pcaOk ? "ok" : "MISSING");
 }
 
 void loop()
@@ -244,7 +262,7 @@ void loop()
     if ((nowMs - periodAt) >= kPeriodMs) {
         periodAt = nowMs;
         sendVehicleFrame(nowMs);
-        outputs.apply(command, alone, static_cast<char>(engagedGear), nowMs);
+        actuate(alone, nowMs);
     }
     if ((nowMs - reportAt) >= kReportMs) {
         reportAt = nowMs;
