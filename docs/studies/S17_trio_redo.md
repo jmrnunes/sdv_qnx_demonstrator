@@ -115,3 +115,15 @@ Driven in 'D' and 'R' while commands arrive and the brake is not pressed; off (c
 
 Nobody was at the remote, so the throttle was 0 and the motor never turned. This run shows that the driver does not disturb the link. It says nothing about the link while
 the motor draws current; that is checked with Jorge driving on the stand.
+
+## Step D1: + the speed (new module `speed_sensor`, which reuses `sensors.cpp`'s first reading)
+
+The AS5600 on bus 1 is read every 2 ms by its own task. The speed is taken every 100 ms and sent full-size in the state part; the corners go as "nothing there" with the valid
+bit clear until they are read. The arithmetic has a native test.
+
+**5-minute run (11:36, `stepD1_5min_*`): PASS.**
+
+- **Speed sensor:** 152,443 reads (500 a second), 0 failed; the magnet is seen.
+- **Links:** remote -> truck 0.40 %, failsafe -> truck 0.35 %, truck -> gateway 0.44 %, remote -> gateway 0.33 % missing. Longest silence 103 ms at the truck; none over 500 ms; nothing refused; no restart.
+- **Truck loop, longest gap:** 5 ms.
+- **Relay latency:** median 2.0 ms, 99th percentile 9.75 ms, maximum 23.5 ms.

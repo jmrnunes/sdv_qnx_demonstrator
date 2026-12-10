@@ -12,6 +12,9 @@
  * Step C, the traction motor (traction.hpp, the calibrated start duties and limits): driven in 'D' and 'R' while commands arrive and the brake is not pressed; off
  * (it coasts) when braking, in another gear, or on its own. Each change of duty is printed.
  *
+ * Step D1, the speed (speed_sensor.hpp: the AS5600 on bus 1, read every 2 ms by its own task), taken every kSpeedWindowMs and sent full-size in the state part of the
+ * frame. The corner distances are not read yet, so they go as "nothing there" and the state's valid bit stays clear: nothing downstream may trust the part yet.
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
@@ -30,7 +33,9 @@
 #include "pins.hpp"
 #include "radio.hpp"
 #include "radio_queue.hpp"
+#include "calibration_values.hpp"
 #include "sim_signals.hpp"
+#include "speed_sensor.hpp"
 #include "traction.hpp"
 
 namespace frames = sdv::link;
@@ -45,6 +50,7 @@ constexpr uint32_t kAloneAfterMs = 500;    // no command for this long: the vehi
 constexpr uint32_t kReportMs = 5000;
 constexpr uint32_t kBus0Hz = 400000;
 constexpr uint16_t kBus0TimeoutMs = 50;
+constexpr uint32_t kSpeedWindowMs = 100;
 
 sdv::esp32::RadioQueue radioQueue;
 uint32_t radioQueueFull = 0;   // written by the Wi-Fi task only
@@ -78,6 +84,11 @@ sdv::vehicle::Pca9685 pca;
 sdv::vehicle::Outputs outputs{pca};
 bool pcaOk = false;
 sdv::vehicle::Traction traction;
+
+/* ---- the sensors ---- */
+sdv::vehicle::SpeedSensor speedSensor;
+bool speedOk = false;
+float wheelSpeedMps = 0.0F;   // signed, at the truck's own size, over the last window
 
 /* The outputs and the motor from the command as it stands; `alone`: on its own. */
 void actuate(bool aloneNow, uint32_t nowMs)
@@ -119,11 +130,25 @@ void sendFrame(frames::Frame f)
     }
 }
 
-/* Step A: no part has data yet. */
+/* The state part: the four corners (not read yet: "nothing there"), the speed in full-size mm/s (the vehicle scales, docs/architecture/calibration.md) and the flags
+ * (bit 0, valid, clear until the corners are read). */
+frames::Frame statePart(uint32_t nowMs)
+{
+    frames::Frame f = sim::vehicleState(nowMs);
+    for (size_t corner = 0; corner < 4; ++corner) {
+        frames::putLe16(f.payload.data() + (2 * corner), sim::kNothingThereMm);
+    }
+    const float fullSizeMmPerS = fabsf(wheelSpeedMps) * sdv::calibration::kModelLengthScale * 1000.0F;
+    frames::putLe16(f.payload.data() + 8, (fullSizeMmPerS >= 65535.0F) ? static_cast<uint16_t>(65535) : static_cast<uint16_t>(fullSizeMmPerS));
+    f.payload[10] = 0;
+    return f;
+}
+
 void sendVehicleFrame(uint32_t nowMs)
 {
-    const frames::Frame none = sim::vehicleState(nowMs);   // only its time is used: no part is marked usable, so every part goes as zeros
-    frames::Frame f = sim::vehicleFrame(none, none, none, 0);
+    const frames::Frame none = sim::vehicleState(nowMs);   // stands for a part with no data: not marked usable, so it goes as zeros
+    const frames::Frame state = statePart(nowMs);
+    frames::Frame f = sim::vehicleFrame(state, none, none, speedOk ? sim::kPartState : static_cast<uint8_t>(0));
     f.timestampMs = nowMs;
     sendFrame(f);
 }
@@ -201,6 +226,8 @@ void report(uint32_t nowMs, uint32_t loopGapMs)
                   static_cast<double>(w.medianUs) / 1000.0, static_cast<double>(w.p99Us) / 1000.0, static_cast<double>(w.maxUs) / 1000.0);
     Serial.printf(" relay_run_n=%lu relay_run_unpaired=%lu relay_run_median_ms=%.2f relay_run_p99_ms=%.2f relay_run_max_ms=%.2f", static_cast<unsigned long>(r.count),
                   static_cast<unsigned long>(r.unpaired), static_cast<double>(r.medianUs) / 1000.0, static_cast<double>(r.p99Us) / 1000.0, static_cast<double>(r.maxUs) / 1000.0);
+    Serial.printf(" speed_reads=%lu speed_fails=%lu speed_mps=%.3f", static_cast<unsigned long>(speedSensor.reads()), static_cast<unsigned long>(speedSensor.fails()),
+                  static_cast<double>(wheelSpeedMps));
     Serial.printf(" pca=%d duty=%d loop_gap_ms=%lu alone=%d alone_entries=%lu error_code=%u\n", pcaOk ? 1 : 0, traction.dutyPct(), static_cast<unsigned long>(loopGapMs), alone ? 1 : 0, static_cast<unsigned long>(aloneEntries),
                   static_cast<unsigned>(command.errorCode));
     window.newWindow();
@@ -237,7 +264,9 @@ void setup()
     pcaOk = pca.begin(Wire);
     outputs.servos(true);
     traction.begin();
-    Serial.printf("vehicle: step C (radio, lights, steering servos, motor), radio on, PWM module %s\n", pcaOk ? "ok" : "MISSING");
+    speedOk = speedSensor.begin();
+    Serial.printf("vehicle: step D1 (radio, lights, steering servos, motor, speed), radio on, PWM module %s, speed sensor %s, magnet %s\n", pcaOk ? "ok" : "MISSING",
+                  speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen");
 }
 
 void loop()
@@ -258,6 +287,11 @@ void loop()
     }
     if (haveCommand) {
         checkAlone(millis());
+    }
+    static uint32_t speedAt = 0;
+    if (speedOk && ((nowMs - speedAt) >= kSpeedWindowMs)) {
+        speedAt = nowMs;
+        speedSensor.speed(nowMs, wheelSpeedMps);
     }
     if ((nowMs - periodAt) >= kPeriodMs) {
         periodAt = nowMs;

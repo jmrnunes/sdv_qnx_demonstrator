@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds and runs the native tests of the vehicle board's fuel gauge, distance filter, attitude estimate, steering curve and link counters on the laptop under the project's strict flags. Usage: build_selftest.sh [out_dir] (default: under the temporary directory)
+# Builds and runs the native tests of the vehicle board's fuel gauge, distance filter, attitude estimate, steering curve, link counters and speed arithmetic on the laptop under the project's strict flags. Usage: build_selftest.sh [out_dir] (default: under the temporary directory)
 set -euo pipefail
 HERE=$(dirname "$(realpath "$0")"); OUT=$(realpath -m "${1:-${TMPDIR:-/tmp}/sdv_build_vehicle}"); mkdir -p "$OUT"
 STRICT="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion -Wold-style-cast -Werror"
@@ -14,3 +14,5 @@ g++ $STRICT -Isrc -I../common -I../../config -I../../sdv_common_components/link 
 "$OUT/steering_selftest"
 g++ $STRICT -I../common -o "$OUT/link_stats_selftest" selftest/link_stats_selftest.cpp ../common/link_stats.cpp
 "$OUT/link_stats_selftest"
+g++ $STRICT -Isrc -o "$OUT/speed_selftest" selftest/speed_selftest.cpp
+"$OUT/speed_selftest"
