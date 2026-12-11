@@ -279,7 +279,45 @@ Setup: the Pi's hypervisor host image with the safety core and the core watch st
 | truck (its log) | the commands heard at about 33/s, longest silence 91 ms, none over 500 ms, 0 safe-state entries, 0 refused sends |
 
 The totals' 277 and 279 "missing" are the first second only (the counters jumping when the program started reading). The round trip was not measured: the
-steering did not move during the run. Afterwards the author drove the truck from the remote through the Pi bridge: steering and gears behaved as expected.
+steering did not move during the run. (Corrected 2026-12-11: an earlier version of this entry said the author then drove the truck through the Pi bridge; the
+bridge had run only for that minute, and the later drive was on the gateway's failsafe.)
 
 Result, accepted by the author as a successful test: **the QNX hypervisor on the Pi 4 does not add significant latency or lost frames to the link.** The
 fault seen with the core is in the core's handling of the link (how it reads, decides and writes), which is the next thing to look at.
+
+## The radio channel: the evening's failures (2026-12-10 evening to 2026-12-11)
+
+From about 20:00 the link got worse and worse, whatever ran on it: truck frames reached the Pi 1.6 to 4 s late, the truck went to its safe state many times a
+minute and the remote's light turned red. Several gateway versions were tried and blamed in turn. What placed it: the morning's firmware, rebuilt from a fresh
+clone at commit aad4387 (step A) and measured with the morning's tool, failed at 23:49 where it had passed at 11:01; then the same firmware on other channels.
+Logs: `trio_redo_2026-12-10/stepA_again_2350_*`, `channel_scan/`. Step A firmware on all three boards, 5 minutes each:
+
+| | Ch 1, 11:01 | Ch 1, 23:49 | Ch 5, 00:00 | Ch 9, 00:06 | Ch 13, 00:13 | Ch 1, 00:19 |
+|---|---|---|---|---|---|---|
+| Truck's sends refused by its radio | 0 | 5737 | 0 | 0 | 0 | 6010 |
+| Gateway's commands refused by its radio | 0 | 5522 | 0 | 6220 | 0 | 6812 |
+| Commands missing at the truck | 0.33 % | 57 % | 0.34 % | 64 % | 0.07 % | 71.5 % |
+| Truck's longest command silence | 94 ms | 1.17 s | 75 ms | 1.02 s | 64 ms | 1.57 s |
+| Truck frames missing at the gateway | 0.34 % | 60 % | 0.35 % | 0.53 % | 0.08 % | 63.6 % |
+| Truck safe-state entries | 0 | 52 | 0 | 51 | 0 | 161 |
+
+The refusals are the radios' own (`ESP_ERR_ESPNOW_NO_MEM`: the send cannot be queued). The remote's frames got through on every channel. What crowds channel 1
+in the evening was not measured (the laptop's list showed no access point on channel 1, but it shows no phones or traffic; S15 had already seen channel 1 swing
+from run to run). **Channel 13 adopted** (`esp32/common/radio.hpp`). Step D4 on channel 13 then measured better than step D4 on channel 1 in the morning:
+commands 0.02 % missing, longest silence 63 ms, relay median 1.75 ms, worst 10.6 ms.
+
+## The gateway joined to the Pi in its loop (2026-12-11)
+
+The gateway now does everything in `loop()`, as the failsafe that measured good all afternoon: on each remote frame it sends one command at once, the Pi's latest
+while the Pi is heard (else the failsafe's); with the remote silent for 100 ms it sends the Pi's latest every 30 ms, so the Pi keeps control without the remote.
+To the Pi, it writes the latest truck and remote frames on a fixed 30 ms tick (only the latest is kept, so the Pi never reads a backlog). The separate send task
+of 8c092c0 is gone. Tried and dropped on the way: a version with the radio and the Pi sides in two tasks (its radio side left the truck without commands for up to
+700 ms even with no Pi; measured on channel 1, so not conclusive) and a "latest per sender" version that read the sender from the wrong byte of the frame.
+
+Measured on channel 13 with the Pi (`trio_redo_2026-12-10/ch13_latest/`):
+- `pi_bridge`, 60 s: steering round trip (remote, Pi, truck applies, back at the Pi) 115 measured, mean 38 ms, worst 62 ms; truck frames at the Pi 33.1/s,
+  longest gap 62 ms, worst extra delay 33 ms; truck: commands about 32/s, longest silence 64 ms, no safe state, nothing refused.
+- the safety core after a Pi restart, 60 s: core always in normal mode; truck: longest command silence 55 ms, no safe state, nothing refused; gateway: core
+  frames missing 0, longest wait 46 ms. The author drove it and found the response good.
+- Open: the gateway counted about 2 USB writes a second dropped for a full buffer ("dropped (USB full)"), so some frames never reach the core (it still saw
+  97 %); and its count of frames from the Pi was below what `pi_bridge` wrote in one run. Not explained yet.
