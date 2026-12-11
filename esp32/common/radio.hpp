@@ -7,7 +7,9 @@
 
 namespace sdv::esp32 {
 
-constexpr uint8_t kRadioChannel = 1;
+/* Channel 13 since 2026-12-11. On the evening of 2026-12-10 the same firmware that ran clean in the morning on channel 1 had more than half of the truck's and
+ * the gateway's sends refused there (and on channel 9); channels 5 and 13 were clean, 13 the cleanest (docs/studies/S17_trio_redo.md). */
+constexpr uint8_t kRadioChannel = 13;
 
 /* Called from the Wi-Fi task for every received packet: keep it short, copy and return. */
 using ReceiveHandler = void (*)(const uint8_t* uncheckedData, size_t uncheckedSize);

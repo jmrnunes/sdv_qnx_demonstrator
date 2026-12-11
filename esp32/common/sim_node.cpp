@@ -57,8 +57,16 @@ SimNode::Due SimNode::poll(uint32_t nowMs)
     if (scripted) {
         reportFaults(inputs, periodCount_, false, state);
     }
-    state.counter = vehicleCounter_++;   // the counters go on even when the injector holds a frame back: the receiver then sees what is missing
-    add(state, nowMs, due);
+    Motion motion = vehicle_.motion(nowMs);
+    if (scripted && (inputs.motion != sdv::injection::Motion::AsModelled)) {
+        disturbMotion(inputs, healthy_, vehicle_.frontRad(), periodCount_, motion);
+    } else {
+        healthy_ = motion;
+    }
+    ++periodCount_;
+    sdv::link::Frame vehicleNow = vehicleFrame(state, motionFrame(motion, nowMs), vehicle_.drive(nowMs), kPartsAll);   // one frame, everything the vehicle has to say
+    vehicleNow.counter = vehicleCounter_++;   // the counters go on even when the injector holds a frame back: the receiver then sees what is missing
+    add(vehicleNow, nowMs, due);
 
     sdv::link::Frame demands = remoteDemands(nowMs);
     if (scripted) {
@@ -66,22 +74,6 @@ SimNode::Due SimNode::poll(uint32_t nowMs)
     }
     demands.counter = remoteCounter_++;
     add(demands, nowMs, due);
-
-    Motion motion = vehicle_.motion(nowMs);
-    if (scripted && (inputs.motion != sdv::injection::Motion::AsModelled)) {
-        disturbMotion(inputs, healthy_, vehicle_.frontRad(), periodCount_, motion);
-    } else {
-        healthy_ = motion;
-    }
-    sdv::link::Frame motionData = motionFrame(motion, nowMs);
-    motionData.counter = vehicleCounter_++;
-    add(motionData, nowMs, due);
-
-    if ((periodCount_++ % 2U) == 0U) {
-        sdv::link::Frame drive = vehicle_.drive(nowMs);
-        drive.counter = vehicleCounter_++;
-        add(drive, nowMs, due);
-    }
     return due;
 }
 

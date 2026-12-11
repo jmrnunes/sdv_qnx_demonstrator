@@ -19,7 +19,7 @@
  *   4  core     (unit 3, the safety core, sent through the gateway to the vehicle) the drive command: throttle, brake, steering, gear (as above, or 0:
  *               keep the engaged gear), flags (the bits below), rear wheel angle in 0.1 degree, positive left (i16; the vehicle turns
  *               it into a servo position with its own calibration),
- *               state of the stability control (u8)                                                          8 bytes
+ *               state of the stability control (u8), body (u8: lights and horn, bits below), error (u8: kError values below, 0 from the core) 10 bytes
  *   5  vehicle  validity (u8: bit 0 accelerations, bit 1 rates, bit 2 steering angles), acceleration x (forward), y (left), z (up) in cm/s^2 with gravity removed (i16 each),
  *               rate about x, y, z in 0.1 degree/s (i16 each, positive to the left about z), roll (here positive right side down) and pitch (here positive nose up; signs not decided) in 0.1 degree (i16 each), front steering angle as
  *               applied, in 0.1 degree, positive left (i16): the vehicle converts the steering wheel's demand with its own calibration            19 bytes
@@ -38,21 +38,28 @@ namespace sdv::sim {
 constexpr uint8_t kUnitVehicle = 1;
 constexpr uint8_t kUnitRemote = 2;
 constexpr uint8_t kUnitCore = 3;
-constexpr uint8_t kTypeVehicleState = 1;
-constexpr uint8_t kTypeVehicleDrive = 2;
+/* The vehicle sends ONE frame, type 1, everything at once: a byte telling which parts are usable, then the state (distances and speed), the motion and the drive state. */
+constexpr uint8_t kTypeVehicle = 1;
 constexpr uint8_t kTypeRemoteDemands = 3;
 constexpr uint8_t kTypeDriveCommand = 4;
 constexpr uint8_t kVehicleStateLength = 11;
 constexpr uint8_t kVehicleDriveLength = 7;
 constexpr uint8_t kRemoteDemandsLength = 6;
-constexpr uint8_t kDriveCommandLength = 9;
+constexpr uint8_t kDriveCommandLength = 10;
 /* Type 6, from the core's unit, in development builds of the Pi only: a request from the infotainment to run the fault injection on the vehicle set. Payload:
  * what (TestRequest), and a number that changes with every new request, since each is sent several times. */
 constexpr uint8_t kTypeTestRequest = 6;
 constexpr uint8_t kTestRequestLength = 2;
 enum class TestRequest : uint8_t { Stop = 0, Run = 1, Stress = 2 };
-constexpr uint8_t kTypeVehicleMotion = 5;
 constexpr uint8_t kVehicleMotionLength = 19;
+constexpr uint8_t kVehicleStateOffset = 1;     // where each part starts in the payload of the vehicle frame
+constexpr uint8_t kVehicleMotionOffset = 12;
+constexpr uint8_t kVehicleDriveOffset = 31;
+constexpr uint8_t kVehicleLength = 38;
+constexpr uint8_t kPartState = 0x01;           // bits of the first byte: the part is usable. A part that is not, is zero and the receiver does not take it.
+constexpr uint8_t kPartMotion = 0x02;
+constexpr uint8_t kPartDrive = 0x04;
+constexpr uint8_t kPartsAll = 0x07;
 constexpr uint8_t kMotionValid = 0x07;           // accelerations, rates and the front steering angle
 constexpr uint8_t kMotionSteeringValid = 0x04;
 
@@ -95,14 +102,28 @@ constexpr uint8_t kBodyLowBeam = 0x04;
 constexpr uint8_t kBodyHighBeam = 0x08;
 constexpr uint8_t kBodyHorn = 0x10;
 
+/* The error byte of type 4 (the last one): what the vehicle is to know about who decided the command. */
+constexpr uint8_t kErrorNone = 0;      // the safety core decided it
+constexpr uint8_t kErrorCoreOut = 1;   // the safety core is out: the gateway passes on the remote's demands (failsafe, esp32/common/failsafe_relay.hpp)
+
 constexpr uint16_t kNothingThereMm = 0xFFFF;   // a corner distance with nothing within range
 
-/* The frames at time `nowMs` (the sender's milliseconds since it started). The caller sets the counter: one counter per unit, shared by every type that
- * unit sends (the vehicle's type 1 and type 2 frames count together), as link_frame.md defines it. */
+/* The frames at time `nowMs` (the sender's milliseconds since it started). The caller sets the counter: one counter per unit, as link_frame.md defines it.
+ * The vehicle's three parts are made one by one, each as a frame of its own length with the part's bytes from the start of the payload; vehicleFrame() joins them into
+ * the one frame the vehicle sends. */
 sdv::link::Frame vehicleState(uint32_t nowMs);
 sdv::link::Frame vehicleDrive(uint32_t nowMs);
 sdv::link::Frame remoteDemands(uint32_t nowMs);
 sdv::link::Frame vehicleMotion(uint32_t nowMs);
+/* The vehicle's frame, type 1: `parts` (kPart bits of what is usable) and the three parts after it; a part not named in `parts` is sent as zeros. The time is the state part's. */
+sdv::link::Frame vehicleFrame(const sdv::link::Frame& state, const sdv::link::Frame& motion, const sdv::link::Frame& drive, uint8_t parts);
+
+/* The vehicle's conversion of a steering demand (percent of the wheel's travel, positive right) to the equivalent front angle from the calibrated table, in radians, positive to the left. */
+float frontRadians(int8_t commandPct);
+
+/* The same table read backwards, for a wheel that is told an angle (the rear): the share of the servo's travel from the middle, -1 to 1, positive to the left, that puts the
+ * wheels at `angleDeg` (positive left). Beyond the table's ends it stays at the end. */
+float steeringShare(float angleDeg);
 
 /* The payload of type 5 in physical units (full-size; gravity removed). */
 struct Motion {
@@ -129,6 +150,7 @@ struct DriveCommand {
     int16_t rearAngleDeciDeg = 0;
     uint8_t assistState = 0;
     uint8_t body = 0;
+    uint8_t errorCode = 0;   // kErrorNone, or why the command is not the safety core's own (kError values)
 };
 
 /* Fills a Frame of unit 3, type 4 (the caller sets counter and timestamp), and reads one back (false if the frame is not a drive command). */

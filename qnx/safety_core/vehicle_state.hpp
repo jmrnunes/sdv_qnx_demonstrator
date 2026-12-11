@@ -98,9 +98,14 @@ struct GatewayStatus {
     uint32_t droppedQueueFull = 0U;
     uint32_t droppedUsbFull = 0U;
     uint32_t framesFromPi = 0U;        // frames the gateway received from the core on the USB port
-    uint32_t framesToRadio = 0U;       // of those, sent on over the radio
+    uint32_t framesToRadio = 0U;       // of those, sent over the radio (the gateway sends the latest every 30 ms; one replaced before its send is not counted)
     uint32_t droppedFromPi = 0U;       // of those, not sent (radio refused, or the frame could not be unwrapped)
     uint32_t msSinceFromPi = 0xFFFFFFFFU;   // the gateway's own clock; 0xFFFFFFFF: it has received nothing from the core yet
+    uint32_t failsafeSent = 0U;        // drive commands the gateway made itself from the remote's demands while the core was out (esp32/common/failsafe_relay.hpp)
+    uint32_t failsafeRefused = 0U;     // of those, refused by the radio
+    uint32_t piMissing = 0U;           // frames missing in the core's counter as the gateway received them: lost in the Pi or on the cable
+    uint32_t piLongestGapMs = 0U;      // the longest wait between two frames from the core, in the gateway's last second
+    uint32_t piLongGaps = 0U;          // waits of 100 ms or more between two frames from the core, since the gateway started
 };
 
 /* The last frame the core accepted, whatever its kind: what the auditor needs to join the core's record to a fault injection record (the injection's test tag,

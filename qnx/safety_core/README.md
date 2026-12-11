@@ -66,7 +66,7 @@ the core must not drive a vehicle. The region has a slot for the motion frame (v
 
 One writer (the core), any number of read-only readers. **The core does not decide from it** (since 2026-12-03): it keeps its own copy of the same layout in the
 process's memory and publishes each accepted frame into both, so that a program that gets a writable mapping of the shared one deceives its readers, not the core. Sequence-locked slots for the last accepted frame of each kind (vehicle state, type 1; the vehicle's drive state,
-type 2; the remote's demands, type 3; the gateway's own status, type 16), each with `publishedAtMs`, the host's monotonic clock at the write, which a reader uses to tell a state that stopped updating from a current one.
+the remote's demands, type 3; the gateway's own status, type 16), each with `publishedAtMs`, the host's monotonic clock at the write, which a reader uses to tell a state that stopped updating from a current one.
 A slot with the last accepted frame of any kind (unit, type, counter, sender time and test tag; region version 4) is what [the auditor](../auditor/README.md) joins to an injection record. One slot each for the vehicle's and the remote's latest test tag (`testCode`, region version 5, 2026-11-27; written by a development build only) lets whatever carries out a fault read the test code ([fault_injection.md](../../docs/architecture/fault_injection.md)); the core never reads it. Then the counters: accepted, frames missing, sender restarts, bytes read, and the refusals by reason (link decoding and the core's own checks). The header
 carries a magic, a version (10 since 2026-12-04, with the warning before emergency braking in the report of the safety functions; 9 since 2026-12-03, with the refusal reason `late`, the core's process number for the [core watch](../core_watch/README.md) and what the
 safety functions did in the last command, for the cluster) and the size, written last. The slot read copies bytes the writer may be writing and retries; this is a data race in the strict
@@ -134,7 +134,7 @@ catalogue against the receive checks and the control logic, and the test code in
 
 ## Run on the Pi (2026-11-22, by hand, from /tmp)
 
-With the gateway on a USB port and `devc-serusb -b115200 -d vid=0x10c4,did=0xea60` running: `safety_core /dev/serusb1 50 &`, then `state_dump`.
+With the gateway on a USB port and `devc-serusb -b921600 -d vid=0x10c4,did=0xea60` running (the core itself sets the port raw at 921600): `safety_core /dev/serusb1 50 &`, then `state_dump`.
 
 - Against the real gateway: its status frames were accepted one per second, in order; after an unread period the first read gave the oldest 70 frames,
   a jump of 225 counted as frames missing, and nothing repeated.
@@ -143,7 +143,7 @@ With the gateway on a USB port and `devc-serusb -b115200 -d vid=0x10c4,did=0xea6
 
 ## Simulated vehicle and remote
 
-Until the real vehicle and remote exist, made-up signals stand in for them (`esp32/common/sim_signals.hpp`; type 2 and 3 in
+Until the real vehicle and remote exist, made-up signals stand in for them (`esp32/common/sim_signals.hpp`; the vehicle's one frame, type 1, and the remote's, type 3, in
 [link_frame.md](../../docs/architecture/link_frame.md); they are replaced by the signal tables of vehicle_api.md). They are smooth pseudo-random functions of the time and
 consistent with each other (no speed in Park, the brake lamp follows the brake demand, and so on). Two sources send them:
 

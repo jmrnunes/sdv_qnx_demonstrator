@@ -15,6 +15,7 @@
 namespace sdv::esp32 {
 
 struct RadioItem {
+    uint32_t receivedAtUs;   // when the receive handler had it, if the caller gave the time (0 otherwise)
     uint8_t uncheckedSize;
     std::array<uint8_t, sdv::link::kMaxRawSize> uncheckedBytes;
 };
@@ -33,13 +34,14 @@ public:
     /* Whether a packet of this size can be a frame of ours at all. */
     static bool fits(size_t uncheckedSize) { return uncheckedSize != 0 && uncheckedSize <= sdv::link::kMaxRawSize; }
 
-    /* From the receive handler; never waits. False if the packet cannot fit or the queue is full. */
-    bool push(const uint8_t* uncheckedData, size_t uncheckedSize)
+    /* From the receive handler; never waits. False if the packet cannot fit or the queue is full. `receivedAtUs`: the receiver's clock, for measurements. */
+    bool push(const uint8_t* uncheckedData, size_t uncheckedSize, uint32_t receivedAtUs = 0)
     {
         if (!fits(uncheckedSize)) {
             return false;
         }
         RadioItem item;
+        item.receivedAtUs = receivedAtUs;
         item.uncheckedSize = static_cast<uint8_t>(uncheckedSize);
         std::memcpy(item.uncheckedBytes.data(), uncheckedData, uncheckedSize);
         return xQueueSend(handle_, &item, 0) == pdTRUE;

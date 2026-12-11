@@ -98,7 +98,7 @@ How the document is used:
 ## 5. Message set, version 2 (draft for review, 2026-11-27)
 
 Status: **a draft for the author's review. Nothing of it is implemented.** The software and the firmware still use the made-up messages of
-[link_frame.md](link_frame.md) (types 1 to 4 and 16). Decided so far (2026-11-27): the limp mode in which the vehicle obeys the remote when the gateway tells it to,
+[link_frame.md](link_frame.md) (types 1, 3, 4 and 16). Decided so far (2026-11-27): the limp mode in which the vehicle obeys the remote when the gateway tells it to,
 no driving before the safety core has been heard since the vehicle's power-up (section 5.7, with its five rules), the motor speed sent by the vehicle, front and rear
 steering commanded separately with the rear never moved by the remote, the times of 5.2 and 5.7, and error flags that change no command yet. An authentication tag, decided the same day, was
 removed on 2026-12-03 ([decision log](../decisions.md)). What is still a proposal is listed in section 5.10.
@@ -136,7 +136,7 @@ its 50 ms cycle leaves no margin against the 550 ms of SG-012 (FM-009).
 
 ### 5.3 Vehicle motion (32)
 
-**Out of date since 2026-12-02** in two points, which the code (type 5 of [link_frame.md](link_frame.md)) already follows and this draft has not been rewritten
+**Out of date since 2026-12-02** in two points, which the code (the motion part of the vehicle's frame, type 1 of [link_frame.md](link_frame.md)) already follows and this draft has not been rewritten
 for: the vehicle sends **full-size** values, with **gravity removed** from the accelerations, in cm/s²; and it reports the **front steering angle** it applied,
 while the core commands the rear as an **angle**.
 
@@ -274,7 +274,7 @@ Open:
 - which joystick direction is the left blinker;
 - a rate of 20 per second for four ultrasonic sensors read in turn is not measured;
 - radio and cable load: about 230 frames a second on the radio, not measured; about 5.7 kB/s to the Pi and 1.5 kB/s from it, of the
-  11.5 kB/s that 115200 baud carries;
+  11.5 kB/s that 115200 baud carries (921600 since 2026-12-10, about 92 kB/s);
 - not carried: a motor temperature (the simulation sends one, the truck has no sensor; the temperature on the cluster is that of the Pi's own processor, read on the
   Pi), the anti-lock, obstacle and general warnings of the simulation (the core can derive an obstacle warning), the cabin RGB light, the lidar;
 - the new rows need identifiers in the assumptions register (error flags, command source), and A-044 says the gateway only relays, which no longer covers it;

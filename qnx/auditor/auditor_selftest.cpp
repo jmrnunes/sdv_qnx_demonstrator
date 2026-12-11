@@ -325,18 +325,14 @@ void testWithTheRealCore()
         if (nowMs == 12000U) {
             remoteSilent = true;   // the remote stops sending
         }
-        sdv::link::Frame state = vehicle.state(nowMs);
-        state.counter = counterVehicle++;
-        feed(state, nowMs);
+        const sdv::link::Frame state = vehicle.state(nowMs);
+        sdv::link::Frame whole = sdv::sim::vehicleFrame(state, sdv::sim::vehicleMotion(nowMs), vehicle.drive(nowMs), sdv::sim::kPartState | sdv::sim::kPartDrive);
+        whole.counter = counterVehicle++;
+        feed(whole, nowMs);
         if (!remoteSilent) {
             sdv::link::Frame demands = sdv::sim::remoteDemands(nowMs);
             demands.counter = counterRemote++;
             feed(demands, nowMs);
-        }
-        if ((nowMs % 100U) == 0U) {
-            sdv::link::Frame drive = vehicle.drive(nowMs);
-            drive.counter = counterVehicle++;
-            feed(drive, nowMs);
         }
         const Decision decision = decide(region, nowMs, gear);
         region.counters.commandMode.store(static_cast<uint32_t>(decision.mode));

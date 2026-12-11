@@ -1,8 +1,9 @@
 # Calibration
 
 One table holds what depends on the vehicle: [`config/vehicle_calibration.json`](../../config/vehicle_calibration.json). Every entry has a value, a unit, how to
-obtain it, and a status: `measured` or `guess`. **Today only the three measurements of the model are measured (scale 12, wheelbase 0.35 m, width 0.23 m); every
-other value is a guess.** The safety core prints that count when it starts. A guess is good enough for tests on injected data. It is not good enough to drive.
+obtain it, and a status: `measured` or `guess`. **The status of each value is in the table itself**: the three measurements of the model (scale 12, wheelbase 0.35 m,
+width 0.23 m) and the steering wheel table (2026-12-09) are measured; the truck's own values (servo middles, wheel perimeter, sensor-to-wheel and
+sensor-to-motor ratios, start duties) are in its firmware and listed in [the checklist](../plan/checklist.md); the rest are guesses. The safety core prints that count when it starts. A guess is good enough for tests on injected data. It is not good enough to drive.
 
 ## Changing a value
 
@@ -26,7 +27,7 @@ not exist yet:
 | accelerations: gravity removed, then times the scale, in cm/s² | gravity removed **before** scaling, or a tilt is multiplied by 12; the attitude estimate this needs is the vehicle's. Correct it for cornering and speeding up (speed × yaw rate, and the speed's change), or it reads a long curve as a lean |
 | yaw, roll and pitch rates, unchanged (0.1 degree/s) | gyroscope offset taken at standstill; accelerometer offset too, as 0.03 g on the model is 0.36 g at full size |
 | steering wheel position to front steering: `steering.wheel_table`, then to the front servo | the vehicle reports the front angle it applied |
-| rear angle from the core to the rear servo | the vehicle's own calibration, not in the table yet. Nothing measures the rear angle; a potentiometer could be added later |
+| rear angle from the core to the rear servo | `steering.wheel_table` read backwards: the rear has the front's linkage and, by eye, turns as much. Nothing measures the rear angle; a potentiometer could be added later |
 
 Axes of the motion sensor: x forward, y left, z up. Rates follow the right-hand rule about those axes; the yaw rate and the steering angles are positive to the left.
 The signs of the roll and pitch angles are **not decided**. Proposed, and what the injector board and the attitude screen do today: roll positive right side down,

@@ -11,6 +11,7 @@ repository: the scripts patch or use the builder's own installation.
 | [guardian/](guardian/README.md) | the partition guardian: restarts, and after too many switches off, a Linux guest that stops drawing or exceeds its processor budget | built 2026-12-03, started with the scene |
 | [auditor/](auditor/README.md) | the auditor: a read-only observer of the core's region that records refusals, stale sources, mode changes and flaws | starts at boot, locked to one processor and not as root |
 | [fault_agent/](fault_agent/README.md) | the test program that carries out the faults inside the Pi | development builds only |
+| [pi_bridge/](pi_bridge/README.md) | a test program: the gateway's failsafe done on the Pi (remote to drive command to truck, read back), with the link measured | measured 2026-12-10, run by hand |
 | [hypervisor/](hypervisor/README.md) | the Pi 4 hypervisor host image, the guests, the cluster and the infotainment, the SD card | boots into cluster and infotainment; the host image of the other three is built here |
 
 `hypervisor/build.sh` builds all of it into the Pi's host image; `SDV_BUILD=development` adds the fault injection's test code. Each folder with a `build_selftest.sh`

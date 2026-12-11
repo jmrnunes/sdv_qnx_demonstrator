@@ -49,7 +49,7 @@ firmware, then the vehicle built up step by step (S16). Logs and the lab are not
 ## Decision
 
 - Power save off, in the shared radio start-up. Kept.
-- Channel 1 kept.
+- Channel 1 kept. (Changed to 13 on 2026-12-11, after channel 1 failed on the evening of 2026-12-10: [S17](S17_trio_redo.md).)
 - **One frame per sender per period, everything at once** (the owner's decision, 2026-12-08): the vehicle sends state, motion and drive state in one frame (37 bytes of payload plus a byte
   saying which parts are usable, 38 of the 48 allowed). Several frames per sender only make sense with several control units. Not built in the core, the injector and the docs yet: a first half
   (constants, `vehicleFrame()`, one frame per period in the simulated node, the core's constants) is kept as a patch outside the repository, since the core's parsing and the injector tests

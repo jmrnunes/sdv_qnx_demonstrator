@@ -23,16 +23,8 @@ CheckResult accepted(Verdict verdict, uint32_t framesMissing = 0U)
 /* The length the payload of a known (unit, type) must have; 0 and false if the unit does not send that type. */
 bool expectedLength(uint8_t unit, uint8_t type, size_t& length)
 {
-    if ((unit == kUnitVehicle) && (type == kTypeVehicleState)) {
-        length = kVehicleStateLength;
-        return true;
-    }
-    if ((unit == kUnitVehicle) && (type == kTypeVehicleDrive)) {
-        length = kVehicleDriveLength;
-        return true;
-    }
-    if ((unit == kUnitVehicle) && (type == kTypeVehicleMotion)) {
-        length = kVehicleMotionLength;
+    if ((unit == kUnitVehicle) && (type == kTypeVehicle)) {
+        length = kVehicleLength;
         return true;
     }
     if ((unit == kUnitRemote) && (type == kTypeRemoteDemands)) {

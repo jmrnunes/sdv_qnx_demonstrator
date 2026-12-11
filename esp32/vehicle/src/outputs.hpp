@@ -32,7 +32,7 @@ private:
     Pca9685& pca_;
     uint16_t written_[kPcaChannels] = {};
     bool servos_ = false;
-    int frontMiddleUs_ = 1625;   // where the wheels point straight on the truck, front and rear (found with the trim at its end, 2026-12-09)
+    int frontMiddleUs_ = 1645;   // where the front wheels run straight on the ground: 183 steady straight samples at 4 % left of 1625 (2026-12-09)
     int rearMiddleUs_ = 1625;
     int frontTravelUs_ = 500;    // either side of the middle, for finer steering; checked on the truck by driving, the end stops of the linkage are not measured
     int rearTravelUs_ = 500;

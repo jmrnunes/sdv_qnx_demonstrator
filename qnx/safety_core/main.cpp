@@ -12,6 +12,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include <array>
@@ -92,6 +93,26 @@ void report(const Region& region, const char* label)
     std::fflush(stdout);
 }
 
+/* The gateway's port as a plain byte pipe: raw (no echo, no line editing, no newline translation, no signals), 8 bits, the gateway's speed, the modem lines
+ * ignored. Without this the port keeps the terminal settings the driver starts with, which are made for a person typing, not for frames. */
+constexpr speed_t kGatewayBaud = 921600;   // as esp32/gateway/src/main.cpp
+
+bool configureGatewayPort(int fd)
+{
+    termios line{};
+    if (tcgetattr(fd, &line) != 0) {
+        return false;
+    }
+    cfmakeraw(&line);
+    line.c_cflag |= (CLOCAL | CREAD);
+    line.c_cc[VMIN] = 0;
+    line.c_cc[VTIME] = 0;
+    if ((cfsetispeed(&line, kGatewayBaud) != 0) || (cfsetospeed(&line, kGatewayBaud) != 0) || (tcsetattr(fd, TCSANOW, &line) != 0)) {
+        return false;
+    }
+    return tcflush(fd, TCIOFLUSH) == 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -107,6 +128,10 @@ int main(int argc, char** argv)
     const int inputFd = isDevice ? open(argv[1], O_RDWR | O_NONBLOCK) : STDIN_FILENO;   // read and write; a write that would block is counted, never waited for
     if (inputFd < 0) {
         std::fprintf(stderr, "safety_core: cannot open %s (%s)\n", argv[1], std::strerror(errno));
+        return 1;
+    }
+    if (isDevice && !configureGatewayPort(inputFd)) {
+        std::fprintf(stderr, "safety_core: cannot set %s raw at %u baud (%s)\n", argv[1], static_cast<unsigned>(kGatewayBaud), std::strerror(errno));
         return 1;
     }
     Region* const region = createRegion();
