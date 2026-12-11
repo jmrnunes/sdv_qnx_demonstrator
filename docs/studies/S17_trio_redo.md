@@ -224,7 +224,7 @@ time the loop sets new text (3 times a second), one piece per tick. The same bui
   (`stand_after_f6e7467_2026-12-11.txt`, `stand_eb_*_2026-12-11.txt` in the author's working files). The push went against the gear (backward in D) whichever
   way the wheels turned, and the cap only acted on a change from the direction seen when the push began: wheels already turning backward when a brake began
   were pushed faster backward. Now the push goes against the measured direction, and not at all while it is not known (brake_selftest). Flashed on the truck
-  on 2026-12-11 on the author's word; on the stand: not yet tried.
+  on 2026-12-11 on the author's word. On the stand, emergency braking against the object: **validated by the author** ("I confirm, this is ok").
 
 ## Step F: inertia on the throttle (`traction.hpp`, `coastDown`)
 
