@@ -17,6 +17,7 @@
 
 #include "control_logic.hpp"
 #include "cruise_request.hpp"
+#include "speed_filter.hpp"
 #include "vehicle_state.hpp"
 
 namespace sdv::core {
@@ -91,6 +92,7 @@ public:
 
 private:
     Cruise cruise_{};
+    SpeedFilter speed_{};   // cruise control acts on the speed averaged over two turns of the speed sensor (speed_filter.hpp)
 };
 
 /* Which words read from the request object are new: what stands there when first seen is old, so that a core that starts again does nothing by it. */

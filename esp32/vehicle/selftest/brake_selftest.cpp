@@ -78,7 +78,36 @@ int main()
         BrakeControl brake;
         check(run(brake, input(100, 'N', 36.0F, 1, 0), 0, 5).drive == BrakeDrive::Coast, "in N the motor coasts");
         check(run(brake, input(100, 'P', 36.0F, 1, 0), 0, 5).drive == BrakeDrive::Coast, "in P the motor coasts");
-        check(run(brake, input(100, 'R', -36.0F, -1, 0), 0, 5).drive == BrakeDrive::Thrust, "in R it pushes (the caller turns it forward)");
+        const BrakeOutput reverse = run(brake, input(100, 'R', -36.0F, -1, 0), 0, 5);
+        check((reverse.drive == BrakeDrive::Thrust) && reverse.forward, "in R, turning backward, it pushes forward");
+    }
+    {
+        // against the turning as measured, not against the gear (2026-12-11: on the stand, wheels turning backward in D were pushed faster backward)
+        BrakeControl forwardInD;
+        const BrakeOutput ahead = run(forwardInD, input(100, 'D', 36.0F, 1, 0), 0, 5);
+        check((ahead.drive == BrakeDrive::Thrust) && !ahead.forward, "in D, turning forward, it pushes backward");
+        BrakeControl backwardInD;   // a brake that begins with the wheels already turning backward in D: after a restart, or a push that overshot
+        bool everBackward = false;
+        bool pushedForward = false;
+        for (int n = 0; n < 60; ++n) {
+            const BrakeOutput out = backwardInD.step(input(100, 'D', -36.0F, -1, static_cast<uint32_t>(n) * BrakeControl::kTickMs));
+            everBackward = everBackward || ((out.drive == BrakeDrive::Thrust) && !out.forward);
+            pushedForward = pushedForward || ((out.drive == BrakeDrive::Thrust) && out.forward);
+        }
+        check(pushedForward && !everBackward, "in D with the wheels already turning backward it pushes forward, never backward");
+        BrakeControl backwardInR;
+        bool everForward = false;
+        for (int n = 0; n < 60; ++n) {
+            const BrakeOutput out = backwardInR.step(input(100, 'R', 36.0F, 1, static_cast<uint32_t>(n) * BrakeControl::kTickMs));
+            everForward = everForward || ((out.drive == BrakeDrive::Thrust) && out.forward);
+        }
+        check(!everForward, "in R with the wheels turning forward it pushes backward, never forward");
+        BrakeControl unknown;
+        check(run(unknown, input(100, 'D', 36.0F, 0, 0), 0, 10).drive == BrakeDrive::Coast, "moving with the direction not known: no push");
+        BrakeControl turning;   // the push follows the turning: forward, then the wheels reverse, it pushes the other way (with the cap cut, as below)
+        run(turning, input(100, 'D', 36.0F, 1, 0), 0, 5);
+        const BrakeOutput after = run(turning, input(100, 'D', -36.0F, -1, 0), 100, 2);
+        check((after.drive != BrakeDrive::Thrust) || after.forward, "when the wheels turn round during a brake it never pushes with them");
     }
     {
         BrakeControl brake;

@@ -166,7 +166,7 @@ void driveMotor(bool aloneNow, bool tick, uint32_t nowMs)
         in.nowMs = nowMs;
         const sdv::vehicle::BrakeOutput out = brake.step(in);
         if (out.drive == sdv::vehicle::BrakeDrive::Thrust) {
-            traction.push(engagedGear == 'R', out.dutyPct);   // against the gear: forward in R, backward in D
+            traction.push(out.forward, out.dutyPct);   // against the turning, as the brake measured it (brake_control.hpp)
         } else if (out.drive == sdv::vehicle::BrakeDrive::Short) {
             traction.shortBrake(out.dutyPct);
         } else {

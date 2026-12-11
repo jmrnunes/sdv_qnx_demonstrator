@@ -392,6 +392,20 @@ int main()
         check(std::string(s.message) == "DRIVING", "fresh data: moving, no warning: DRIVING");
     }
     {
+        Region& region = filled(10000, 0x04 | 0x01, 0, 1000);
+        sdv::core::SpeedReport averaged;
+        averaged.speedMmPerS = 2000U;
+        averaged.windowMs = 300U;
+        sdv::core::publish(region.speed, averaged, 10000U);
+        const bool shown = near(sdv::host::toClusterState(region, 10100, 0.1, none, freshRules(), text).speedKmh, 7.2);
+        sdv::core::publish(region.speed, averaged, 9000U);   // 1100 ms before: older than the cluster's kStaleAfterMs
+        const bool oldOne = near(sdv::host::toClusterState(region, 10100, 0.1, none, freshRules(), text).speedKmh, 3.6);
+        averaged.windowMs = 0U;
+        sdv::core::publish(region.speed, averaged, 10000U);
+        const bool noneCurrent = near(sdv::host::toClusterState(region, 10100, 0.1, none, freshRules(), text).speedKmh, 3.6);
+        check(shown && oldOne && noneCurrent, "speedometer: the core's averaged speed when current; the reading itself when it is old or has no current reading");
+    }
+    {
         const ClusterState s = sdv::host::toClusterState(filled(10000, 0x10, 0x02, 1000), 10100, 0.1, none, freshRules(), text);
         check(s.obstacleOn && s.brakeOn && std::string(s.message) == "OBSTACLE AHEAD", "the obstacle warning has the highest message priority");
     }

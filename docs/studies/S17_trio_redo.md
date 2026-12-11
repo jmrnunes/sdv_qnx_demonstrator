@@ -219,6 +219,12 @@ time the loop sets new text (3 times a second), one piece per tick. The same bui
   time since the read before, direction filtered, in the truck's own km/h times 10. On the stand (`stepE3_brake_test.txt`): 26 motor changes while braking,
   the anti-lock cap acted (down to 0), 2 short-brake pulses, no time-out, the latest backward sample -3.5 km/h of the truck. **Jorge: "braking is perfect".**
   Reads: 18602 in 15 s, 0 failed; loop gap 6 ms.
+- **E4 (3778803, 2026-12-11, on the branch `cruise_speed_filter`):** on the stand, with emergency braking holding the brake against an object 1.45 m ahead, the
+  wheels ran backward at 110 to 147 km/h (full-size) with the throttle at 0, more than once after the truck restarted in the middle of a brake
+  (`stand_after_f6e7467_2026-12-11.txt`, `stand_eb_*_2026-12-11.txt` in the author's working files). The push went against the gear (backward in D) whichever
+  way the wheels turned, and the cap only acted on a change from the direction seen when the push began: wheels already turning backward when a brake began
+  were pushed faster backward. Now the push goes against the measured direction, and not at all while it is not known (brake_selftest). Flashed on the truck
+  on 2026-12-11 on the author's word. On the stand, emergency braking against the object: **validated by the author** ("I confirm, this is ok").
 
 ## Step F: inertia on the throttle (`traction.hpp`, `coastDown`)
 

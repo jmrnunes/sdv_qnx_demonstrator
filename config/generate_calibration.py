@@ -22,6 +22,8 @@ SCALARS = {
     "steering.rear_max_deg": ("float", 1.0, 45.0),
     "steering.response_s": ("float", 0.0, 1.0),
     "brake.full_decel_mps2": ("float", 1.0, 150.0),
+    "speed.average_distance_m": ("float", 0.1, 10.0),
+    "speed.average_max_s": ("float", 0.05, 2.0),
     "aeb.reaction_s": ("float", 0.0, 2.0),
     "aeb.margin_m": ("float", 0.0, 20.0),
     "aeb.confirm_samples": ("std::uint32_t", 1, 20),

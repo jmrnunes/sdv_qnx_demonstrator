@@ -121,7 +121,10 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
         s.message = messageStorage.c_str();
         return s;
     }
-    s.speedKmh = static_cast<double>(vehicle.speedMmPerS) * 3.6 / 1000.0;
+    sdv::core::SpeedReport averaged;   // the core's speed averaged over two turns of the speed sensor (speed_filter.hpp); the reading itself without it
+    uint64_t averagedAtMs = 0U;
+    const bool haveAveraged = sdv::core::readConsistent(region.speed, averaged, averagedAtMs) && fresh(true, averagedAtMs, nowMs) && (averaged.windowMs != 0U);
+    s.speedKmh = static_cast<double>(haveAveraged ? averaged.speedMmPerS : vehicle.speedMmPerS) * 3.6 / 1000.0;
     s.tripKm += (s.speedKmh / 3600.0) * dtS;
     s.rpm = static_cast<double>(drive.motorRpm);
     s.batteryPct = static_cast<double>(drive.batteryPct);

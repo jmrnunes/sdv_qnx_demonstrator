@@ -3,8 +3,12 @@
  * (traction.hpp).
  *
  * How it brakes, in order of what decides:
- *   - In P and N the brake does nothing to the motor (it coasts); in D and R it pushes the motor against the gear's direction ("reverse thrust"). Shorting the
- *     motor (both bridge legs at the same duty) only takes its own back-EMF and is too weak to stop the truck, so it is kept for the last-resort pulse below.
+ *   - In P and N the brake does nothing to the motor (it coasts); in D and R it pushes the motor against the direction the wheels turn, as measured
+ *     (`direction`, filtered, speed_sensor.hpp): backward while they turn forward, forward while they turn backward ("reverse thrust"); with the direction not
+ *     known (0) it does not push. Not against the gear: until 2026-12-11 it pushed against the gear, so wheels already turning backward in D (on the stand, after
+ *     a push that overshot, or after the truck restarted in the middle of a brake) were pushed faster backward, and the check below never fired, since the
+ *     direction never changed from the one the push began with. Shorting the motor (both bridge legs at the same duty) only takes its own back-EMF and is too
+ *     weak to stop the truck, so it is kept for the last-resort pulse below.
  *   - The push is in proportion to the brake, up to kThrustMaxPct at 100 %, with no floor (a light brake gives a light push). Full duty against a motor still
  *     turning drives current against its back-EMF, which overshoots into reversing the truck and can disturb the supply; hence the cap.
  *   - The push lasts only while the truck still moves: speed (magnitude) at or above kStopSpeed. Once stopped there is nothing to brake, and pushing more would
@@ -39,6 +43,7 @@ enum class BrakeDrive : uint8_t {
 struct BrakeOutput {
     BrakeDrive drive = BrakeDrive::Coast;
     float dutyPct = 0.0F;
+    bool forward = false;   // Thrust: push forward (the wheels turn backward); otherwise backward
 };
 
 struct BrakeInput {
@@ -81,6 +86,7 @@ private:
     bool pushing_ = false;          // an unbroken stretch of "still moving" is under way
     bool timedOut_ = false;
     int8_t startDirection_ = 0;
+    bool forward_ = false;          // the way the push goes: against the last known turning (kept while the push ramps down at a standstill)
     float startAccelG_ = 0.0F;
     bool pulseFired_ = false;
     bool pulseOn_ = false;

@@ -87,3 +87,41 @@ The Pi from its card (development build), the bench vehicle (speed from the mode
   The author says the sensors' near readings seen in these checks were their own doing.
 - Not tried: following a slower object on purpose, uphill and downhill, the lights on the vehicle's board, listening to anything.
 
+
+## 7. On the truck, on the stand (2026-12-11)
+
+The Pi from its card (image of the branch `rear_steering`, d17d671), the truck on the stand, the wheels free. Cruise control engaged 4 times and ended within a
+second each time: 3 times by emergency braking's warning, once by the stability control (the core's region, read once a second, 10 minutes:
+`cruise_stand_2026-12-11.txt` in the author's working files).
+
+- **The speed the truck reports jumps at a steady throttle:** at 22 % of throttle, 26.8, 27.4, 60.6 and 22.0 km/h a second apart (full-size). The author: on
+  the ground too it is not steady to the digit.
+- On the stand something stood about 1.45 m before the front sensors (17.2 m full-size); emergency braking warns of it from about 38 km/h, and the jumps went
+  past that.
+- Engaged at 24 km/h, cruise control starts the throttle at speed x `cruise.throttle_per_kmh` (1.54 % per km/h, a guess): 37 %; the author held about 19 % for
+  that speed. Not changed yet: for the author to decide.
+
+**Changed (branch `cruise_speed_filter`, decided by the author):** cruise control and emergency braking act on the speed smoothed by a first-order low pass,
+`speed.filter_s` 0.3 s (a guess; `qnx/safety_core/speed_filter.hpp`). A single reading of 60.6 km/h among 27 km/h now moves it by less than 4 km/h; two
+readings of 60.6 km/h no longer warn of an obstacle 17.2 m ahead, and 60 km/h held still does (core self test; both fail with the filter off). The stability
+control keeps the readings as they come, as it judges a locked or spinning wheel by them. Emergency braking now sees a change of speed about 0.3 s later.
+Not yet tried on the truck.
+
+**Then (same branch, 2026-12-11):**
+- *With the low pass on the truck* (`cruise_stand_filtered_2026-12-11.txt`): cruise control still ended within about 1 s of engaging, by emergency braking's
+  warning; the speed read 29 to 47 km/h right after engaging at 25. The author heard it go to full throttle first.
+- *Ignoring readings that change faster than 24 m/s²* (tried, reverted): with the wheels free the speed changes faster than that, so cruise control kept
+  seeing an old, low speed and added throttle: 54 to 76 km/h within a second of engaging at 23 to 29 (`cruise_stand_jumps_2026-12-11.txt`; 10 to 22 readings
+  ignored a second).
+- *Every speed frame at a steady throttle* (`speed_frames_2026-12-11.txt`, a read-only probe of the core's region, 2481 frames 30 ms apart): no jumps of the
+  kind seen in the one-second samples. The speed ripples by +-1.4 km/h at 22 km/h and +-1.5 at 37, and the ripple repeats with the turns of the speed sensor's
+  shaft: every 255 ms at 22 km/h (one turn takes 257 ms) and every 300 ms at 37 km/h (two turns take 306 ms). The author: the gears are 3D printed, so the
+  rotation is a bit wobbly; a reduction gear on the motor, three in the splitter and the axles'.
+
+**Changed (decided by the author):** the low pass is replaced by an **average over two turns of the sensor's shaft**, by distance: the speed over the last
+`speed.average_distance_m` (3.142 m full-size), or over `speed.average_max_s` (0.5 s, a guess) below about 23 km/h, where that takes longer
+(`qnx/safety_core/speed_filter.hpp`). An average over a whole number of turns cancels a ripple that repeats with them, at any speed. On the captured frames
+(core self test): +-1.38 km/h becomes +-0.34 at 22 km/h, and +-1.54 becomes +-0.26 at 37 km/h; over one turn it was +-0.51 and +-0.80. It answers a change
+of speed about half the window later: 150 ms at 37 km/h, 250 ms at 22 km/h (the low pass: 300 ms). Cruise control and emergency braking use it; the core
+publishes it in its region (`speed`, region version 14), the **cluster's speedometer shows it** (the rpm stays the reading), and `state_dump` prints it. The
+author checks it on the speedometer: steady means the ripple is gone, a visible lag means too much. Cruise control itself is not changed yet.
