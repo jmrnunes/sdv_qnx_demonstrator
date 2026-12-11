@@ -7,19 +7,9 @@
 #include "../../tests/shm_vehicle.h"
 #include "attitude.hpp"
 #include "cruise_app.hpp"
+#include "rear_app.hpp"
 
 namespace sdv::ui {
-
-/* What the host gives for the rear steering (tests/shm_vehicle.h). */
-struct RearData {
-    bool current{false};             // the front angle and its sample's counter are current
-    unsigned gear{0U};               // 'P' 'R' 'N' 'D'; 0: not known
-    int frontDeciDeg{0};             // the front angle the vehicle reports, 0.1 degree, positive left
-    std::uint32_t motionCounter{0U};
-    bool applying{false};            // the safety core's report
-    int appliedDeciDeg{0};
-    unsigned ageMs{0U};              // the round trip the core measured last
-};
 
 class VehicleReader {
 public:

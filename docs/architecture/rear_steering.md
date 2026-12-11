@@ -2,8 +2,8 @@
 
 Status: **being built on the branch `rear_steering` (2026-12-11), in steps, each committed when its tests pass.** Step 1, the link from the infotainment to the
 safety core and its latency, is built, and measured on the Pi (section 4). Step 2, the core applying the angle with the stability control overriding it, is
-built and tested on the laptop, not yet on the Pi; the guest still asks for an angle of 0 until the application exists (step 3). Every number below is a guess
-unless it says measured.
+built and tested on the laptop, not yet on the Pi. Step 3, the infotainment's application, is built and tested on the laptop, not yet on the Pi. Every number
+below is a guess unless it says measured.
 
 ## 1. What it does (decided by the author, 2026-12-11)
 
@@ -64,3 +64,20 @@ its "vehicle stale" mode in 155 of 305 seconds; in run 2, with the same image, n
   taken for oversteer.
 - `stability.min_speed_mps` is now 9.72 m/s (35 km/h; it was 12 m/s, 43.2 km/h).
 - The region's `rear` slot says whether the angle is being applied and which angle the core gives the command; `state_dump` prints it.
+
+## 6. The application (step 3)
+
+`qnx/hypervisor/ui/guest/rear_app.*`, "Rear steering" in the bar of applications (before Logs in a development build).
+
+- **The law:** `rear = -share * fade(speed) * front`, rounded to 0.1 degree; `fade` is 1 up to 25 km/h, a straight line to 0 at 40 km/h, 0 above; `share`
+  is the slider, 33 to 100 %. In reverse the speed's size is used, as the host gives it (the law then also steers the rear opposite).
+- **The damper:** a first-order low pass with a time constant of 0.5 s (a guess) on the speed, run every frame (30 a second). After a loss of the speed it
+  starts again from the first speed heard, not from 0, so that a return of the data at speed cannot ask for full opposite steering.
+- **When it sends:** while switched on, once for every new motion sample (about 28 a second, section 4), after the speed has been heard. Switched off, or
+  without data, it sends nothing, and the core brings the rear back to the centre (section 5).
+- **Only in P:** the switch and the slider react only while the vehicle reports P; otherwise they are greyed and the screen says so. Switched on, it keeps
+  working when the gear leaves P.
+- **The view:** the four wheels from above, the front as reported and the rear as the core applies it (green while it applies the request), with the angles,
+  the damped speed, how much of the setting the speed leaves, and the core's round trip.
+- **Tests:** `rear_selftest` (built by `build_guest.sh`): the law at 0, 20, 25, 32.5, 40 and 50 km/h and the share's limits; the settings only in P; one
+  request per sample; the damper on a jump of the speed and after a loss. `infotainment_selftest` scenes 20 and 21 draw the view in P and in D.

@@ -40,6 +40,8 @@ AttitudeData VehicleReader::read(double now) noexcept
     rear.frontDeciDeg = region_.front_deci_deg;
     rear.motionCounter = region_.motion_counter;
     rear.current = rear.motionCounter != 0U;
+    rear.speedCurrent = cruise.current;
+    rear.speedKmh = cruise.speedKmh;
     rear.applying = region_.rear_applying != 0U;
     rear.appliedDeciDeg = region_.rear_applied_deci_deg;
     rear.ageMs = region_.rear_age_ms;

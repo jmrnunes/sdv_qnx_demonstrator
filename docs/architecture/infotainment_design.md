@@ -87,6 +87,9 @@ button is connected to anything.
   application nor the program on the host that copies the record (`qnx/hypervisor/README.md`). Not shown: the logs of the core watch, the guardian's own and the
   fault agent's; that emergency braking or the stability control acts, which the auditor does not record; whether a test passed, which only the injector board
   knows.
+- **Rear steering** (built 2026-12-11, branch `rear_steering`): in the bar, before Logs. A switch and a slider (from a third of the front angle to all of
+  it), which can be changed only in P; a view from above of the four wheels, the front as the vehicle reports it and the rear as the safety core applies it;
+  the speed, how much of the setting it leaves, and whether the core applies it. The law and the path: [rear_steering.md](rear_steering.md).
 - Others: open (README section 4), and some of them may be dummies.
 
 ## 5. Where things run

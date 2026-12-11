@@ -336,7 +336,6 @@ int main(int argc, char** argv)
     ui.drawBackground(backgroundCanvas);
 
     std::uint32_t lastSeq = 0U;
-    std::uint32_t rearAnswered = 0U;   // the motion sample last answered with a rear angle
     std::uint32_t seqGaps = 0U;
     std::uint64_t events = 0U;
     const double t0 = now();
@@ -369,13 +368,7 @@ int main(int argc, char** argv)
             if (ui.cruise().takeProposal(proposal)) {
                 vehicleReader->propose(proposal);
             }
-            // Rear steering, step 1 (docs/architecture/rear_steering.md): the link's latency only. Each new motion sample is answered with a rear angle of 0,
-            // which the safety core receives and does not apply; the rear-steering application replaces this.
-            const sdv::ui::RearData& rear = vehicleReader->rear();
-            if (rear.current && (rear.motionCounter != rearAnswered)) {
-                rearAnswered = rear.motionCounter;
-                vehicleReader->askRear(0, rear.motionCounter);
-            }
+            ui.rear().setData(vehicleReader->rear());
         }
 #ifdef SDV_LOG_APP
         if (logReader) {
@@ -388,6 +381,11 @@ int main(int argc, char** argv)
 #endif
         ui.tick(d0 - t0, d0 - tPrev);
         tPrev = d0;
+        std::int16_t rearAngle = 0;
+        std::uint32_t rearSample = 0U;
+        if (vehicleReader && ui.rear().takeRequest(rearAngle, rearSample)) {   // after the tick, which damps the speed
+            vehicleReader->askRear(rearAngle, rearSample);
+        }
         if (haveAudio) {   // the music application and the knob drive the audio thread
             audio.set(options.autoplay || ui.playing(), ui.volume(), ui.track());
             ui.music().setSpectrum(audio.spectrum(options.vizDelayMs));

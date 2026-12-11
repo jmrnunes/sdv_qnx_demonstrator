@@ -3,7 +3,8 @@
  * drew (tools in docs/studies/S12).
  *   selftest out.ppm [scene]
  * Scenes: 0 home, 1 music playing (list with the real track as first entry, bars from a made-up test spectrum), 2 music scrolled, 3 open-applications list, 4 attitude application, 5 touch sequence (music, scroll, tap,
- * knob, hazard, open applications, back), 17 to 19 cruise control (home screen while on, its view counting a new speed, downhill), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch, 13 closing the music card stops the music, 14 music with the real track selected. */
+ * knob, hazard, open applications, back), 17 to 19 cruise control (home screen while on, its view counting a new speed, downhill), 20 and 21 rear steering
+ * (on in P, applied; in D at 30 km/h, settings greyed), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch, 13 closing the music card stops the music, 14 music with the real track selected. */
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -236,6 +237,29 @@ int main(int argc, char** argv)
         if (scene == 18) {
             press(s, sdv::ui::CruiseApp::kArrowX + 40, sdv::ui::CruiseApp::kUpY + 40);
         }
+    }
+    if ((scene == 20) || (scene == 21)) {   // rear steering: switched on and set in P, then (21) driving at 30 km/h
+        constexpr int kRear = static_cast<int>(AppId::RearSteering);
+        sdv::ui::RearData rear;
+        rear.current = true;
+        rear.gear = 'P';
+        rear.frontDeciDeg = 150;
+        rear.motionCounter = 1U;
+        rear.speedCurrent = true;
+        press(s, Infotainment::slotX(kRear) + 50, sdv::ui::kBarY + 40);
+        s.rear().setData(rear);
+        press(s, sdv::ui::RearApp::kSwitchX + 20, sdv::ui::RearApp::kSwitchY + 20);
+        press(s, sdv::ui::RearApp::kSliderX + ((2 * sdv::ui::RearApp::kSliderW) / 3), sdv::ui::RearApp::kSliderY + 20);
+        if (scene == 21) {
+            rear.gear = 'D';
+            rear.speedKmh = 30U;
+        }
+        rear.applying = true;
+        rear.appliedDeciDeg = sdv::ui::rearAngleDeciDeg(rear.frontDeciDeg, static_cast<double>(rear.speedKmh), s.rear().sharePct());
+        rear.ageMs = 64U;
+        s.rear().setData(rear);
+        s.rear().tick(0.0, 0.033);
+        std::cerr << "rear steering: on " << s.rear().on() << " share " << s.rear().sharePct() << " % applied " << rear.appliedDeciDeg << '\n';
     }
     if (scene == 14) {   // the real track is selected and plays
         s.show(kMusic);
