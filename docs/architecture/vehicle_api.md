@@ -177,7 +177,7 @@ while the core commands the rear as an **angle**.
 | 0 | u8 | validity | bit set | |
 | 1 | i8 | drive | -100 full brake to +100 full throttle (one control) | 0 |
 | 2 | i8 | steering | -100 full left to +100 full right | 1 |
-| 3 | i8 | trim | -100 to +100 of its travel; the core limits its effect to 10 % of the steering range | 2 |
+| 3 | i8 | trim | -100 to +100 of its travel; the core limits its effect to 20 % of the steering range (10 % until 2026-12-11) | 2 |
 | 4 | u8 | gear request | 'P', 'R', 'N', 'D' | 3 |
 | 5 | u8 | switches, as they are now | bit 0 joystick up, 1 down (blinkers), 2 forward (low beam), 3 back (high beam), 4 press (horn), 5 spare (the remote has no recentre button) | 4 |
 | 6 | u16 | error flags | section 5.9 | |
