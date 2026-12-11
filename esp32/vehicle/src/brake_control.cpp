@@ -33,6 +33,7 @@ void BrakeControl::reset()
     pushing_ = false;
     timedOut_ = false;
     startDirection_ = 0;
+    forward_ = false;
     startAccelG_ = 0.0F;
     pulseFired_ = false;
     pulseOn_ = false;
@@ -69,7 +70,11 @@ BrakeOutput BrakeControl::step(const BrakeInput& in)
 
     const float asked = (static_cast<float>(in.brakePct) / 100.0F) * kThrustMaxPct;
     const float cap = (authorityPct_ / 100.0F) * kThrustMaxPct;
-    const float target = (moving && !timedOut_) ? ((asked < cap) ? asked : cap) : 0.0F;
+    const bool known = in.direction != 0;   // which way to push: against the turning, never against the gear
+    const float target = (moving && known && !timedOut_) ? ((asked < cap) ? asked : cap) : 0.0F;
+    if (known) {
+        forward_ = in.direction < 0;
+    }
     dutyPct_ = follow(dutyPct_, target, kThrustRampPctPerS * kTickS);
 
     const bool forceSeen = ((startAccelG_ > kPulseAccelG) && (in.accelXG > kPulseAccelG)) ||
@@ -84,10 +89,10 @@ BrakeOutput BrakeControl::step(const BrakeInput& in)
     }
 
     if (pulseOn_) {
-        return BrakeOutput{BrakeDrive::Short, kPulseDutyPct};
+        return BrakeOutput{BrakeDrive::Short, kPulseDutyPct, false};
     }
     if (dutyPct_ > 0.0F) {
-        return BrakeOutput{BrakeDrive::Thrust, dutyPct_};
+        return BrakeOutput{BrakeDrive::Thrust, dutyPct_, forward_};
     }
     return BrakeOutput{};
 }
