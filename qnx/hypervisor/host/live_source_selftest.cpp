@@ -13,6 +13,8 @@
 #include "../ui/guest/cruise_app.hpp"
 #include "../ui/guest/vehicle_reader.hpp"
 #include "cruise_proposals.hpp"
+#include "rear_proposals.hpp"
+#include "../../safety_core/rear_request.hpp"
 #include "guest_view.hpp"
 #include "live_source.hpp"
 
@@ -235,6 +237,45 @@ void testVehicleReader()
     check(reader.read(2.0).source == AttitudeSource::NoData, "reader: the host saying there is nothing current shows no data");
 }
 
+/* Rear steering, both ways: what the guest is given, and its request on the way to the safety core (rear_proposals.hpp, safety_core/rear_request.hpp). */
+void testRearView()
+{
+    Region& region = filled(1000U, 0U, 0U, 0U);   // gear D
+    MotionState motion;
+    motion.counter = 0x12345U;
+    motion.validity = static_cast<uint8_t>(kMotionAccelValid | kMotionSteeringValid);
+    motion.frontSteerDeciDeg = -87;
+    publish(region.motion, motion, 1000U);
+    RearSteerReport report;
+    report.ageLastMs = 61U;
+    publish(region.rear, report, 1000U);
+    shm_vehicle view{};
+    sdv::ui::VehicleReader reader(view);
+    sdv::host::updateGuestView(&region, 1010U, view);
+    static_cast<void>(reader.read(0.1));
+    const sdv::ui::RearData& rear = reader.rear();
+    check(rear.current && (rear.gear == 'D') && (rear.frontDeciDeg == -87) && (rear.motionCounter == 0x12345U) && (rear.ageMs == 61U) && !rear.applying,
+          "rear view: the gear, the front angle with its sample's counter and the core's report reach the guest");
+    sdv::host::updateGuestView(&region, 1000U + sdv::host::kViewStaleMs + 1U, view);
+    static_cast<void>(reader.read(0.2));
+    check(!reader.rear().current && (reader.rear().gear == 0U), "rear view: old data is not current");
+
+    sdv::host::RearRequestFilter filter;
+    std::uint64_t word = 0U;
+    reader.askRear(-30, 0x12345U);
+    check(view.rear_request == 0x2345FFE2U, "rear request: the sample's lower 16 bits and the angle in one word");
+    const bool oldIgnored = !filter.take(view.rear_request, 100U, word);
+    reader.askRear(-30, 0x12346U);
+    const bool taken = filter.take(view.rear_request, 200U, word) && (sdv::core::rearAngle(word) == -30) && (sdv::core::rearSource(word) == 0x2346U) &&
+                       (sdv::core::rearNumber(word) == 1U);
+    reader.askRear(-30, 0x12347U);
+    const bool tooSoon = !filter.take(view.rear_request, 210U, word) && filter.take(view.rear_request, 225U, word) && (sdv::core::rearNumber(word) == 2U);
+    reader.askRear(static_cast<std::int16_t>(sdv::core::kRearRequestMaxDeciDeg + 1), 0x12348U);
+    const bool outOfRange = !filter.take(view.rear_request, 300U, word) && (filter.refused() == 1U);
+    check(oldIgnored && taken && tooSoon && outOfRange && !filter.take(view.rear_request, 400U, word),
+          "rear request: only a new one within the rear's range is passed on, numbered by the host, at most one every 20 ms");
+}
+
 /* The reader and a region that is not there yet, on the real shared memory of the machine that runs the test. */
 /* The vehicle reports no lights (its frame's are 0): the cluster shows those the core's last command asked for, while that report is fresh. */
 void testCommandedLights()
@@ -354,6 +395,7 @@ int main()
     testCruise();
     testGuestView();
     testVehicleReader();
+    testRearView();
     testCommandedLights();
     testAttach();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");

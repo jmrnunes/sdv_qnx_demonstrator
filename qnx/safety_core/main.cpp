@@ -29,6 +29,8 @@
 #include "calibration_values.hpp"
 #include "control_logic.hpp"
 #include "cruise_port.hpp"
+#include "rear_port.hpp"
+#include "rear_steer.hpp"
 #ifdef SDV_FAULT_INJECTION
 #include "fault_echo.hpp"
 #include "request_relay.hpp"
@@ -154,6 +156,8 @@ int main(int argc, char** argv)
     sdv::core::BodyControls body;
     sdv::core::CruiseControl cruise;
     sdv::core::CruisePort cruisePort;
+    sdv::core::RearSteer rear;
+    sdv::core::RearPort rearPort;
     sdv::core::DecisionMemory memory;
     std::printf("safety_core: calibration: %u of %u parameters are guesses, not measured\n", static_cast<unsigned>(sdv::calibration::kGuessCount),
                 static_cast<unsigned>(sdv::calibration::kParameterCount));
@@ -203,6 +207,13 @@ int main(int argc, char** argv)
             cruisePort.poll(nowMs, cruise);
             cruise.apply(own, nowMs, decision.mode, assisted, decision.command);
             sdv::core::publish(region->cruise, cruise.report(), nowMs);
+            sdv::core::MotionState motion;
+            uint64_t motionAtMs = 0U;
+            if (sdv::core::readConsistent(own.motion, motion, motionAtMs)) {
+                rear.noteMotion(motion.counter, motionAtMs);   // before the request, which may name this very sample
+            }
+            rearPort.poll(nowMs, rear);
+            sdv::core::publish(region->rear, rear.report(), nowMs);
             sdv::core::LightsReport lights;
             lights.lights = sdv::core::commandedLights(decision.command);   // after every step that may change the command
             sdv::core::publish(region->lights, lights, nowMs);

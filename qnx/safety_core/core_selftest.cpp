@@ -21,6 +21,8 @@
 #include "cruise.hpp"
 #include "fault_report.hpp"
 #include "frame_checker.hpp"
+#include "rear_request.hpp"
+#include "rear_steer.hpp"
 #include "injector.hpp"
 #include "relay_rx.hpp"
 #include "runner.hpp"
@@ -1413,6 +1415,29 @@ void testCommandedLights()
     check(commandedLights(command) == 0x3AU, "lights: right indicator, high beam, the brake lamp while braking, hazard from the flag");
 }
 
+/* The infotainment's rear-steering requests: received, counted, and the round trip from the motion sample to the core measured (rear_steer.hpp). */
+void testRearLink()
+{
+    check((rearNumber(rearWord(7U, -123, 0x12345U)) == 7U) && (rearAngle(rearWord(7U, -123, 0x12345U)) == -123) && (rearSource(rearWord(7U, -123, 0x12345U)) == 0x2345U),
+          "rear: the request word carries the number, a negative angle and the sample's lower 16 bits");
+    check(kRearRequestMaxDeciDeg == 217, "rear: the largest angle asked for is the front's, the wheel table's end");
+    RearSteer rear;
+    check(!rear.take(rearWord(40U, 10, 1U), 1000U), "rear: what the object holds when the core starts is old");
+    for (uint32_t sample = 100U; sample < 110U; ++sample) {
+        rear.noteMotion(sample, 1000U + (sample * 30U));
+        rear.noteMotion(sample, 9999U);   // the same sample seen again is not a new arrival
+    }
+    check(rear.take(rearWord(41U, -50, 105U), 1000U + (105U * 30U) + 45U) && (rear.report().ageLastMs == 45U) && (rear.report().requestedDeciDeg == -50),
+          "rear: a new request, and its age from its motion sample's arrival");
+    check(!rear.take(rearWord(41U, -50, 105U), 5000U) && (rear.report().requests == 1U), "rear: the same word again is not a new request");
+    check(rear.take(rearWord(44U, 0, 109U), 1000U + (109U * 30U) + 130U) && (rear.report().gaps == 2U) && (rear.report().late == 1U) && (rear.report().ageMaxMs == 130U),
+          "rear: two numbers skipped are counted as missing, and an age over the limit as late");
+    check(rear.take(rearWord(45U, 0, 999U), 6000U) && (rear.report().unmatched == 1U) && (rear.report().ageSumMs == 175U),
+          "rear: a sample the core does not remember gives no age");
+    check(rear.take(rearWord(1U, 0, 109U), 6000U) && (rear.report().gaps == 0xFFFFU - 45U + 2U), "rear: the host's numbers wrap from 0xFFFF to 1");
+    check(rear.report().applying == 0U, "rear: step 1 only measures; nothing is applied");
+}
+
 void testBodyControls()
 {
     static Region region;
@@ -1658,6 +1683,7 @@ int main()
     testSafetyFunctions();
     testBodyControls();
     testCommandedLights();
+    testRearLink();
     testCruiseHold();
     testCruiseEnds();
     testCruiseAdapts();
