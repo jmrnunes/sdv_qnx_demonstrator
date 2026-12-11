@@ -23,7 +23,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 11U;
+constexpr uint32_t kRegionVersion = 12U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -128,6 +128,13 @@ struct AssistReport {
     std::array<uint8_t, 3> unused{};
 };
 
+/* The lights the core's last command asks the vehicle for, in the drive state's `lights` bits (DriveState above). The vehicle does not report the lights it
+ * switched (its frame's are 0), so this is what the cluster shows: what was commanded, not what was confirmed. */
+struct LightsReport {
+    uint8_t lights = 0U;
+    std::array<uint8_t, 3> unused{};
+};
+
 /* Why cruise control last ended, or was not engaged or changed as proposed. */
 enum class CruiseEnd : uint8_t { None, Request, Brake, Gear, Braking, Stability, DataLost, Blind, TooSlow, TooFast, NotHeld, Proposal };
 constexpr uint8_t kCruiseFollowing = 0x01U;   // slower than set behind a slower vehicle
@@ -187,6 +194,7 @@ struct Region {
     Slot<GatewayStatus> gateway{};
     Slot<AssistReport> assist{};
     Slot<CruiseReport> cruise{};
+    Slot<LightsReport> lights{};
     Slot<LastFrame> lastFrame{};
     std::array<Slot<TestCode>, kTestCodeSenders> testCode{};
     Counters counters{};

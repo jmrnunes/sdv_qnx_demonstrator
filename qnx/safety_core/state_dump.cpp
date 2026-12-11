@@ -90,6 +90,13 @@ int main(int argc, char** argv)
         } else {
             std::printf("safety   no report yet\n");
         }
+        sdv::core::LightsReport lights;
+        uint64_t lightsAtMs = 0U;
+        if (sdv::core::readConsistent(region.lights, lights, lightsAtMs)) {
+            std::printf("lights   commanded %02X (left 01, right 02, low 04, high 08, brake 10, hazard 20)\n", lights.lights);
+        } else {
+            std::printf("lights   no report yet\n");
+        }
         std::printf("core     accepted %llu, frames missing %llu, sender restarts %llu, commands sent %llu (failed %llu), command mode %u (0 normal, 1 remote stale, 2 vehicle stale)\n",
                     static_cast<unsigned long long>(region.counters.accepted.load()), static_cast<unsigned long long>(region.counters.framesMissing.load()),
                     static_cast<unsigned long long>(region.counters.senderRestarts.load()), static_cast<unsigned long long>(region.counters.commandsSent.load()),

@@ -1401,6 +1401,18 @@ void testSimulatedSignals()
 }
 
 /* The lights and the horn from the joystick. */
+void testCommandedLights()
+{
+    DriveCommand command;
+    check(commandedLights(command) == 0U, "lights: a command with nothing on lights nothing");
+    command.body = static_cast<uint8_t>(kBodyLeftIndicator | kBodyLowBeam | kBodyHorn);
+    check(commandedLights(command) == 0x05U, "lights: indicator and low beam pass on in the drive state's bits; the horn is not a light");
+    command.body = static_cast<uint8_t>(kBodyRightIndicator | kBodyHighBeam);
+    command.brakePct = 1U;
+    command.flags = kFlagHazard;
+    check(commandedLights(command) == 0x3AU, "lights: right indicator, high beam, the brake lamp while braking, hazard from the flag");
+}
+
 void testBodyControls()
 {
     static Region region;
@@ -1645,6 +1657,7 @@ int main()
 {
     testSafetyFunctions();
     testBodyControls();
+    testCommandedLights();
     testCruiseHold();
     testCruiseEnds();
     testCruiseAdapts();

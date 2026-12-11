@@ -236,6 +236,23 @@ void testVehicleReader()
 }
 
 /* The reader and a region that is not there yet, on the real shared memory of the machine that runs the test. */
+/* The vehicle reports no lights (its frame's are 0): the cluster shows those the core's last command asked for, while that report is fresh. */
+void testCommandedLights()
+{
+    std::string text;
+    const ClusterState none{};
+    Region& region = filled(10000, 0x00, 0x00, 1000);
+    LightsReport commanded;
+    commanded.lights = 0x05U;   // left indicator, low beam
+    publish(region.lights, commanded, 10000);
+    const ClusterState s = sdv::host::toClusterState(region, 10400, 0.1, none, freshRules(), text);   // the blink's on half
+    check(s.lowBeamOn && s.turnLeft && !s.turnRight && !s.highBeamOn && !s.brakeOn, "the commanded low beam and left indicator are shown though the vehicle reports none");
+    Region& later = filled(12000, 0x00, 0x00, 1000);   // the vehicle's data fresh, the lights' report two seconds old
+    publish(later.lights, commanded, 10000);
+    const ClusterState old = sdv::host::toClusterState(later, 12000, 0.1, none, freshRules(), text);
+    check(old.linkOk && !old.lowBeamOn && !old.turnLeft, "an old report of the commanded lights shows nothing");
+}
+
 void testAttach()
 {
     shm_unlink(kRegionName);
@@ -289,7 +306,9 @@ int main()
         const ClusterState s = sdv::host::toClusterState(region, 10100, 0.1, none, freshRules(), text);
         check(s.linkOk && near(s.speedKmh, 3.6) && near(s.rpm, 3000.0) && near(s.batteryPct, 80.0) && (s.gear == 'D'),
               "fresh data: 1000 mm/s, full-size, is 3.6 km/h on the cluster; rpm, battery and gear are copied");
-        check(s.lowBeamOn && !s.highBeamOn && s.turnLeft && !s.turnRight && !s.brakeOn, "fresh data: the light bits map to the icons");
+        const ClusterState lit = sdv::host::toClusterState(region, 10400, 0.1, none, freshRules(), text);   // the blink's on half (host clock / 400 ms even)
+        check(s.lowBeamOn && !s.highBeamOn && !s.turnLeft && lit.turnLeft && !lit.turnRight && !s.brakeOn,
+              "fresh data: the light bits map to the icons; an indicator blinks (dark at 10100 ms, lit at 10400 ms)");
         check(std::string(s.message) == "DRIVING", "fresh data: moving, no warning: DRIVING");
     }
     {
@@ -335,6 +354,7 @@ int main()
     testCruise();
     testGuestView();
     testVehicleReader();
+    testCommandedLights();
     testAttach();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;

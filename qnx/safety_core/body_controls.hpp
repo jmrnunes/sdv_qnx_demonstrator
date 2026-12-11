@@ -13,6 +13,10 @@
 
 namespace sdv::core {
 
+/* The command's lights in the drive state's `lights` bits (vehicle_state.hpp): the indicators and the beams from `body`, the brake lamp while the command brakes, the
+ * hazard lights from its flag. The horn is not a light. */
+uint8_t commandedLights(const DriveCommand& command) noexcept;
+
 class BodyControls {
 public:
     /* Sets the command's `body` bits from the region as it is at `nowMs` (the host's monotonic clock). Call once per command. */
