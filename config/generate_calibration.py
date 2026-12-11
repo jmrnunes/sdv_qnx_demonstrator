@@ -23,6 +23,7 @@ SCALARS = {
     "steering.response_s": ("float", 0.0, 1.0),
     "brake.full_decel_mps2": ("float", 1.0, 150.0),
     "speed.filter_s": ("float", 0.0, 2.0),
+    "speed.max_change_mps2": ("float", 1.0, 200.0),
     "aeb.reaction_s": ("float", 0.0, 2.0),
     "aeb.margin_m": ("float", 0.0, 20.0),
     "aeb.confirm_samples": ("std::uint32_t", 1, 20),

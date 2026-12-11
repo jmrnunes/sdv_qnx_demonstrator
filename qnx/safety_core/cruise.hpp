@@ -88,11 +88,16 @@ class CruiseControl {
 public:
     void propose(CruiseAsk what, std::uint8_t kmh) noexcept { cruise_.propose(what, kmh); }
     void apply(const Region& region, std::uint64_t nowMs, CommandMode mode, const AssistReport& assist, DriveCommand& command) noexcept;
-    const CruiseReport& report() const noexcept { return cruise_.report(); }
+    CruiseReport report() const noexcept
+    {
+        CruiseReport report = cruise_.report();
+        report.speedIgnored = speed_.ignored();
+        return report;
+    }
 
 private:
     Cruise cruise_{};
-    SpeedFilter speed_{};   // cruise control acts on the smoothed speed
+    SpeedFilter speed_{};   // cruise control acts on the checked and smoothed speed
 };
 
 /* Which words read from the request object are new: what stands there when first seen is old, so that a core that starts again does nothing by it. */

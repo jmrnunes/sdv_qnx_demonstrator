@@ -3,6 +3,7 @@
  * own part: the pairing and type rules, the counter and timestamp rules, the publishing and the counters. */
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <cstdint>
 #include <iostream>
 #include <new>
@@ -1492,22 +1493,54 @@ void testRearLink()
     check(rear.take(rearWord(1U, 0, 109U), 6000U) && (rear.report().gaps == 0xFFFFU - 45U + 2U), "rear: the host's numbers wrap from 0xFFFF to 1");
 }
 
-/* The smoothed speed (speed_filter.hpp) and emergency braking on it, with the jumps the vehicle reported on the stand on 2026-12-11. */
+/* The checked and smoothed speed (speed_filter.hpp) and emergency braking on it, with the jumps the vehicle reported on the stand on 2026-12-11. Frames 30 ms
+ * apart; the vehicle's clock is the host's here. */
 void testSpeedFilter()
 {
     SpeedFilter filter;
-    const float first = filter.step(true, 7.5F, 1000U);
+    const float first = filter.step(true, 7.5F, 1000U, 1000U);
     float peak = 0.0F;
-    for (uint64_t t = 1030U; t <= 1300U; t += 30U) {   // 27 km/h, one frame of 60.6 km/h
-        peak = std::max(peak, filter.step(true, (t == 1090U) ? (60.6F / 3.6F) : 7.5F, t));
+    for (uint32_t t = 1030U; t <= 1300U; t += 30U) {   // 27 km/h, one frame of 60.6 km/h
+        peak = std::max(peak, filter.step(true, (t == 1090U) ? (60.6F / 3.6F) : 7.5F, t, t));
     }
     check((first == 7.5F) && ((peak * 3.6F) < 31.0F), "speed: it starts from the first reading, and a single reading of 60.6 km/h moves 27 km/h by less than 4");
     float steady = 0.0F;
-    for (uint64_t t = 1330U; t <= 3000U; t += 30U) {
-        steady = filter.step(true, 10.0F, t);
+    for (uint32_t t = 1330U; t <= 3400U; t += 30U) {   // after 4 frames ignored (2.5 m/s in 30 ms)
+        steady = filter.step(true, 10.0F, t, t);
     }
     check(std::fabs(steady - 10.0F) < 0.01F, "speed: a steady reading is reached");
-    check((filter.step(false, 3.0F, 3030U) == 3.0F) && (filter.step(true, 20.0F, 3060U) == 20.0F), "speed: a reading that is not current passes as it is, and the filter starts again");
+    check((filter.step(false, 3.0F, 3430U, 3430U) == 3.0F) && (filter.step(true, 20.0F, 3460U, 3460U) == 20.0F), "speed: a reading that is not current passes as it is, and the filter starts again");
+
+    // the jump check: 25 km/h, a single reading of 0 among them (the core sees each frame three times)
+    constexpr float kAt25 = 25.0F / 3.6F;
+    SpeedFilter jumps;
+    float lowest = kAt25;
+    for (uint32_t t = 1000U; t <= 1600U; t += 10U) {
+        const uint32_t frameMs = t - (t % 30U);
+        lowest = std::min(lowest, jumps.step(true, (frameMs == 1200U) ? 0.0F : kAt25, frameMs, t));
+    }
+    check((lowest == kAt25) && (jumps.ignored() == 1U), "speed: a single reading of 0 at 25 km/h is ignored, and counted once though seen three times");
+
+    // a real stop, at 20 m/s2 (within speed.max_change_mps2): followed, nothing ignored
+    SpeedFilter stop;
+    float stopped = kAt25;
+    for (uint32_t k = 0U; k <= 60U; ++k) {
+        const uint32_t t = 1000U + (30U * k);
+        stopped = stop.step(true, std::max(kAt25 - (20.0F * 0.03F * static_cast<float>(k)), 0.0F), t, t);
+    }
+    check((stop.ignored() == 0U) && (stopped < 0.5F), "speed: a stop at 20 m/s2 is followed, with nothing ignored");
+
+    // 0 that stays: taken once speed.max_change_mps2 could have reached it (6.94 m/s at 24 m/s2: after 290 ms, at the frame of 300 ms)
+    SpeedFilter stays;
+    static_cast<void>(stays.step(true, kAt25, 1000U, 1000U));
+    float before = 0.0F;
+    float after = 0.0F;
+    for (uint32_t t = 1030U; t <= 1300U; t += 30U) {
+        const float v = stays.step(true, 0.0F, t, t);
+        before = (t == 1270U) ? v : before;
+        after = (t == 1300U) ? v : after;
+    }
+    check((before == kAt25) && (after < kAt25) && (stays.ignored() == 9U), "speed: a reading of 0 that stays is taken after 0.3 s, as fast as the vehicle could stop");
 
     // emergency braking, a standing obstacle 17.2 m ahead (on the stand, 1.43 m of the truck): two frames at 60.6 km/h among 27 km/h do not warn; 60 km/h held does
     const auto run = [](bool jumpOnly) {
@@ -1653,6 +1686,41 @@ struct CruiseBench {
 };
 
 bool near(float value, float wanted, float by) { return std::fabs(value - wanted) <= by; }
+
+/* Cruise control at 25 km/h with a reading of 0 every 10th frame (speed_filter.hpp): on the checked speed it holds its throttle; on the smoothed readings alone
+ * (the core before the jump check) it adds some. On this bench, one 0 in ten frames adds only 4 points: it does not by itself explain the full throttle the
+ * author heard on the stand on 2026-12-11. */
+void testCruiseSpeedJumps()
+{
+    const auto zeros = [](bool checked) {
+        CruiseBench b;
+        b.in.speedKmh = 25.0F;
+        b.in.driverThrottlePct = 39U;   // holds 25 km/h on the bench (x 0.648)
+        b.engage();
+        SpeedFilter speed;
+        float smoothedKmh = 25.0F;
+        float truthKmh = b.in.speedKmh;
+        uint8_t most = 0U;
+        for (uint32_t k = 0U; k < 400U; ++k) {
+            b.in.nowMs += 30U;
+            const float readingKmh = ((k % 10U) == 9U) ? 0.0F : truthKmh;
+            if (checked) {
+                b.in.speedKmh = speed.step(true, readingKmh / 3.6F, static_cast<uint32_t>(b.in.nowMs), b.in.nowMs) * 3.6F;
+            } else {
+                smoothedKmh += (0.03F / (sdv::calibration::kSpeedFilterS + 0.03F)) * (readingKmh - smoothedKmh);
+                b.in.speedKmh = smoothedKmh;
+            }
+            const uint8_t throttle = b.cruise.step(b.in);
+            truthKmh += std::max(-0.13F, std::min((static_cast<float>(throttle) * 0.648F) - truthKmh, 1.5F));
+            most = (k >= 100U) ? std::max(most, throttle) : most;
+        }
+        return std::pair<uint8_t, bool>{most, b.cruise.report().active != 0U};
+    };
+    const auto withCheck = zeros(true);
+    const auto without = zeros(false);
+    check(withCheck.second && (withCheck.first <= 40U) && (without.first > withCheck.first),
+          "cruise: readings of 0 at 25 km/h leave its throttle where it holds the speed (39 %); on the smoothed readings alone it adds some (43 % on this bench)");
+}
 
 void testCruiseHold()
 {
@@ -1817,6 +1885,7 @@ int main()
     testRearLink();
     testRearApplied();
     testSpeedFilter();
+    testCruiseSpeedJumps();
     testCruiseHold();
     testCruiseEnds();
     testCruiseAdapts();

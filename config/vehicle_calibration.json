@@ -12,6 +12,7 @@
     "brake.full_decel_mps2":           {"value": 24.0,  "unit": "m/s2",  "status": "guess",    "how": "full brake from speed, full-size units as the vehicle reports them"},
 
     "speed.filter_s":                  {"value": 0.30,  "unit": "s",     "status": "guess",    "how": "time constant of the low pass on the vehicle's speed for cruise control and emergency braking; the reading jumps at a steady throttle (2026-12-11)"},
+    "speed.max_change_mps2":           {"value": 24.0,  "unit": "m/s2",  "status": "guess",    "how": "fastest the vehicle's speed can change, full-size; a reading further from the last one taken is ignored (the vehicle sent single readings of 0 and jumps while driving steadily, 2026-12-11); set to brake.full_decel_mps2"},
     "aeb.reaction_s":                  {"value": 0.30,  "unit": "s",     "status": "guess",    "how": "from an obstacle appearing to the brakes acting"},
     "aeb.margin_m":                    {"value": 1.2,   "unit": "m",     "status": "guess",    "how": "distance to keep when stopped"},
     "aeb.confirm_samples":             {"value": 2,     "unit": "-",     "status": "guess",    "how": "samples in a row before braking; raise if echoes are noisy"},
