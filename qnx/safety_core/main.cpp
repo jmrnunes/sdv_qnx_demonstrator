@@ -200,20 +200,21 @@ int main(int argc, char** argv)
         const uint64_t nowMs = monotonicMs();
         if (isDevice && timing.due(nowMs, own.motion.sequence.load(std::memory_order_relaxed))) {
             sdv::core::Decision decision = sdv::core::decide(own, nowMs, memory);
-            assist.apply(own, nowMs, decision.command);
-            body.apply(own, nowMs, decision.command);
-            const sdv::core::AssistReport assisted = assist.report(decision.command);
-            sdv::core::publish(region->assist, assisted, nowMs);
-            cruisePort.poll(nowMs, cruise);
-            cruise.apply(own, nowMs, decision.mode, assisted, decision.command);
-            sdv::core::publish(region->cruise, cruise.report(), nowMs);
             sdv::core::MotionState motion;
             uint64_t motionAtMs = 0U;
             if (sdv::core::readConsistent(own.motion, motion, motionAtMs)) {
                 rear.noteMotion(motion.counter, motionAtMs);   // before the request, which may name this very sample
             }
             rearPort.poll(nowMs, rear);
+            const int16_t rearAngle = rear.step(nowMs, decision.mode == sdv::core::CommandMode::Normal);
             sdv::core::publish(region->rear, rear.report(), nowMs);
+            assist.apply(own, nowMs, rearAngle, decision.command);   // the stability control may override the rear angle
+            body.apply(own, nowMs, decision.command);
+            const sdv::core::AssistReport assisted = assist.report(decision.command);
+            sdv::core::publish(region->assist, assisted, nowMs);
+            cruisePort.poll(nowMs, cruise);
+            cruise.apply(own, nowMs, decision.mode, assisted, decision.command);
+            sdv::core::publish(region->cruise, cruise.report(), nowMs);
             sdv::core::LightsReport lights;
             lights.lights = sdv::core::commandedLights(decision.command);   // after every step that may change the command
             sdv::core::publish(region->lights, lights, nowMs);

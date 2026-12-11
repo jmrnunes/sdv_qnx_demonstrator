@@ -1,7 +1,9 @@
 # Rear steering from the infotainment
 
 Status: **being built on the branch `rear_steering` (2026-12-11), in steps, each committed when its tests pass.** Step 1, the link from the infotainment to the
-safety core and its latency, is built and tested on the laptop; nothing is applied to the wheels yet. Every number below is a guess unless it says measured.
+safety core and its latency, is built, and measured on the Pi (section 4). Step 2, the core applying the angle with the stability control overriding it, is
+built and tested on the laptop, not yet on the Pi; the guest still asks for an angle of 0 until the application exists (step 3). Every number below is a guess
+unless it says measured.
 
 ## 1. What it does (decided by the author, 2026-12-11)
 
@@ -34,6 +36,31 @@ the infotainment applied, so that it does not take that steering for oversteer.
 The core remembers when each of the last 64 motion samples arrived. For each request it takes the sample the angle was computed from and measures the time from
 its arrival to the core taking the angle: the round trip through Linux (risk R17 in [risks.md](../plan/risks.md)). It counts the requests, those missing in the
 host's numbers, those without a known sample and those older than 100 ms, and publishes them in its region (`rear`, region version 13); `state_dump` prints them.
-For this step the guest answers every new motion sample with an angle of 0, which the core receives and does not apply.
+For this step the guest answers every new motion sample with an angle of 0.
 
-Measured on the Pi: not yet.
+**Measured on the Pi, 2026-12-11** (development image of commit c8f462d, truck in P on the stand, two runs of 5 minutes, `state_dump` once a second):
+
+| | Run 1 (truck battery 43 %) | Run 2 (fresh battery) |
+|---|---|---|
+| requests | 4232 | 8449 (about 28 a second, one per motion sample) |
+| age from the motion sample's arrival to the request's, mean | 64 ms | 64 ms |
+| older than 100 ms | 1 (105 ms, the worst) | none |
+| requests missing | 0.7 % | 1.4 % |
+| for comparison: radio frames missing at the core | 2.7 % | 5.5 % |
+| for comparison: age of the remote's data, mean (worst) | 16 ms (54 ms) | 18 ms (63 ms) |
+
+The round trip through Linux adds about 45 to 50 ms to the radio's; it loses fewer requests than the radio loses frames. In run 1 the core's command was in
+its "vehicle stale" mode in 155 of 305 seconds; in run 2, with the same image, never. Why is not known.
+
+## 5. How the core applies it (step 2)
+
+- `rear_steer` applies the newest request **as asked**, within the rear's range (21.7 degrees), while it is recent: it arrived at most 100 ms ago and was
+  computed from a motion sample the core remembers that was at most 100 ms old when the request arrived. Requests come about every 35 ms (section 4), so about
+  two lost in a row are bridged.
+- With no recent request, and whenever the core's command is not in its normal mode (a safe state), the rear returns to the centre at the stability control's
+  return rate (`stability.rear_return_radps`).
+- The stability control (`stability.cpp`) is given that angle. While it corrects oversteer or understeer, and until its own angle has come back to the centre,
+  **its angle is sent instead**; otherwise the requested one is. Its model of the wheels takes the angle actually sent, so the rear-steering mode's yaw is not
+  taken for oversteer.
+- `stability.min_speed_mps` is now 9.72 m/s (35 km/h; it was 12 m/s, 43.2 km/h).
+- The region's `rear` slot says whether the angle is being applied and which angle the core gives the command; `state_dump` prints it.

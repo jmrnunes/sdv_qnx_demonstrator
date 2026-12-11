@@ -19,8 +19,9 @@ AssistReport reportOf(const DriveCommand& command) noexcept;
 
 class Assist {
 public:
-    /* Changes the command decided for this cycle. `nowMs` is the host's monotonic clock. */
-    void apply(const Region& region, uint64_t nowMs, DriveCommand& command) noexcept;
+    /* Changes the command decided for this cycle. `nowMs` is the host's monotonic clock. `rearRequestDeciDeg`: the rear angle of the rear-steering mode
+     * (rear_steer.hpp), which the command carries unless the stability control overrides it. */
+    void apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeciDeg, DriveCommand& command) noexcept;
     /* The report for `command`, the one apply() was last called with, with what is not part of a command: the warning before emergency braking. */
     AssistReport report(const DriveCommand& command) const noexcept;
 

@@ -41,7 +41,7 @@
     "cruise.climb_rate_pct_per_s":     {"value": 1.0, "unit": "% per s", "status": "guess", "how": "how fast the speed is allowed to sag uphill"},
 
     "stability.grip_lat_max_mps2":     {"value": 70.0,  "unit": "m/s2",  "status": "guess",    "how": "peak lateral acceleration in a maximum-effort turn on the test surface"},
-    "stability.min_speed_mps":         {"value": 12.0,  "unit": "m/s",   "status": "guess",    "how": "below this no correction"},
+    "stability.min_speed_mps":         {"value": 9.72,  "unit": "m/s",   "status": "guess",    "how": "below this no correction; 35 km/h, chosen 2026-12-11 to act sooner"},
     "stability.accel_gate_mps2":       {"value": 17.7,  "unit": "m/s2",  "status": "guess",    "how": "expected acceleration below which ratio and angle are ignored; above the noise driving straight"},
     "stability.accel_range_mps2":      {"value": 150.0, "unit": "m/s2",  "status": "guess",    "how": "any axis beyond this is a sensor fault"},
     "stability.rate_range_radps":      {"value": 8.0,   "unit": "rad/s", "status": "guess",    "how": "any rate beyond this is a sensor fault"},

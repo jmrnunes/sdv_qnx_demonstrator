@@ -1,6 +1,10 @@
 /* See rear_steer.hpp. */
 #include "rear_steer.hpp"
 
+#include <algorithm>
+#include <cmath>
+
+#include "calibration_values.hpp"
 #include "rear_request.hpp"
 
 namespace sdv::core {
@@ -48,6 +52,9 @@ bool RearSteer::take(std::uint64_t word, std::uint64_t nowMs) noexcept
         report_.gaps += skipped;
     }
     report_.requestedDeciDeg = rearAngle(word);
+    wantedDeciDeg_ = std::clamp(rearAngle(word), static_cast<std::int16_t>(-kRearRequestMaxDeciDeg), kRearRequestMaxDeciDeg);
+    takenAtMs_ = nowMs;
+    usable_ = false;
     std::uint64_t atMs = 0U;
     if (!arrival(rearSource(word), atMs) || (atMs > nowMs)) {
         ++report_.unmatched;   // computed from a sample the core no longer remembers, or never had
@@ -60,8 +67,28 @@ bool RearSteer::take(std::uint64_t word, std::uint64_t nowMs) noexcept
     report_.ageSumMs += ageMs;
     if (age > kRearRequestMaxAgeMs) {
         ++report_.late;
+    } else {
+        usable_ = true;
     }
     return true;
+}
+
+std::int16_t RearSteer::step(std::uint64_t nowMs, bool normal) noexcept
+{
+    constexpr float kDeciDegPerRad = 1800.0F / 3.14159265F;
+    const float dtS = (stepped_ && (nowMs > lastStepMs_)) ? std::min(static_cast<float>(nowMs - lastStepMs_) / 1000.0F, 0.2F) : 0.0F;
+    stepped_ = true;
+    lastStepMs_ = nowMs;
+    const bool recent = usable_ && (nowMs >= takenAtMs_) && ((nowMs - takenAtMs_) <= kRearRequestHoldMs);
+    if (normal && recent) {
+        appliedDeciDeg_ = static_cast<float>(wantedDeciDeg_);   // as asked, as the driver's steering is taken from the remote
+    } else {
+        const float step = sdv::calibration::kStabilityRearReturnRadps * kDeciDegPerRad * dtS;
+        appliedDeciDeg_ = (appliedDeciDeg_ > 0.0F) ? std::max(appliedDeciDeg_ - step, 0.0F) : std::min(appliedDeciDeg_ + step, 0.0F);
+    }
+    report_.applying = (normal && recent) ? 1U : 0U;
+    report_.appliedDeciDeg = static_cast<std::int16_t>(std::lround(appliedDeciDeg_));
+    return report_.appliedDeciDeg;
 }
 
 }  // namespace sdv::core

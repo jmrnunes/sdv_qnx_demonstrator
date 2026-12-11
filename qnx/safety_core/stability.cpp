@@ -123,7 +123,7 @@ bool Stability::sensorFault(const StabilityInput& input) const noexcept
     return oldSpeed || oldMotion || range || frozen;
 }
 
-/* The wheels as they will be: they follow, with the steering's response, the front angle the vehicle has applied and the rear angle asked of it so far. */
+/* The wheels as they will be: they follow, with the steering's response, the front angle the vehicle has applied and the rear angle sent to it so far. */
 void Stability::followSteering(const StabilityInput& input, float dtS) noexcept
 {
     constexpr float kMostRad = 1.05F;   // no vehicle steers further
@@ -131,7 +131,7 @@ void Stability::followSteering(const StabilityInput& input, float dtS) noexcept
     if (within(input.frontAngleRad, kMostRad)) {
         frontRad_ += share * (input.frontAngleRad - frontRad_);
     }
-    rearSeenRad_ += share * (rearRad_ - rearSeenRad_);
+    rearSeenRad_ += share * (sentRearRad_ - rearSeenRad_);   // the requested angle too: the rear-steering mode's yaw is not a fault
 }
 
 Stability::Errors Stability::errors(float speedMps, float dtS) noexcept
@@ -312,8 +312,16 @@ StabilityOutput Stability::step(const StabilityInput& input) noexcept
     lastStepMs_ = input.nowMs;
 
     out.state = state_;
-    out.rearAngleRad = rearRad_;
-    out.rearAngleDeciDeg = static_cast<std::int16_t>(std::lround(rearRad_ * (1800.0F / kPi)));
+    // its own angle while it corrects and until that has come back to the centre (towards() lands on 0 exactly); the requested angle otherwise
+    const bool overriding = (state_ == StabilityState::Oversteer) || (state_ == StabilityState::Understeer) || (rearRad_ != 0.0F);
+    if (overriding) {
+        out.rearAngleRad = rearRad_;
+        out.rearAngleDeciDeg = static_cast<std::int16_t>(std::lround(rearRad_ * (1800.0F / kPi)));
+    } else {
+        out.rearAngleRad = static_cast<float>(input.requestedRearDeciDeg) * (kPi / 1800.0F);
+        out.rearAngleDeciDeg = input.requestedRearDeciDeg;
+    }
+    sentRearRad_ = out.rearAngleRad;
     out.unavailable = (state_ == StabilityState::SensorFault) || (state_ == StabilityState::Implausible) || (state_ == StabilityState::Oscillating);
     return out;
 }

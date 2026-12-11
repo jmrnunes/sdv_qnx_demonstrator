@@ -163,8 +163,8 @@ struct RearSteerReport {
     uint32_t ageMaxMs = 0U;
     uint64_t ageSumMs = 0U;
     int16_t requestedDeciDeg = 0;    // the last angle asked for, 0.1 degree, positive left
-    int16_t appliedDeciDeg = 0;      // what the command carries from it (0 until the core applies it)
-    uint8_t applying = 0U;           // 1 while the core applies the infotainment's angle
+    int16_t appliedDeciDeg = 0;      // the angle the core gives the command from it; the stability control overrides it while it corrects
+    uint8_t applying = 0U;           // 1 while the core applies the infotainment's angle (0: none recent, or a safe state: returning to the centre)
     std::array<uint8_t, 3> unused{};
 };
 

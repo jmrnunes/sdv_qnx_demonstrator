@@ -758,7 +758,7 @@ void testClosedLoop()
             sendPacket(core, due.packets[i], nowMs);
         }
         Decision decision = decide(region, nowMs, memory);   // the core's side: once a command period
-        assist.apply(region, nowMs, decision.command);
+        assist.apply(region, nowMs, 0, decision.command);
         uint8_t wire[sdv::link::kMaxWireSize];
         const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire));
         ++commandsSent;
@@ -830,6 +830,61 @@ void testSafetyFunctions()
         out = grip.step(in);
     }
     check((out.state == StabilityState::Understeer) && (out.brakePct > 0U) && (out.rearAngleDeciDeg == 0), "stability: beyond the grip limit it brakes and keeps the rear straight");
+
+    const float minSpeed = cal::kStabilityMinSpeedMps;
+    check(std::fabs((minSpeed * 3.6F) - 35.0F) < 0.01F, "stability: it acts from 35 km/h");
+    Stability slower;
+    Stability faster;
+    StabilityOutput below;
+    for (uint32_t k = 0U; k < 40U; ++k) {
+        below = slower.step(driving(k, minSpeed - 0.2F, 0.0F, 3.0F));
+        out = faster.step(driving(k, minSpeed + 0.2F, 0.0F, 3.0F));
+    }
+    check((below.state == StabilityState::LowSpeed) && (out.state == StabilityState::Oversteer), "stability: a large yaw just below that speed is left alone, just above it is corrected");
+
+    // the rear-steering mode: its angle is sent while the control does not correct, overridden while it does, and sent again once the correction has ended
+    Stability overriding;
+    StabilityInput asked = driving(0U, 14.0F, 0.0F, 0.0F);
+    asked.requestedRearDeciDeg = -100;
+    const bool passes = overriding.step(asked).rearAngleDeciDeg == -100;
+    for (uint32_t k = 1U; k < 30U; ++k) {
+        asked = driving(k, 14.0F, 0.0F, 3.0F);
+        asked.requestedRearDeciDeg = -100;
+        out = overriding.step(asked);
+    }
+    check(passes && (out.state == StabilityState::Oversteer) && (out.rearAngleDeciDeg > 0), "stability: it overrides the requested rear angle while it corrects");
+    for (uint32_t k = 30U; k < 100U; ++k) {   // the disturbance is gone; the vehicle now yaws as the rear angle sent steers it
+        const float rear = out.rearAngleRad;
+        asked = driving(k, 14.0F, 0.0F, -14.0F * std::tan(rear) / cal::kVehicleWheelbaseM);
+        asked.ayMps2 = (14.0F * asked.yawRateRadps) + (((k % 2U) == 0U) ? 0.01F : -0.01F);
+        asked.requestedRearDeciDeg = -100;
+        out = overriding.step(asked);
+    }
+    check((out.state == StabilityState::Normal) && (out.rearAngleDeciDeg == -100), "stability: after the correction, back at the centre, the requested angle is sent again");
+
+    // at 35.5 km/h the mode still steers the rear against the front (fade 0.3); the vehicle yaws as both axles steer it, which is not oversteer
+    const auto steered = [](uint32_t k, int16_t rearDeciDeg, bool told) {
+        const float speed = 35.5F / 3.6F;
+        const float share = std::min(1.0F, static_cast<float>(k) / 20.0F);   // the wheels turn in over a second
+        const float front = 0.35F * share;
+        const float rearAsked = static_cast<float>(rearDeciDeg) * share;
+        const float rear = rearAsked * (3.14159265F / 1800.0F);
+        StabilityInput in = driving(k, speed, front, 0.0F);
+        in.yawRateRadps = speed * (std::tan(front) - std::tan(rear)) / sdv::calibration::kVehicleWheelbaseM;
+        in.ayMps2 = (speed * in.yawRateRadps) + (((k % 2U) == 0U) ? 0.01F : -0.01F);
+        in.requestedRearDeciDeg = told ? static_cast<int16_t>(std::lround(rearAsked)) : static_cast<int16_t>(0);
+        return in;
+    };
+    Stability told;
+    Stability notTold;
+    bool calm = true;
+    bool fooled = false;
+    for (uint32_t k = 0U; k < 60U; ++k) {
+        const StabilityOutput t = told.step(steered(k, -60, true));
+        calm = calm && (t.state == StabilityState::Normal) && (t.brakePct == 0U);
+        fooled = fooled || (notTold.step(steered(k, -60, false)).state == StabilityState::Oversteer);
+    }
+    check(calm && fooled, "stability: the mode's rear steering at 35.5 km/h is not taken for oversteer, which it would be if the control were not told of it");
 
     check(stoppingDistanceM(0.0F) == cal::kAebMarginM && (stoppingDistanceM(20.0F) > (2.0F * stoppingDistanceM(10.0F) - cal::kAebMarginM)),
           "emergency braking: the distance needed grows faster than the speed");
@@ -1088,7 +1143,7 @@ Run runTests(sdv::injection::Selection selection, Hearing hearing = Hearing::AsS
             continue;
         }
         Decision decision = decide(own, nowMs, *memory);
-        assist->apply(own, nowMs, decision.command);
+        assist->apply(own, nowMs, 0, decision.command);
         uint8_t wire[sdv::link::kMaxWireSize];
         const size_t size = encodeCommand(decision.command, commandCounter++, nowMs, wire, sizeof(wire), sdv::fault::noted(report, nowMs));
         for (size_t i = 0; i < size; ++i) {
@@ -1435,7 +1490,32 @@ void testRearLink()
     check(rear.take(rearWord(45U, 0, 999U), 6000U) && (rear.report().unmatched == 1U) && (rear.report().ageSumMs == 175U),
           "rear: a sample the core does not remember gives no age");
     check(rear.take(rearWord(1U, 0, 109U), 6000U) && (rear.report().gaps == 0xFFFFU - 45U + 2U), "rear: the host's numbers wrap from 0xFFFF to 1");
-    check(rear.report().applying == 0U, "rear: step 1 only measures; nothing is applied");
+}
+
+/* The rear-steering mode's angle as the core applies it (rear_steer.hpp): as asked while recent, back to the centre otherwise. Steps 20 ms apart. */
+void testRearApplied()
+{
+    constexpr float kReturnDeciDegPerStep = sdv::calibration::kStabilityRearReturnRadps * (1800.0F / 3.14159265F) * 0.02F;
+    RearSteer rear;
+    static_cast<void>(rear.take(0U, 0U));   // the object's first word, empty
+    rear.noteMotion(1U, 1000U);
+    check(rear.take(rearWord(1U, -150, 1U), 1060U) && (rear.step(1060U, true) == -150) && (rear.report().applying == 1U),
+          "rear: a recent request is applied as asked");
+    check((rear.step(1080U, false) > -150) && (rear.report().applying == 0U), "rear: in a safe state it is not applied, and the rear starts back to the centre");
+    rear.noteMotion(2U, 1100U);
+    check(rear.take(rearWord(2U, 300, 2U), 1100U) && (rear.step(1100U, true) == kRearRequestMaxDeciDeg), "rear: an angle beyond the servo's range is applied at its end");
+    check(rear.step(1100U + kRearRequestHoldMs, true) == kRearRequestMaxDeciDeg, "rear: held while the request is recent");
+    const int16_t first = rear.step(1120U + kRearRequestHoldMs, true);
+    const bool returning = (rear.report().applying == 0U) && (std::fabs(static_cast<float>(kRearRequestMaxDeciDeg - first) - kReturnDeciDegPerStep) < 1.0F);
+    int16_t angle = first;
+    for (uint64_t t = 1140U + kRearRequestHoldMs; t < 3000U; t += 20U) {
+        angle = rear.step(t, true);
+    }
+    check(returning && (angle == 0), "rear: no new request: back to the centre at the stability control's return rate, and there it stays");
+    rear.noteMotion(3U, 3000U);
+    check(rear.take(rearWord(3U, 80, 3U), 3000U + kRearRequestMaxAgeMs + 1U) && (rear.step(3000U + kRearRequestMaxAgeMs + 1U, true) == 0),
+          "rear: a request computed from a sample older than the limit is not applied");
+    check(rear.take(rearWord(4U, 80, 999U), 3200U) && (rear.step(3200U, true) == 0), "rear: nor one from a sample the core does not know");
 }
 
 void testBodyControls()
@@ -1684,6 +1764,7 @@ int main()
     testBodyControls();
     testCommandedLights();
     testRearLink();
+    testRearApplied();
     testCruiseHold();
     testCruiseEnds();
     testCruiseAdapts();
