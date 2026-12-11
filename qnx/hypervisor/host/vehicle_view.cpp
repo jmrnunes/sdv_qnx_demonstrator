@@ -1,5 +1,5 @@
 /* Gives the Linux guest the vehicle's motion, cruise control and what the rear steering needs (C++17, QNX): reads the safety core's region, read-only, and
- * writes a copy of the few values the screens need into the region the guest made for it (tests/shm_vehicle.h), 30 times a second. Read back from the guest are
+ * writes a copy of the few values the screens need into the region the guest made for it (tests/shm_vehicle.h), every 5 ms. Read back from the guest are
  * the fact that its region is ready, what it proposes about cruise control and the rear-steering angle it asks for; each is checked (cruise_proposals.hpp,
  * rear_proposals.hpp) and written where the safety core reads it (safety_core/cruise_request.hpp, rear_request.hpp).
  *   vehicle_view <guest-region-name>     e.g. QVMSHM-lxvehicle */
@@ -21,7 +21,7 @@
 
 namespace {
 
-constexpr long kPeriodNs = 33000000L;
+constexpr long kPeriodNs = 5000000L;   // 5 ms: a new front angle, and the rear angle the guest answers it with, wait at most this long here (was 33 ms)
 constexpr uint64_t kLookMs = 500U;   // how often a region that is missing, or may have been made anew, is looked for
 
 uint64_t monotonicMs() noexcept

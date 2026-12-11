@@ -24,7 +24,7 @@ the infotainment applied, so that it does not take that steering for oversteer.
 ## 3. The way from Linux to the wheels
 
 1. The truck's motion frame (front angle, counter) reaches the core, which publishes it in its region.
-2. `vehicle_view` on the host copies the front angle, its frame's counter and the gear into the guest's region, 30 times a second (`tests/shm_vehicle.h`).
+2. `vehicle_view` on the host copies the front angle, its frame's counter and the gear into the guest's region every 5 ms (it was 33 ms until 2026-12-11; `tests/shm_vehicle.h`).
 3. The guest computes the rear angle and writes one 32-bit word: the lower 16 bits of the motion counter it used, and the angle in 0.1 degree.
 4. `vehicle_view` passes on a new word whose angle is within the rear's range (the front wheels' largest angle, 21.7 degrees), numbered by the host, at most one
    every 20 ms, into the object `/sdv_rear_request` (`qnx/safety_core/rear_request.hpp`).
