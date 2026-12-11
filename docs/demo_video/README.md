@@ -4,7 +4,10 @@ The demonstration video for the hackathon is made from material that is in this
 repository, so that what it shows can be traced to files here and, where it shows
 the system running, reproduced from the repository.
 
-So far only the soundtrack and its ownership record are here (`soundtrack/`). The rest is added as the video is made.
+So far: the soundtrack and its ownership record (`soundtrack/`), and the architecture diagram (2026-12-11, a draft for the author's review):
+`architecture_diagram.pptx`, two 16:9 slides with every box and arrow a separate, named shape for animation: QNX on the Raspberry Pi 4 in full, then a zoom
+out (a Morph transition) to the truck, the remote and the gateway around it. `architecture_qnx.png` and `architecture_overview.png` are previews of the two
+slides; `make_architecture_diagram.py` makes all three (python-pptx and Pillow), so a fact that changes is changed there. The rest is added as the video is made.
 
 ## What goes in this folder
 
