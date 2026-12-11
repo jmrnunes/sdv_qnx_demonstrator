@@ -29,6 +29,8 @@
 #include "calibration_values.hpp"
 #include "control_logic.hpp"
 #include "cruise_port.hpp"
+#include "rear_port.hpp"
+#include "rear_steer.hpp"
 #ifdef SDV_FAULT_INJECTION
 #include "fault_echo.hpp"
 #include "request_relay.hpp"
@@ -154,6 +156,8 @@ int main(int argc, char** argv)
     sdv::core::BodyControls body;
     sdv::core::CruiseControl cruise;
     sdv::core::CruisePort cruisePort;
+    sdv::core::RearSteer rear;
+    sdv::core::RearPort rearPort;
     sdv::core::DecisionMemory memory;
     std::printf("safety_core: calibration: %u of %u parameters are guesses, not measured\n", static_cast<unsigned>(sdv::calibration::kGuessCount),
                 static_cast<unsigned>(sdv::calibration::kParameterCount));
@@ -196,7 +200,15 @@ int main(int argc, char** argv)
         const uint64_t nowMs = monotonicMs();
         if (isDevice && timing.due(nowMs, own.motion.sequence.load(std::memory_order_relaxed))) {
             sdv::core::Decision decision = sdv::core::decide(own, nowMs, memory);
-            assist.apply(own, nowMs, decision.command);
+            sdv::core::MotionState motion;
+            uint64_t motionAtMs = 0U;
+            if (sdv::core::readConsistent(own.motion, motion, motionAtMs)) {
+                rear.noteMotion(motion.counter, motionAtMs);   // before the request, which may name this very sample
+            }
+            rearPort.poll(nowMs, rear);
+            const int16_t rearAngle = rear.step(nowMs, decision.mode == sdv::core::CommandMode::Normal);
+            sdv::core::publish(region->rear, rear.report(), nowMs);
+            assist.apply(own, nowMs, rearAngle, decision.command);   // the stability control may override the rear angle
             body.apply(own, nowMs, decision.command);
             const sdv::core::AssistReport assisted = assist.report(decision.command);
             sdv::core::publish(region->assist, assisted, nowMs);

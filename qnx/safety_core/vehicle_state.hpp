@@ -23,7 +23,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 12U;
+constexpr uint32_t kRegionVersion = 13U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -152,6 +152,22 @@ struct CruiseReport {
     std::array<uint8_t, 2> unused{};
 };
 
+/* The rear steering the infotainment asks for (rear_steer.hpp): the requests that reached the core and the round trip through Linux, measured from the arrival
+ * of the vehicle's motion sample an angle was computed from to the core's taking the angle. The mean age is ageSumMs / (requests - unmatched). */
+struct RearSteerReport {
+    uint32_t requests = 0U;          // new requests taken
+    uint32_t gaps = 0U;              // requests missing in the host's numbers
+    uint32_t unmatched = 0U;         // computed from a motion sample the core does not remember: no age
+    uint32_t late = 0U;              // older than kRearRequestMaxAgeMs
+    uint32_t ageLastMs = 0U;
+    uint32_t ageMaxMs = 0U;
+    uint64_t ageSumMs = 0U;
+    int16_t requestedDeciDeg = 0;    // the last angle asked for, 0.1 degree, positive left
+    int16_t appliedDeciDeg = 0;      // the angle the core gives the command from it; the stability control overrides it while it corrects
+    uint8_t applying = 0U;           // 1 while the core applies the infotainment's angle (0: none recent, or a safe state: returning to the centre)
+    std::array<uint8_t, 3> unused{};
+};
+
 /* The fault injection's test code as a sender's last accepted frame carried it (its test tag; docs/architecture/fault_injection.md): the number of the test
  * running at that sender, 0 outside a test. A development build of the core copies it here (a production build leaves the slots unwritten), so that whatever has
  * a fault to carry out can read it without a copy of its own, with activeTestCode(); the core itself never reads it. */
@@ -195,6 +211,7 @@ struct Region {
     Slot<AssistReport> assist{};
     Slot<CruiseReport> cruise{};
     Slot<LightsReport> lights{};
+    Slot<RearSteerReport> rear{};
     Slot<LastFrame> lastFrame{};
     std::array<Slot<TestCode>, kTestCodeSenders> testCode{};
     Counters counters{};

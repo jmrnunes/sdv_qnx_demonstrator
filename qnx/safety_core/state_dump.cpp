@@ -97,6 +97,17 @@ int main(int argc, char** argv)
         } else {
             std::printf("lights   no report yet\n");
         }
+        sdv::core::RearSteerReport rear;
+        uint64_t rearAtMs = 0U;
+        if (sdv::core::readConsistent(region.rear, rear, rearAtMs)) {
+            const uint32_t aged = rear.requests - rear.unmatched;
+            std::printf("rear     requests %u, missing %u, without age %u, late %u  age last %u ms, mean %llu ms, max %u ms  asked %.1f deg, applied %.1f deg (%s)\n",
+                        rear.requests, rear.gaps, rear.unmatched, rear.late, rear.ageLastMs,
+                        static_cast<unsigned long long>((aged != 0U) ? (rear.ageSumMs / aged) : 0U), rear.ageMaxMs,
+                        static_cast<double>(rear.requestedDeciDeg) / 10.0, static_cast<double>(rear.appliedDeciDeg) / 10.0, (rear.applying != 0U) ? "applying" : "not applying");
+        } else {
+            std::printf("rear     no report yet\n");
+        }
         std::printf("core     accepted %llu, frames missing %llu, sender restarts %llu, commands sent %llu (failed %llu), command mode %u (0 normal, 1 remote stale, 2 vehicle stale)\n",
                     static_cast<unsigned long long>(region.counters.accepted.load()), static_cast<unsigned long long>(region.counters.framesMissing.load()),
                     static_cast<unsigned long long>(region.counters.senderRestarts.load()), static_cast<unsigned long long>(region.counters.commandsSent.load()),

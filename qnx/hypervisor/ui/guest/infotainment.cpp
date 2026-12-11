@@ -108,9 +108,9 @@ Infotainment::Infotainment() noexcept
       phone_(static_cast<int>(AppId::Phone)),
       settings_(static_cast<int>(AppId::Settings)),
 #ifdef SDV_LOG_APP
-      apps_{{&music_, &attitude_, &navigation_, &climate_, &phone_, &settings_, &logs_}}
+      apps_{{&music_, &attitude_, &navigation_, &climate_, &phone_, &settings_, &rear_, &logs_}}
 #else
-      apps_{{&music_, &attitude_, &navigation_, &climate_, &phone_, &settings_}}
+      apps_{{&music_, &attitude_, &navigation_, &climate_, &phone_, &settings_, &rear_}}
 #endif
 {
 }

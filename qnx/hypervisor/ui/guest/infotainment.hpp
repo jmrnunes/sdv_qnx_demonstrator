@@ -3,7 +3,7 @@
  *   - a column on the left, the full height of the screen, that never changes place or look: volume knob, home, back,
  *     open applications and the hazard button at the bottom;
  *   - a bar of application icons along the bottom, to the right of the column;
- *   - the main area with the open application (music, attitude, or a placeholder), the list of open applications, or the home screen, which has a button
+ *   - the main area with the open application (music, attitude, rear steering, or a placeholder), the list of open applications, or the home screen, which has a button
  *     for cruise control: it proposes to switch it on and opens its view (cruise_app.hpp).
  * The class owns the applications and the state of the shell, handles the touch events and draws. No operating-system calls, so the
  * same code runs in the Linux guest and in the self test on the laptop. drawBackground() draws what never changes (once, slow, smooth
@@ -22,6 +22,7 @@
 #include "logs.hpp"
 #endif
 #include "music.hpp"
+#include "rear_app.hpp"
 
 namespace sdv::ui {
 
@@ -74,6 +75,7 @@ public:
     MusicApp& music() noexcept { return music_; }
     AttitudeApp& attitude() noexcept { return attitude_; }
     CruiseApp& cruise() noexcept { return cruise_; }
+    RearApp& rear() noexcept { return rear_; }
     bool cruiseShown() const noexcept { return cruiseShown_; }
 #ifdef SDV_LOG_APP
     LogsApp& logs() noexcept { return logs_; }
@@ -105,6 +107,7 @@ private:
     PlaceholderApp climate_;
     PlaceholderApp phone_;
     PlaceholderApp settings_;
+    RearApp rear_;
     CruiseApp cruise_;                      // not in the bar: opened from the home screen
     bool cruiseShown_{false};
 #ifdef SDV_LOG_APP

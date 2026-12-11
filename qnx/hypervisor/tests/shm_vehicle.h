@@ -1,7 +1,8 @@
 /* What Linux is told of the vehicle, through a shared region (qnx/hypervisor/host/vehicle_view.cpp writes, the guest's user interface reads).
  * The region is: [control page 4 KB][this structure]. The guest creates it and writes the magic; the host writes the values. A copy: the guest has no way to the
- * safety core's data (docs/architecture/fault_injection.md, test 60). The one thing read back is `cruise_request`, what the infotainment proposes about cruise
- * control: the host checks it and writes it where the safety core reads it, and the core decides (docs/architecture/cruise_control.md).
+ * safety core's data (docs/architecture/fault_injection.md, test 60). Read back are `cruise_request`, what the infotainment proposes about cruise control (the
+ * host checks it and writes it where the safety core reads it, and the core decides; docs/architecture/cruise_control.md), and `rear_request`, the rear-steering
+ * angle it asks for (checked the same way; docs/architecture/rear_steering.md).
  *
  * A sequence lock with 32-bit accesses only (the guest reads through a device mapping): the host makes `sequence` odd, writes, makes it even; the reader keeps
  * what it read only if the number was even and the same before and after. `beat` goes up with every write, so that a reader can tell a host that stopped. */
@@ -34,5 +35,14 @@ struct shm_vehicle {
     volatile uint32_t cruise_why;
     volatile uint32_t cruise_events;
     volatile uint32_t cruise_request;  /* guest: SHM_CRUISE_..., see above; 0: nothing proposed */
+    /* Rear steering (docs/architecture/rear_steering.md). */
+    volatile uint32_t gear;            /* host: the vehicle's gear, 'P' 'R' 'N' 'D'; 0 while the drive state is not current */
+    volatile int32_t front_deci_deg;   /* host: the front angle the core commands for the driver's steering, 0.1 degree, positive left (guest_view.hpp) */
+    volatile uint32_t motion_counter;  /* host: the vehicle's counter of its newest motion sample; 0 while it or the driver's steering is not current */
+    volatile uint32_t rear_applying;   /* host: the safety core's report (qnx/safety_core/vehicle_state.hpp, RearSteerReport): 1 while it applies the angle asked for */
+    volatile int32_t rear_applied_deci_deg;
+    volatile uint32_t rear_age_ms;     /* host: the last round trip the core measured, from the motion sample to the angle reaching it */
+    volatile uint32_t rear_request;    /* guest: the lower 16 bits of the motion_counter the angle was computed from in the upper 16 (one word, so that the two
+                                          are always read together), the angle in 0.1 degree (int16) in the lower 16; 0: nothing asked */
 };
 #endif

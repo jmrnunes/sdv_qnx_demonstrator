@@ -89,9 +89,10 @@ AssistReport Assist::report(const DriveCommand& command) const noexcept
     return report;
 }
 
-void Assist::apply(const Region& region, uint64_t nowMs, DriveCommand& command) noexcept
+void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeciDeg, DriveCommand& command) noexcept
 {
-    const Inputs in = readInputs(region, nowMs);
+    Inputs in = readInputs(region, nowMs);
+    in.stability.requestedRearDeciDeg = rearRequestDeciDeg;
     const StabilityOutput stability = stability_.step(in.stability);
     const BrakeOutput brake = brake_.step(in.brake);
     aboutToBrake_ = brake.warning;

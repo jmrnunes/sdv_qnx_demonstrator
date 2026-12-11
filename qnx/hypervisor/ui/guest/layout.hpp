@@ -54,15 +54,15 @@ constexpr Colour kWarningRed = rgb(255U, 70U, 60U);
 
 /* A development build (SDV_BUILD=development, build_guest.sh) has one application more, Logs, at the end of the bar; a production build has neither it nor its code. */
 #ifdef SDV_LOG_APP
-enum class AppId : int { Music = 0, Attitude, Navigation, Climate, Phone, Settings, Logs };
+enum class AppId : int { Music = 0, Attitude, Navigation, Climate, Phone, Settings, RearSteering, Logs };
+constexpr int kAppCount = 8;
+
+constexpr std::array<const char*, kAppCount> kAppNames{{"Music", "Attitude", "Navigation", "Climate", "Phone", "Settings", "Rear steering", "Logs"}};
+#else
+enum class AppId : int { Music = 0, Attitude, Navigation, Climate, Phone, Settings, RearSteering };
 constexpr int kAppCount = 7;
 
-constexpr std::array<const char*, kAppCount> kAppNames{{"Music", "Attitude", "Navigation", "Climate", "Phone", "Settings", "Logs"}};
-#else
-enum class AppId : int { Music = 0, Attitude, Navigation, Climate, Phone, Settings };
-constexpr int kAppCount = 6;
-
-constexpr std::array<const char*, kAppCount> kAppNames{{"Music", "Attitude", "Navigation", "Climate", "Phone", "Settings"}};
+constexpr std::array<const char*, kAppCount> kAppNames{{"Music", "Attitude", "Navigation", "Climate", "Phone", "Settings", "Rear steering"}};
 #endif
 
 constexpr const char* appName(int index) noexcept { return kAppNames[static_cast<std::size_t>(index)]; }

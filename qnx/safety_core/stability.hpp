@@ -1,7 +1,11 @@
 /* Rear-steering stability control (docs/architecture/stability_control.md; C++17, no operating system, no heap). It compares the acceleration and yaw rate the
  * vehicle should have, from its speed and the front steering command (kinematic bicycle model, no tyre slip), with what its motion sensor reports, and corrects
  * oversteer with the rear wheels and understeer with a brake request. The front angle is the one the vehicle reports it has applied (it converts the steering
- * wheel's demand with its own calibration); the rear angle is the one this control asked for, as nothing measures it.
+ * wheel's demand with its own calibration); the rear angle is the one the core sent, as nothing measures it.
+ *
+ * The rear wheels also steer for the infotainment's rear-steering mode (rear_steer.hpp, docs/architecture/rear_steering.md): that angle comes in as
+ * requestedRearDeciDeg and is sent while this control does not correct. While it corrects, and until its own angle has come back to the centre, its angle
+ * overrides the request.
  *
  * Whether the yaw rate is wrong is judged against what the vehicle should do with the wheels as they are, its own rear correction included, so that the
  * correction's effect is not taken for a new fault. The acceleration, and how much to correct, are judged against what the driver asks for. A correction keeps the side it began on
@@ -49,11 +53,12 @@ struct StabilityInput {
     std::uint32_t motionTimeMs = 0U;
     float frontAngleRad = 0.0F;      // as the vehicle reports it, with the motion data; positive to the left
     bool rally = false;              // tolerate a steady slide
+    std::int16_t requestedRearDeciDeg = 0;   // the rear angle the rear-steering mode asks for (0.1 degree, positive left): sent unless this control overrides it
 };
 
 struct StabilityOutput {
     StabilityState state = StabilityState::SensorFault;
-    float rearAngleRad = 0.0F;       // positive to the left
+    float rearAngleRad = 0.0F;       // the rear angle to send, this control's or the one requested; positive to the left
     std::int16_t rearAngleDeciDeg = 0;   // as in the command: 0.1 degree, positive left
     std::uint8_t brakePct = 0U;
     bool unavailable = true;         // the assist cannot act, and the driver is to be told
@@ -105,7 +110,8 @@ private:
     float ay_ = 0.0F;
     float yaw_ = 0.0F;
 
-    float frontRad_ = 0.0F;      // the wheels as they are expected to be: the front as reported, the rear as asked, after the steering's response
+    float sentRearRad_ = 0.0F;   // the rear angle sent at the last step: this control's, or the one requested
+    float frontRad_ = 0.0F;      // the wheels as they are expected to be: the front as reported, the rear as sent, after the steering's response
     float rearSeenRad_ = 0.0F;
     float driverYaw_ = 0.0F;     // expected from the front wheels alone, filtered like the measurement
     float wheelsYaw_ = 0.0F;     // expected from front and rear
@@ -123,7 +129,7 @@ private:
     float underHeldS_ = 0.0F;
     float calmHeldS_ = 0.0F;
     float integral_ = 0.0F;
-    float rearRad_ = 0.0F;
+    float rearRad_ = 0.0F;       // this control's own rear angle: 0 when it does not correct and has come back
 
     int rearSign_ = 0;
     std::array<std::uint64_t, kReversals> reversals_{};

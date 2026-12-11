@@ -24,6 +24,10 @@ It compares what the vehicle should do, from its speed and front steering angle 
 | sensor fault | data missing, older than the limit, frozen, out of range or marked invalid | rear straight, unavailable |
 | oscillating | its own output changed sides too often | switched off for a while, unavailable |
 
+The minimum speed is 35 km/h full-size (`stability.min_speed_mps` 9.72 m/s since 2026-12-11; it was 43.2 km/h). "Rear straight" above means: the angle of the
+infotainment's rear-steering mode if it asks for one, otherwise straight. In oversteer and understeer, and until its own angle has come back to the centre, this
+control's angle overrides that request; its model takes the angle actually sent ([rear_steering.md](rear_steering.md) section 5).
+
 Priority: sensor fault, switched off, wheel lock, low speed, then the comparison. In rally mode the thresholds are wider, so a steady slide is left alone.
 
 **Rally mode is set aside** (author, 2026-12-02): the code and test 29 stay as they are, no control on the remote sets it, and it is not developed further for now.

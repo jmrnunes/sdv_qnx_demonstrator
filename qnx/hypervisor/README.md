@@ -102,7 +102,7 @@ name every 0.5 s until a new guest's frames appear. Stop a guest with `slay -f q
 ## What Linux is told of the vehicle (since 2026-12-03)
 
 The guest has no way to the safety core's data. `host/vehicle_view.cpp` reads it, read-only, and copies the vehicle's accelerations, pitch and roll into a region
-the guest made (`tests/shm_vehicle.h`), 30 times a second; data older than 0.5 s is not passed on, and the attitude screen then says there is none. The vehicle
+the guest made (`tests/shm_vehicle.h`), every 5 ms (for the rear steering's delay; it was 30 times a second); data older than 0.5 s is not passed on, and the attitude screen then says there is none. The vehicle
 sends no heading, so the screen shows none. The signs of roll and pitch are not decided; today roll is drawn positive right side down and pitch positive nose up ([link_frame.md](../../docs/architecture/link_frame.md));
 the injector board's simulated vehicle makes both up with a simple body that leans under its accelerations. The cluster shows what the safety functions do: an AEB and an ESC telltale, lit while the function acts and struck through while it
 cannot (since 2026-12-04 blinking while it acts or is about to, [driver warnings](../../docs/architecture/driver_warnings.md)), with a message.
