@@ -2,12 +2,16 @@
  * The frames are built with the link code, which the link tests check against an independent implementation, so what is tested here is the core's
  * own part: the pairing and type rules, the counter and timestamp rules, the publishing and the counters. */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <iostream>
 #include <new>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "frame.hpp"
@@ -28,8 +32,11 @@
 #include "runner.hpp"
 #include "sim_node.hpp"
 #include "safety_core.hpp"
+#include "speed_shown.hpp"
 #include "sim_signals.hpp"
 #include "vehicle_state.hpp"
+
+#include "speed_capture_2026_12_11.inc"   // the stand's speed frames, for testSpeedFilter
 
 using namespace sdv::core;
 using sdv::link::Frame;
@@ -1492,25 +1499,107 @@ void testRearLink()
     check(rear.take(rearWord(1U, 0, 109U), 6000U) && (rear.report().gaps == 0xFFFFU - 45U + 2U), "rear: the host's numbers wrap from 0xFFFF to 1");
 }
 
-/* The smoothed speed (speed_filter.hpp) and emergency braking on it, with the jumps the vehicle reported on the stand on 2026-12-11. */
-void testSpeedFilter()
+/* The speed averaged over two turns of the speed sensor's shaft (speed_filter.hpp): on frames of the truck on the stand (speed_capture_2026_12_11.inc), and on
+ * made-up frames 30 ms apart; then emergency braking on it. */
+struct Spread {
+    float meanKmh = 0.0F;
+    float sdKmh = 0.0F;
+};
+
+template <typename Frames>
+Spread spreadOf(const Frames& frames, bool averaged)
 {
     SpeedFilter filter;
-    const float first = filter.step(true, 7.5F, 1000U);
-    float peak = 0.0F;
-    for (uint64_t t = 1030U; t <= 1300U; t += 30U) {   // 27 km/h, one frame of 60.6 km/h
-        peak = std::max(peak, filter.step(true, (t == 1090U) ? (60.6F / 3.6F) : 7.5F, t));
+    double sum = 0.0;
+    double squares = 0.0;
+    std::size_t n = 0U;
+    for (std::size_t i = 0U; i < frames.size(); ++i) {
+        const float raw = static_cast<float>(frames[i].second) / 1000.0F;
+        const float mps = filter.step(true, raw, frames[i].first);
+        if (i >= 20U) {   // after the first turn's worth of frames
+            const double kmh = static_cast<double>(averaged ? mps : raw) * 3.6;
+            sum += kmh;
+            squares += kmh * kmh;
+            ++n;
+        }
     }
-    check((first == 7.5F) && ((peak * 3.6F) < 31.0F), "speed: it starts from the first reading, and a single reading of 60.6 km/h moves 27 km/h by less than 4");
-    float steady = 0.0F;
-    for (uint64_t t = 1330U; t <= 3000U; t += 30U) {
-        steady = filter.step(true, 10.0F, t);
-    }
-    check(std::fabs(steady - 10.0F) < 0.01F, "speed: a steady reading is reached");
-    check((filter.step(false, 3.0F, 3030U) == 3.0F) && (filter.step(true, 20.0F, 3060U) == 20.0F), "speed: a reading that is not current passes as it is, and the filter starts again");
+    const double mean = sum / static_cast<double>(n);
+    return Spread{static_cast<float>(mean), static_cast<float>(std::sqrt(std::max((squares / static_cast<double>(n)) - (mean * mean), 0.0)))};
+}
 
-    // emergency braking, a standing obstacle 17.2 m ahead (on the stand, 1.43 m of the truck): two frames at 60.6 km/h among 27 km/h do not warn; 60 km/h held does
-    const auto run = [](bool jumpOnly) {
+void testSpeedFilter()
+{
+    for (const auto& [name, raw, averaged] : {std::tuple<const char*, Spread, Spread>{"22", spreadOf(kSteady22, false), spreadOf(kSteady22, true)},
+                                              std::tuple<const char*, Spread, Spread>{"37", spreadOf(kSteady37, false), spreadOf(kSteady37, true)}}) {
+        std::printf("      speed at %s km/h on the stand: readings %.2f +- %.2f km/h, averaged %.2f +- %.2f km/h\n", name, static_cast<double>(raw.meanKmh),
+                    static_cast<double>(raw.sdKmh), static_cast<double>(averaged.meanKmh), static_cast<double>(averaged.sdKmh));
+        check((averaged.sdKmh < (raw.sdKmh / 2.0F)) && (std::fabs(averaged.meanKmh - raw.meanKmh) < 0.3F),
+              "speed: on the stand's frames the average over two turns halves the ripple at least, and keeps the mean");
+    }
+
+    // made-up frames 30 ms apart: 30 km/h with a ripple of +-1 km/h once per turn of the sensor and +-1 km/h once per two turns
+    constexpr float kTwoTurnsM = sdv::calibration::kSpeedAverageDistanceM;
+    const auto at = [](float kmh, float rippleKmh, uint32_t k) {
+        const float base = kmh / 3.6F;
+        const float twoTurnsS = kTwoTurnsM / std::max(base, 0.01F);
+        const float phase = 6.2831853F * (0.03F * static_cast<float>(k)) / twoTurnsS;
+        return std::max(base + ((rippleKmh / 2.0F / 3.6F) * (std::sin(phase) + std::sin(2.0F * phase))), 0.0F);
+    };
+    SpeedFilter ripple;
+    float lowest = 1000.0F;
+    float highest = 0.0F;
+    for (uint32_t k = 0U; k < 200U; ++k) {
+        const float kmh = ripple.step(true, at(30.0F, 2.0F, k), 30U * k) * 3.6F;
+        if (k >= 20U) {
+            lowest = std::min(lowest, kmh);
+            highest = std::max(highest, kmh);
+        }
+    }
+    check((lowest > 29.5F) && (highest < 30.5F), "speed: a ripple of +-2 km/h with one and two turns of the sensor is within +-0.5 km/h after the average");
+
+    // 20 km/h, then 40: reached within two turns at 40 km/h (283 ms), and not at once
+    SpeedFilter step;
+    float first = 0.0F;
+    float later = 0.0F;
+    for (uint32_t k = 0U; k < 60U; ++k) {
+        const float kmh = step.step(true, ((k < 40U) ? 20.0F : 40.0F) / 3.6F, 30U * k) * 3.6F;
+        first = (k == 40U) ? kmh : first;
+        later = (k == 50U) ? kmh : later;
+    }
+    check((first < 30.0F) && (later > 39.9F), "speed: a change from 20 to 40 km/h is reached within two turns (300 ms), not at once");
+
+    // a stop from 30 km/h: 0 within speed.average_max_s
+    SpeedFilter stop;
+    float stopped = 1.0F;
+    for (uint32_t k = 0U; k < 60U; ++k) {
+        const float kmh = stop.step(true, (k < 30U) ? (30.0F / 3.6F) : 0.0F, 30U * k) * 3.6F;
+        stopped = (k == 30U + 17U) ? kmh : stopped;
+    }
+    check(stopped < 0.01F, "speed: standing still reads 0 within the longest average (0.5 s)");
+
+    SpeedFilter seen;
+    static_cast<void>(seen.step(true, 5.0F, 1000U));
+    const float once = seen.step(true, 7.0F, 1030U);
+    check((seen.step(true, 7.0F, 1030U) == once) && (seen.step(false, 3.0F, 1060U) == 3.0F) && (seen.step(true, 9.0F, 1090U) == 9.0F),
+          "speed: a frame seen again changes nothing; a reading that is not current passes as it is, and the average starts again");
+
+    static Region shownRegion;
+    new (&shownRegion) Region();
+    initialise(shownRegion);
+    SpeedShown shown;
+    const bool noneYet = shown.report(shownRegion, 1000U).windowMs == 0U;
+    VehicleState moving;
+    moving.counter = 1U;
+    moving.timestampMs = 5000U;
+    moving.speedMmPerS = 8000U;
+    moving.flags = 1U;
+    publish(shownRegion.vehicle, moving, 1000U);
+    const SpeedReport shownFirst = shown.report(shownRegion, 1010U);
+    check(noneYet && (shownFirst.speedMmPerS == 8000U) && (shownFirst.windowMs != 0U) && (shown.report(shownRegion, 1000U + kStaleAfterMs + 1U).windowMs == 0U),
+          "speed shown: none without a reading, the average with a current one, none again when the reading is old");
+
+    // emergency braking, a standing obstacle 17.2 m ahead (on the stand, 1.43 m of the truck): 60 km/h held warns
+    const auto run = []() {
         static Region region;
         new (&region) Region();
         initialise(region);
@@ -1518,7 +1607,7 @@ void testSpeedFilter()
         bool warned = false;
         for (uint32_t k = 0U; k < 40U; ++k) {
             const uint64_t nowMs = 1000U + (30U * k);
-            const bool high = jumpOnly ? ((k == 20U) || (k == 21U)) : (k >= 20U);
+            const bool high = k >= 20U;
             VehicleState v;
             v.counter = k + 1U;
             v.timestampMs = static_cast<uint32_t>(nowMs);
@@ -1540,7 +1629,7 @@ void testSpeedFilter()
         }
         return warned;
     };
-    check(!run(true) && run(false), "emergency braking: two readings of 60.6 km/h do not warn of an obstacle 17.2 m ahead; 60 km/h held does");
+    check(run(), "emergency braking on the averaged speed: 60 km/h held warns of an obstacle 17.2 m ahead");
 }
 
 /* The rear-steering mode's angle as the core applies it (rear_steer.hpp): as asked while recent, back to the centre otherwise. Steps 20 ms apart. */

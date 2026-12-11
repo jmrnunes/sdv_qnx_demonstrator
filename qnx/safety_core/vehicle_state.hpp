@@ -23,7 +23,7 @@
 namespace sdv::core {
 
 constexpr uint32_t kRegionMagic = 0x43564453U;   // "SDVC" in little-endian bytes
-constexpr uint32_t kRegionVersion = 13U;
+constexpr uint32_t kRegionVersion = 14U;
 constexpr const char* kRegionName = "/sdv_vehicle_state";   // under /dev/shmem on QNX
 
 /* Why the core refused something. The first group is the link layer's DecodeStatus (frame.hpp), the second the core's own checks. */
@@ -168,6 +168,14 @@ struct RearSteerReport {
     std::array<uint8_t, 3> unused{};
 };
 
+/* The vehicle's speed averaged over two turns of the speed sensor's shaft (speed_filter.hpp), as cruise control and emergency braking use it; the cluster's
+ * speedometer shows it. */
+struct SpeedReport {
+    uint32_t speedMmPerS = 0U;       // full-size, as the vehicle's own reading
+    uint16_t windowMs = 0U;          // how far back it averaged: two turns, or speed.average_max_s at low speed; 0: no current reading
+    uint16_t unused = 0U;
+};
+
 /* The fault injection's test code as a sender's last accepted frame carried it (its test tag; docs/architecture/fault_injection.md): the number of the test
  * running at that sender, 0 outside a test. A development build of the core copies it here (a production build leaves the slots unwritten), so that whatever has
  * a fault to carry out can read it without a copy of its own, with activeTestCode(); the core itself never reads it. */
@@ -212,6 +220,7 @@ struct Region {
     Slot<CruiseReport> cruise{};
     Slot<LightsReport> lights{};
     Slot<RearSteerReport> rear{};
+    Slot<SpeedReport> speed{};
     Slot<LastFrame> lastFrame{};
     std::array<Slot<TestCode>, kTestCodeSenders> testCode{};
     Counters counters{};

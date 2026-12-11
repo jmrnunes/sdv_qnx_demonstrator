@@ -11,7 +11,8 @@
 
     "brake.full_decel_mps2":           {"value": 24.0,  "unit": "m/s2",  "status": "guess",    "how": "full brake from speed, full-size units as the vehicle reports them"},
 
-    "speed.filter_s":                  {"value": 0.30,  "unit": "s",     "status": "guess",    "how": "time constant of the low pass on the vehicle's speed for cruise control and emergency braking; the reading jumps at a steady throttle (2026-12-11)"},
+    "speed.average_distance_m":        {"value": 3.142, "unit": "m",     "status": "measured", "how": "full-size distance the speed is averaged over: two turns of the speed sensor's shaft (one turn: wheel perimeter 0.34 m x 0.385 wheel turns per sensor turn x 12 = 1.571 m). On the stand 2026-12-11 the speed rippled with one turn (255 ms at 22 km/h) and two (300 ms at 37 km/h); over two turns +-1.4 km/h became +-0.3, over one +-0.5 to 0.8"},
+    "speed.average_max_s":             {"value": 0.5,   "unit": "s",     "status": "guess",    "how": "longest the speed is averaged over, at low speed where two turns of the sensor's shaft take longer (below about 23 km/h)"},
     "aeb.reaction_s":                  {"value": 0.30,  "unit": "s",     "status": "guess",    "how": "from an obstacle appearing to the brakes acting"},
     "aeb.margin_m":                    {"value": 1.2,   "unit": "m",     "status": "guess",    "how": "distance to keep when stopped"},
     "aeb.confirm_samples":             {"value": 2,     "unit": "-",     "status": "guess",    "how": "samples in a row before braking; raise if echoes are noisy"},

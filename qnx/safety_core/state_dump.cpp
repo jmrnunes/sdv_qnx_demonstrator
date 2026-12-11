@@ -108,6 +108,13 @@ int main(int argc, char** argv)
         } else {
             std::printf("rear     no report yet\n");
         }
+        sdv::core::SpeedReport speed;
+        uint64_t speedAtMs = 0U;
+        if (sdv::core::readConsistent(region.speed, speed, speedAtMs)) {
+            std::printf("speed    averaged %u mm/s (%.1f km/h) over %u ms\n", speed.speedMmPerS, static_cast<double>(speed.speedMmPerS) * 0.0036, static_cast<unsigned>(speed.windowMs));
+        } else {
+            std::printf("speed    no report yet\n");
+        }
         std::printf("core     accepted %llu, frames missing %llu, sender restarts %llu, commands sent %llu (failed %llu), command mode %u (0 normal, 1 remote stale, 2 vehicle stale)\n",
                     static_cast<unsigned long long>(region.counters.accepted.load()), static_cast<unsigned long long>(region.counters.framesMissing.load()),
                     static_cast<unsigned long long>(region.counters.senderRestarts.load()), static_cast<unsigned long long>(region.counters.commandsSent.load()),

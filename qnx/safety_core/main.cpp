@@ -31,6 +31,7 @@
 #include "cruise_port.hpp"
 #include "rear_port.hpp"
 #include "rear_steer.hpp"
+#include "speed_shown.hpp"
 #ifdef SDV_FAULT_INJECTION
 #include "fault_echo.hpp"
 #include "request_relay.hpp"
@@ -155,6 +156,7 @@ int main(int argc, char** argv)
     sdv::core::Assist assist;
     sdv::core::BodyControls body;
     sdv::core::CruiseControl cruise;
+    sdv::core::SpeedShown shownSpeed;   // the averaged speed for the cluster, computed as cruise control and emergency braking compute theirs
     sdv::core::CruisePort cruisePort;
     sdv::core::RearSteer rear;
     sdv::core::RearPort rearPort;
@@ -215,6 +217,7 @@ int main(int argc, char** argv)
             cruisePort.poll(nowMs, cruise);
             cruise.apply(own, nowMs, decision.mode, assisted, decision.command);
             sdv::core::publish(region->cruise, cruise.report(), nowMs);
+            sdv::core::publish(region->speed, shownSpeed.report(own, nowMs), nowMs);
             sdv::core::LightsReport lights;
             lights.lights = sdv::core::commandedLights(decision.command);   // after every step that may change the command
             sdv::core::publish(region->lights, lights, nowMs);

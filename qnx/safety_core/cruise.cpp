@@ -254,7 +254,7 @@ void CruiseControl::apply(const Region& region, std::uint64_t nowMs, CommandMode
     CruiseInput in;
     in.nowMs = nowMs;
     in.dataCurrent = (mode == CommandMode::Normal) && haveVehicle && haveDrive && haveRemote;
-    in.speedKmh = speed_.step(haveVehicle, static_cast<float>(vehicle.speedMmPerS) / 1000.0F, nowMs) * 3.6F;
+    in.speedKmh = speed_.step(haveVehicle, static_cast<float>(vehicle.speedMmPerS) / 1000.0F, vehicle.timestampMs) * 3.6F;
     in.gear = (command.gear == drive.gear) ? drive.gear : static_cast<std::uint8_t>(0U);
     in.driverBrakePct = remote.brakePct;
     in.driverThrottlePct = remote.throttlePct;
