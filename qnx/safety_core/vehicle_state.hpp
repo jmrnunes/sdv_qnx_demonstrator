@@ -149,7 +149,7 @@ struct CruiseReport {
     uint8_t flags = 0U;            // the kCruise bits above
     CruiseEnd why = CruiseEnd::None;
     uint8_t events = 0U;           // counts every end and refusal, so that a reader tells a new one
-    uint16_t speedIgnored = 0U;    // speed readings cruise control ignored as jumps since the core started (speed_filter.hpp); wraps
+    std::array<uint8_t, 2> unused{};
 };
 
 /* The rear steering the infotainment asks for (rear_steer.hpp): the requests that reached the core and the round trip through Linux, measured from the arrival

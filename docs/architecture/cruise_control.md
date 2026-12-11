@@ -106,15 +106,3 @@ second each time: 3 times by emergency braking's warning, once by the stability 
 readings of 60.6 km/h no longer warn of an obstacle 17.2 m ahead, and 60 km/h held still does (core self test; both fail with the filter off). The stability
 control keeps the readings as they come, as it judges a locked or spinning wheel by them. Emergency braking now sees a change of speed about 0.3 s later.
 Not yet tried on the truck.
-
-**Second recording, with the smoothing (`cruise_stand_filtered_2026-12-11.txt`):** cruise control still ended within about 1 s of engaging, three times, by
-emergency braking's warning; the speed read 29 to 47 km/h right after engaging at 25. The author heard it go to **full throttle** before it ended, and asked
-what it does with a single reading of 0. Every reading was taken as real: a 0 among 25 km/h pulls the speed down, the throttle rises, and the integral that
-grew comes back only slowly.
-
-**Changed (decided by the author, same branch):** a reading further from the last one taken than `speed.max_change_mps2` (24 m/s², a guess, the full-brake
-deceleration) x the time between them, on the vehicle's own clock, is ignored, and the last one taken stands. The allowed change grows with the time, so a 0
-that stays is taken after about 0.3 s from 25 km/h, as fast as the vehicle can really stop. The core self test: a single 0 at 25 km/h is ignored; a stop at
-20 m/s² is followed; a 0 that stays is taken after 0.3 s. `state_dump` shows the readings cruise control ignored (`speed readings ignored`, from a spare field
-of the cruise report). On the self test's simple vehicle, one 0 in ten frames raised the throttle only from 39 to 43 % without the check: single zeros
-there do not explain full throttle. Whether the truck sends such readings, and whether cruise control now holds, is for the stand.

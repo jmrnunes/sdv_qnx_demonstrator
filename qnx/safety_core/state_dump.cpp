@@ -84,9 +84,9 @@ int main(int argc, char** argv)
         uint64_t assistAtMs = 0U;
         uint64_t cruiseAtMs = 0U;
         if (sdv::core::readConsistent(region.assist, assist, assistAtMs) && sdv::core::readConsistent(region.cruise, cruise, cruiseAtMs)) {
-            std::printf("safety   braking %u (about to %u, unavailable %u)  stability acting %u (unavailable %u)  cruise active %u set %u aim %u km/h flags %02X  last end or refusal %u (count %u)  speed readings ignored %u\n",
+            std::printf("safety   braking %u (about to %u, unavailable %u)  stability acting %u (unavailable %u)  cruise active %u set %u aim %u km/h flags %02X  last end or refusal %u (count %u)\n",
                         assist.emergencyBraking, assist.emergencyWarning, assist.emergencyUnavailable, assist.stabilityActing, assist.stabilityUnavailable, cruise.active, cruise.setKmh,
-                        cruise.targetKmh, cruise.flags, static_cast<unsigned>(cruise.why), cruise.events, cruise.speedIgnored);
+                        cruise.targetKmh, cruise.flags, static_cast<unsigned>(cruise.why), cruise.events);
         } else {
             std::printf("safety   no report yet\n");
         }

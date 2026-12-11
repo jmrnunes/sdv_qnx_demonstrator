@@ -29,7 +29,7 @@ public:
 private:
     EmergencyBrake brake_{};
     Stability stability_{};
-    SpeedFilter brakeSpeed_{};   // emergency braking acts on the checked and smoothed speed; the stability control on the readings
+    SpeedFilter brakeSpeed_{};   // emergency braking acts on the smoothed speed; the stability control on the readings
     bool aboutToBrake_ = false;
 };
 
