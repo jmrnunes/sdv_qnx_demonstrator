@@ -14,6 +14,7 @@ namespace {
 
 using sdv::cluster::ClusterState;
 using sdv::core::DriveState;
+using sdv::core::LightsReport;
 using sdv::core::RemoteDemands;
 using sdv::core::VehicleState;
 
@@ -126,13 +127,17 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
     s.batteryPct = static_cast<double>(drive.batteryPct);
     s.rangeKm = s.batteryPct * 3.8;
     s.gear = static_cast<char>(drive.gear);
-    s.lowBeamOn = (drive.lights & kLightLowBeam) != 0U;
-    s.highBeamOn = (drive.lights & kLightHighBeam) != 0U;
-    s.brakeOn = (drive.lights & kLightBrake) != 0U;
-    const bool hazard = (drive.lights & kLightHazard) != 0U;
+    LightsReport commanded;   // what the core's last command asked for: the vehicle reports no lights of its own (vehicle_state.hpp)
+    uint64_t commandedAtMs = 0U;
+    const bool haveCommanded = sdv::core::readConsistent(region.lights, commanded, commandedAtMs);
+    const uint8_t lights = static_cast<uint8_t>(drive.lights | (fresh(haveCommanded, commandedAtMs, nowMs) ? commanded.lights : 0U));
+    s.lowBeamOn = (lights & kLightLowBeam) != 0U;
+    s.highBeamOn = (lights & kLightHighBeam) != 0U;
+    s.brakeOn = (lights & kLightBrake) != 0U;
+    const bool hazard = (lights & kLightHazard) != 0U;
     const bool blinkNow = ((nowMs / 400U) % 2U) == 0U;
-    s.turnLeft = ((drive.lights & kLightLeftBlinker) != 0U) || (hazard && blinkNow);
-    s.turnRight = ((drive.lights & kLightRightBlinker) != 0U) || (hazard && blinkNow);
+    s.turnLeft = blinkNow && (hazard || ((lights & kLightLeftBlinker) != 0U));   // an indicator blinks as the hazard lights do
+    s.turnRight = blinkNow && (hazard || ((lights & kLightRightBlinker) != 0U));
     s.absOn = (drive.warnings & kWarnAbs) != 0U;
     s.obstacleOn = (drive.warnings & kWarnObstacle) != 0U;
     s.faultOn = (drive.warnings & kWarnFault) != 0U;

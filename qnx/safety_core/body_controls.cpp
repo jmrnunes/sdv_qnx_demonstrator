@@ -42,4 +42,19 @@ void BodyControls::apply(const Region& region, uint64_t nowMs, DriveCommand& com
     command.body = body_;
 }
 
+uint8_t commandedLights(const DriveCommand& command) noexcept
+{
+    constexpr uint8_t kBeamsAndIndicators = kBodyLeftIndicator | kBodyRightIndicator | kBodyLowBeam | kBodyHighBeam;   // the same bits in both layouts
+    constexpr uint8_t kBrakeLamp = 0x10U;
+    constexpr uint8_t kHazard = 0x20U;
+    uint8_t lights = static_cast<uint8_t>(command.body & kBeamsAndIndicators);
+    if (command.brakePct > 0U) {
+        lights = static_cast<uint8_t>(lights | kBrakeLamp);
+    }
+    if ((command.flags & kFlagHazard) != 0U) {
+        lights = static_cast<uint8_t>(lights | kHazard);
+    }
+    return lights;
+}
+
 }  // namespace sdv::core

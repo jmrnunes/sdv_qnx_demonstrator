@@ -203,6 +203,9 @@ int main(int argc, char** argv)
             cruisePort.poll(nowMs, cruise);
             cruise.apply(own, nowMs, decision.mode, assisted, decision.command);
             sdv::core::publish(region->cruise, cruise.report(), nowMs);
+            sdv::core::LightsReport lights;
+            lights.lights = sdv::core::commandedLights(decision.command);   // after every step that may change the command
+            sdv::core::publish(region->lights, lights, nowMs);
             std::array<uint8_t, sdv::link::kMaxWireSize> wire{};
             uint16_t testTag = 0U;
 #ifdef SDV_FAULT_INJECTION

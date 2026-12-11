@@ -321,3 +321,12 @@ Measured on channel 13 with the Pi (`trio_redo_2026-12-10/ch13_latest/`):
   frames missing 0, longest wait 46 ms. The author drove it and found the response good.
 - Open: the gateway counted about 2 USB writes a second dropped for a full buffer ("dropped (USB full)"), so some frames never reach the core (it still saw
   97 %); and its count of frames from the Pi was below what `pi_bridge` wrote in one run. Not explained yet.
+
+## The lights on the cluster (2026-12-11)
+
+The cluster showed no lights: it read them from the truck's frame, whose `lights` byte is 0 (the truck obeys and reports no lights, decided at step G). The safety
+core decides the lights (`body_controls`) and now also publishes what its last command asks for, in a new slot of its region (`lights`, region version 12): the
+indicators and beams from the command's `body` bits, the brake lamp while it brakes, the hazard lights from its flag, in the drive state's light bits. The cluster
+shows the truck's reported lights together with these while the report is fresh (under 1 s): what was commanded, not what was confirmed. Its indicators now blink
+while on, at the hazard lights' 400 ms. `state_dump` prints the commanded lights. Checked by tests (core: the mapping; cluster: shown when fresh, hidden when old,
+the blink) and on the Pi with the image built from this tree; seen right by the author on the cluster.
