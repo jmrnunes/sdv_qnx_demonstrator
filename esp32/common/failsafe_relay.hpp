@@ -4,7 +4,7 @@
  *
  * It drives normally, as the core would with nothing to correct:
  *   - throttle, brake and gear as the driver asks (no throttle while braking, as the core does);
- *   - the steering with the trim added at kTrimAuthorityPct (20 %, Jorge 2026-12-10; the core's is 10 %, decisions A-022);
+ *   - the steering with the trim added at kTrimAuthorityPct (20 %, Jorge 2026-12-10; the core's the same since 2026-12-11, decisions A-022);
  *   - the rear wheels as a set with the front, turned the opposite way: the same angle as the front's from the calibrated table, mirrored;
  *   - the hazard lights from the hazard button;
  *   - lights and horn from the joystick, with the same rules as the core's body controls (qnx/safety_core/body_controls.hpp).
@@ -21,7 +21,7 @@ namespace sdv::esp32 {
 
 class FailsafeRelay {
 public:
-    static constexpr int kTrimAuthorityPct = 20;   // Jorge, 2026-12-10: more than the core's 10 % (qnx/safety_core/control_logic.hpp)
+    static constexpr int kTrimAuthorityPct = 20;   // Jorge, 2026-12-10; the core uses the same since 2026-12-11 (qnx/safety_core/control_logic.hpp)
 
     /* One remote frame in (already decoded: unit 2, type 3, the right length), the drive command out. False (and `command` untouched) if the frame is not
      * the remote's demands. The caller sets counter and timestamp of the frame it sends. */
