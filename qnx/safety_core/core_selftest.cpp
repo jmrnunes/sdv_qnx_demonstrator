@@ -26,6 +26,7 @@
 #include "fault_report.hpp"
 #include "frame_checker.hpp"
 #include "rear_request.hpp"
+#include "hazard_request.hpp"
 #include "rear_steer.hpp"
 #include "injector.hpp"
 #include "relay_rx.hpp"
@@ -1705,6 +1706,41 @@ void testBodyControls()
     check(with(kButtonJoyForward) == kBodyLowBeam, "body: back again, a switch held is no push");
 }
 
+/* The infotainment's hazard button (hazard_request.hpp, body_controls.hpp): the requests the core takes, and the hazard lights while the screen or the remote asks. */
+void testScreenHazard()
+{
+    HazardRequests requests;
+    bool on = false;
+    const bool oldIgnored = !requests.take(hazardWord(7U, true), on);
+    const bool taken = requests.take(hazardWord(8U, true), on) && on;
+    const bool same = !requests.take(hazardWord(8U, true), on);
+    const bool off = requests.take(hazardWord(9U, false), on) && !on;
+    const bool junk = !requests.take(0x00090002U, on) && !requests.take(0x00000001U, on);
+    check(oldIgnored && taken && same && off && junk, "hazard request: what stands when first seen is old; a new number is taken; values other than on or off are not");
+
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    RemoteDemands remote;
+    publish(region.remote, remote, 1000U);
+    BodyControls body;
+    const auto lit = [&](uint8_t flags) {
+        DriveCommand command;
+        command.flags = flags;
+        body.apply(region, 1010U, command);
+        return (commandedLights(command) & 0x20U) != 0U;
+    };
+    const bool dark = !lit(0U);
+    body.askHazard(true);
+    const bool screen = lit(0U);
+    body.askHazard(false);
+    check(dark && screen && !lit(0U) && lit(kFlagHazard), "hazard lights: lit while the screen asks, out when it asks off; the remote's switch (the command's flag) still lights them");
+    body.askHazard(true);
+    DriveCommand lost;
+    body.apply(region, 1000U + kStaleAfterMs + 1U, lost);
+    check((lost.flags & kFlagHazard) != 0U, "hazard lights: the screen's request holds with the remote lost");
+}
+
 /* Cruise control: a vehicle that follows its throttle as the simulated one does, and what is around it. */
 struct CruiseBench {
     Cruise cruise{};
@@ -1902,6 +1938,7 @@ int main()
 {
     testSafetyFunctions();
     testBodyControls();
+    testScreenHazard();
     testCommandedLights();
     testRearLink();
     testRearApplied();

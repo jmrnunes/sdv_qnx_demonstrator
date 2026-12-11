@@ -1,6 +1,6 @@
 /* What of the safety core's data Linux is given (C++17, no operating system calls, so the laptop test uses it): the vehicle's motion, for the attitude screen,
  * its speed and cruise control as the core reports it, and for the rear steering the gear, the front angle the core commands for the driver's steering, the
- * counter of the newest motion sample and the core's report of the rear; nothing else. vehicle_view.cpp copies it into the guest's region (tests/shm_vehicle.h).
+ * counter of the newest motion sample and the core's report of the rear, and the lights the core commands (for the hazard button); nothing else. vehicle_view.cpp copies it into the guest's region (tests/shm_vehicle.h).
  *
  * The front angle is computed here from the remote's demand, as the core makes its command of it, rather than taken from the angle the vehicle reports: the
  * vehicle does not measure that angle, it converts the command it received with its steering table, and it reports it a frame and a radio trip later. Taken

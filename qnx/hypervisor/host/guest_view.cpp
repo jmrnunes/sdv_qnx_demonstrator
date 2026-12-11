@@ -59,6 +59,9 @@ void updateGuestView(const sdv::core::Region* core, uint64_t nowMs, shm_vehicle&
     if ((core == nullptr) || !sdv::core::readConsistent(core->rear, rear, rearAtMs) || (nowMs < rearAtMs) || ((nowMs - rearAtMs) > kViewStaleMs)) {
         rear = sdv::core::RearSteerReport{};
     }
+    sdv::core::LightsReport lights;
+    uint64_t lightsAtMs = 0U;
+    const bool lit = (core != nullptr) && sdv::core::readConsistent(core->lights, lights, lightsAtMs) && (nowMs >= lightsAtMs) && ((nowMs - lightsAtMs) <= kViewStaleMs);
     const uint32_t sequence = view.sequence | 1U;   // odd from here: also if a writer before this one was ended halfway
     view.sequence = sequence;
     std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -81,6 +84,8 @@ void updateGuestView(const sdv::core::Region* core, uint64_t nowMs, shm_vehicle&
     view.rear_applying = rear.applying;
     view.rear_applied_deci_deg = rear.appliedDeciDeg;
     view.rear_age_ms = rear.ageLastMs;
+    view.lights_valid = lit ? 1U : 0U;
+    view.lights = lit ? lights.lights : 0U;
     view.beat = view.beat + 1U;
     std::atomic_thread_fence(std::memory_order_seq_cst);
     view.sequence = sequence + 1U;

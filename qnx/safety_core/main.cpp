@@ -29,6 +29,7 @@
 #include "calibration_values.hpp"
 #include "control_logic.hpp"
 #include "cruise_port.hpp"
+#include "hazard_port.hpp"
 #include "rear_port.hpp"
 #include "rear_steer.hpp"
 #include "speed_shown.hpp"
@@ -155,6 +156,7 @@ int main(int argc, char** argv)
     sdv::core::SafetyCore core(own, *region);
     sdv::core::Assist assist;
     sdv::core::BodyControls body;
+    sdv::core::HazardPort hazardPort;   // the infotainment's hazard button
     sdv::core::CruiseControl cruise;
     sdv::core::SpeedShown shownSpeed;   // the averaged speed for the cluster, computed as cruise control and emergency braking compute theirs
     sdv::core::CruisePort cruisePort;
@@ -211,6 +213,7 @@ int main(int argc, char** argv)
             const int16_t rearAngle = rear.step(nowMs, decision.mode == sdv::core::CommandMode::Normal);
             sdv::core::publish(region->rear, rear.report(), nowMs);
             assist.apply(own, nowMs, rearAngle, decision.command);   // the stability control may override the rear angle
+            hazardPort.poll(nowMs, body);
             body.apply(own, nowMs, decision.command);
             const sdv::core::AssistReport assisted = assist.report(decision.command);
             sdv::core::publish(region->assist, assisted, nowMs);

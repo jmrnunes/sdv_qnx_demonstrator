@@ -5,6 +5,9 @@ namespace sdv::core {
 
 void BodyControls::apply(const Region& region, uint64_t nowMs, DriveCommand& command) noexcept
 {
+    if (screenHazard_) {
+        command.flags = static_cast<uint8_t>(command.flags | kFlagHazard);   // the screen's button, with the remote's switch and the safe state
+    }
     RemoteDemands remote;
     uint64_t atMs = 0U;
     const bool current = readConsistent(region.remote, remote, atMs) && (nowMs >= atMs) && ((nowMs - atMs) <= kStaleAfterMs);

@@ -45,6 +45,8 @@ AttitudeData VehicleReader::read(double now) noexcept
     rear.applying = region_.rear_applying != 0U;
     rear.appliedDeciDeg = region_.rear_applied_deci_deg;
     rear.ageMs = region_.rear_age_ms;
+    const bool lightsValid = region_.lights_valid != 0U;
+    const std::uint32_t lights = region_.lights;
     std::atomic_thread_fence(std::memory_order_seq_cst);
     if (((before & 1U) == 0U) && (region_.sequence == before) && (beat != beat_)) {   // a whole update, and a new one
         beat_ = beat;
@@ -52,6 +54,8 @@ AttitudeData VehicleReader::read(double now) noexcept
         heard_ = true;
         cruise_ = cruise;
         rear_ = rear;
+        lights_ = lightsValid;
+        lightsBits_ = lights;
         last_ = AttitudeData{};
         last_.source = (valid != 0U) ? AttitudeSource::Vehicle : AttitudeSource::NoData;
         if (valid != 0U) {
@@ -63,9 +67,11 @@ AttitudeData VehicleReader::read(double now) noexcept
     }
     cruiseNow_ = cruise_;
     rearNow_ = rear_;
+    lightsNow_ = lights_;
     if (!heard_ || ((now - beatAt_) > kSilentS)) {
         cruiseNow_ = CruiseData{};
         rearNow_ = RearData{};
+        lightsNow_ = false;
         AttitudeData none;
         none.source = AttitudeSource::NoData;
         return none;

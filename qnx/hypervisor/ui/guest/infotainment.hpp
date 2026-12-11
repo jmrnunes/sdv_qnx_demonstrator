@@ -8,10 +8,13 @@
  * The class owns the applications and the state of the shell, handles the touch events and draws. No operating-system calls, so the
  * same code runs in the Linux guest and in the self test on the laptop. drawBackground() draws what never changes (once, slow, smooth
  * edges); draw() draws the rest on a copy of it every frame. The pictograms are drawn for this project (placeholders until chosen
- * icons are supplied); the hazard button only shows its state, it sends nothing anywhere (S09). */
+ * icons are supplied). The hazard button asks the safety core for the hazard lights (since 2026-12-11; S09 had it only show its state): a press asks for the
+ * opposite of what is shown, and what is shown is what the core commands (the remote's switch and the safe state included) while that is current, the button's
+ * own state otherwise. */
 #ifndef SDV_GUEST_INFOTAINMENT_HPP
 #define SDV_GUEST_INFOTAINMENT_HPP
 #include <array>
+#include <cstdint>
 
 #include "application.hpp"
 #include "attitude.hpp"
@@ -64,13 +67,21 @@ public:
     /* Set-up for the program start and for the self test. */
     void setVolume(double newVolume) noexcept { volume_ = newVolume; }
     void setHazard(bool on) noexcept { hazardOn_ = on; }
+    /* The lights the core commands, from the host (`current` false: not known, the button shows its own state). */
+    void setHazardLit(bool current, bool lit) noexcept
+    {
+        hazardKnown_ = current;
+        hazardLit_ = lit;
+    }
+    /* A request of the button to hand to the host (tests/shm_vehicle.h, `hazard_request`): true once per press. */
+    bool takeHazardRequest(std::uint32_t& word) noexcept;
     void setTime(double seconds) noexcept { time_ = seconds; }
     void show(int app) noexcept { current_ = app; }              // -1 = the home screen
     void setOpen(int app, bool isOpened) noexcept { open_[static_cast<std::size_t>(app)] = isOpened; }
     void setSwitcher(bool on) noexcept { switcher_ = on; }
     int current() const noexcept { return current_; }
     bool switcherShown() const noexcept { return switcher_; }
-    bool hazardOn() const noexcept { return hazardOn_; }
+    bool hazardOn() const noexcept { return hazardKnown_ ? hazardLit_ : hazardOn_; }   // as shown
     bool isOpen(int app) const noexcept { return open_[static_cast<std::size_t>(app)]; }
     MusicApp& music() noexcept { return music_; }
     AttitudeApp& attitude() noexcept { return attitude_; }
@@ -123,7 +134,12 @@ private:
     std::array<bool, kAppCount> open_{};    // running (listed under "open applications")
     bool switcher_{false};                  // the list of open applications is shown
     double volume_{0.5};                    // 0..1, the knob
-    bool hazardOn_{false};                  // shown only; nothing is sent
+    bool hazardOn_{false};                  // what the button last asked for
+    bool hazardKnown_{false};               // the core's commanded lights are current
+    bool hazardLit_{false};                 // and they include the hazard lights
+    std::uint32_t hazardNumber_{0U};        // of the button's requests, 1 and up
+    std::uint32_t hazardWord_{0U};
+    bool hazardWaiting_{false};
     Drag drag_{Drag::None};
 };
 

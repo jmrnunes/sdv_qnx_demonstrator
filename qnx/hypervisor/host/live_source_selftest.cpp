@@ -14,8 +14,10 @@
 #include "../ui/guest/cruise_app.hpp"
 #include "../ui/guest/vehicle_reader.hpp"
 #include "cruise_proposals.hpp"
+#include "hazard_proposals.hpp"
 #include "rear_proposals.hpp"
 #include "../../safety_core/control_logic.hpp"
+#include "../../safety_core/hazard_request.hpp"
 #include "../../safety_core/rear_request.hpp"
 #include "guest_view.hpp"
 #include "live_source.hpp"
@@ -315,6 +317,37 @@ void testRearView()
           "rear request: only a new one within the rear's range is passed on, numbered by the host, at most one every 20 ms");
 }
 
+/* The hazard button, both ways: the lights the core commands reach the guest, and its request goes to the core checked (hazard_proposals.hpp). */
+void testHazardView()
+{
+    Region& region = filled(1000U, 0U, 0U, 0U);
+    LightsReport commanded;
+    commanded.lights = 0x20U;
+    publish(region.lights, commanded, 1000U);
+    shm_vehicle view{};
+    sdv::ui::VehicleReader reader(view);
+    sdv::host::updateGuestView(&region, 1010U, view);
+    static_cast<void>(reader.read(0.1));
+    const bool shown = reader.lightsKnown() && reader.hazardLit();
+    sdv::host::updateGuestView(&region, 1000U + sdv::host::kViewStaleMs + 1U, view);
+    static_cast<void>(reader.read(0.2));
+    check(shown && !reader.lightsKnown() && !reader.hazardLit(), "hazard view: the commanded hazard lights reach the guest; an old report is not known");
+
+    sdv::host::HazardRequestFilter filter;
+    std::uint32_t word = 0U;
+    reader.askHazard(0x00010001U);
+    const bool oldIgnored = !filter.take(view.hazard_request, 100U, word);
+    reader.askHazard(0x00020001U);
+    const bool on = filter.take(view.hazard_request, 200U, word) && (word == sdv::core::hazardWord(1U, true));
+    reader.askHazard(0x00030000U);
+    const bool tooSoon = !filter.take(view.hazard_request, 300U, word) && filter.take(view.hazard_request, 400U, word) && (word == sdv::core::hazardWord(2U, false));
+    reader.askHazard(0x00040005U);
+    const bool junk = !filter.take(view.hazard_request, 700U, word);
+    reader.askHazard(0x00000001U);
+    check(oldIgnored && on && tooSoon && junk && !filter.take(view.hazard_request, 1000U, word),
+          "hazard request: only a new, numbered on or off is passed on, numbered by the host, at most five a second");
+}
+
 /* The reader and a region that is not there yet, on the real shared memory of the machine that runs the test. */
 /* The vehicle reports no lights (its frame's are 0): the cluster shows those the core's last command asked for, while that report is fresh. */
 void testCommandedLights()
@@ -450,6 +483,7 @@ int main()
     testVehicleReader();
     testCommandedFront();
     testRearView();
+    testHazardView();
     testCommandedLights();
     testAttach();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");

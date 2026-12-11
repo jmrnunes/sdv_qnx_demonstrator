@@ -4,7 +4,7 @@
  *   selftest out.ppm [scene]
  * Scenes: 0 home, 1 music playing (list with the real track as first entry, bars from a made-up test spectrum), 2 music scrolled, 3 open-applications list, 4 attitude application, 5 touch sequence (music, scroll, tap,
  * knob, hazard, open applications, back), 17 to 19 cruise control (home screen while on, its view counting a new speed, downhill), 20 and 21 rear steering
- * (on in P, applied; in D at 30 km/h, settings greyed), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch, 13 closing the music card stops the music, 14 music with the real track selected. */
+ * (on in P, applied; in D at 30 km/h, settings greyed), 22 the hazard button through the core (checks: prints PASS or FAIL, exits 1 on a failure), 6 to 11 attitude (aircraft calm, yellow, red; raw calm, yellow, red), 12 attitude mode switch by touch, 13 closing the music card stops the music, 14 music with the real track selected. */
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -261,6 +261,25 @@ int main(int argc, char** argv)
         s.rear().tick(0.0, 0.033);
         std::cerr << "rear steering: on " << s.rear().on() << " share " << s.rear().sharePct() << " % applied " << rear.appliedDeciDeg << '\n';
     }
+    bool hazardFailed = false;
+    if (scene == 22) {   // the hazard button: a press asks for the opposite of what is shown, and what is shown is what the core commands while known
+        std::uint32_t word = 0U;
+        const auto checkHazard = [&](bool good, const char* what) {
+            std::cerr << (good ? "PASS  " : "FAIL  ") << what << '\n';
+            hazardFailed = hazardFailed || !good;
+        };
+        checkHazard(!s.takeHazardRequest(word) && !s.hazardOn(), "hazard: nothing asked before a press");
+        press(s, 60, sdv::ui::kHazardCy);
+        checkHazard(s.takeHazardRequest(word) && (word == 0x00010001U) && !s.takeHazardRequest(word), "hazard: a press asks for on, once, numbered 1");
+        checkHazard(s.hazardOn(), "hazard: without the core's lights known it shows its own state");
+        s.setHazardLit(true, false);
+        checkHazard(!s.hazardOn(), "hazard: with the core's lights known it shows what the core commands (here: not lit)");
+        press(s, 60, sdv::ui::kHazardCy);
+        checkHazard(s.takeHazardRequest(word) && (word == 0x00020001U), "hazard: a press asks for the opposite of what is shown");
+        s.setHazardLit(true, true);
+        press(s, 60, sdv::ui::kHazardCy);
+        checkHazard(s.takeHazardRequest(word) && (word == 0x00030000U) && s.hazardOn(), "hazard: lit by the core, a press asks for off; shown lit until the core lets go");
+    }
     if (scene == 14) {   // the real track is selected and plays
         s.show(kMusic);
         s.setOpen(kMusic, true);
@@ -276,5 +295,5 @@ int main(int argc, char** argv)
         const char rgbBytes[3] = {static_cast<char>((p >> 16U) & 255U), static_cast<char>((p >> 8U) & 255U), static_cast<char>(p & 255U)};
         out.write(rgbBytes, 3);
     }
-    return out.good() ? 0 : 1;
+    return (out.good() && !hazardFailed) ? 0 : 1;
 }

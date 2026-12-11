@@ -1,4 +1,4 @@
-/* The vehicle's motion, speed and cruise control as the host gives them to this guest (tests/shm_vehicle.h; C++17, no operating system calls, so the laptop test uses it too), turned into
+/* The vehicle's motion, speed, cruise control, rear steering and commanded lights as the host gives them to this guest (tests/shm_vehicle.h; C++17, no operating system calls, so the laptop test uses it too), turned into
  * what the attitude screen shows. */
 #ifndef SDV_GUEST_VEHICLE_READER_HPP
 #define SDV_GUEST_VEHICLE_READER_HPP
@@ -24,6 +24,11 @@ public:
     const CruiseData& cruise() const noexcept { return cruiseNow_; }
     /* What the rear steering needs, as of the last read(). */
     const RearData& rear() const noexcept { return rearNow_; }
+    /* The lights the core commands, as of the last read(): known (current), and whether they include the hazard lights. */
+    bool lightsKnown() const noexcept { return lightsNow_; }
+    bool hazardLit() const noexcept { return lightsNow_ && ((lightsBits_ & kHazardLight) != 0U); }
+    /* Hands the hazard button's request to the host (Infotainment::takeHazardRequest). */
+    void askHazard(std::uint32_t word) noexcept { region_.hazard_request = word; }
     /* Hands a proposal about cruise control to the host. */
     void propose(std::uint32_t word) noexcept { region_.cruise_request = word; }
     /* Hands the host the rear angle (0.1 degree, positive left) computed from the motion sample numbered `motionCounter`: one word (shm_vehicle.h). */
@@ -39,6 +44,10 @@ private:
     CruiseData cruiseNow_{};
     RearData rear_{};
     RearData rearNow_{};
+    static constexpr std::uint32_t kHazardLight = 0x20U;   // LightsReport (qnx/safety_core/vehicle_state.hpp)
+    std::uint32_t lightsBits_{0U};
+    bool lights_{false};      // as of the last whole update
+    bool lightsNow_{false};   // and the host still writing
     std::uint32_t beat_{0U};
     double beatAt_{0.0};
     bool heard_{false};
