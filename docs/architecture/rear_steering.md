@@ -95,7 +95,20 @@ On the stand the rear followed the front with a delay that could be seen; turned
 delay at the wheels was not measured. Two changes, each committed on its own so that each can be measured:
 
 - **A** (129a008): `vehicle_view` every 5 ms instead of 33 ms; a value waited up to 33 ms there each way.
-- **C**: the front angle the guest computes from is the one the core commands for the driver's steering (section 3, step 2), not the angle the truck reports
+- **C** (d17d671): the front angle the guest computes from is the one the core commands for the driver's steering (section 3, step 2), not the angle the truck reports
   a frame and a radio trip later; the guest answers a change of it at once.
 
 Not done: **B**, computing the rear angle in the guest outside its drawing loop (30 frames a second), which would save up to one frame more.
+
+**Measured on the Pi, 2026-12-11**, truck in P on the stand, the author steering back and forth for 90 s with the application on. A read-only probe read the
+core's region every 5 ms; the delay is the shift that best lines up the rear angle the core applies with the remote's steering as the core received it
+(cross-correlation, 1 ms steps, on the core's publication times). The front's command leaves with the steering at once; the rear's follows by:
+
+| | before (c04bc8b) | after A and C (d17d671) |
+|---|---|---|
+| rear angle in the command, behind the steering | 121 ms | 30 ms |
+| for comparison: the front angle the truck reports, behind the steering | 59 ms | 60 ms |
+| core: request age, mean (worst) | 64 ms (92) | 35 ms (91) |
+
+The author: "Now, it looks perfect!" Requests the core did not see rose to about 1 % (30 of 2705): the host now passes up to 50 a second and the core
+reads the newest once per command, so some are replaced before it reads them; it only needs the newest.
