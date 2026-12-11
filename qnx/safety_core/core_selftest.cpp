@@ -1492,6 +1492,57 @@ void testRearLink()
     check(rear.take(rearWord(1U, 0, 109U), 6000U) && (rear.report().gaps == 0xFFFFU - 45U + 2U), "rear: the host's numbers wrap from 0xFFFF to 1");
 }
 
+/* The smoothed speed (speed_filter.hpp) and emergency braking on it, with the jumps the vehicle reported on the stand on 2026-12-11. */
+void testSpeedFilter()
+{
+    SpeedFilter filter;
+    const float first = filter.step(true, 7.5F, 1000U);
+    float peak = 0.0F;
+    for (uint64_t t = 1030U; t <= 1300U; t += 30U) {   // 27 km/h, one frame of 60.6 km/h
+        peak = std::max(peak, filter.step(true, (t == 1090U) ? (60.6F / 3.6F) : 7.5F, t));
+    }
+    check((first == 7.5F) && ((peak * 3.6F) < 31.0F), "speed: it starts from the first reading, and a single reading of 60.6 km/h moves 27 km/h by less than 4");
+    float steady = 0.0F;
+    for (uint64_t t = 1330U; t <= 3000U; t += 30U) {
+        steady = filter.step(true, 10.0F, t);
+    }
+    check(std::fabs(steady - 10.0F) < 0.01F, "speed: a steady reading is reached");
+    check((filter.step(false, 3.0F, 3030U) == 3.0F) && (filter.step(true, 20.0F, 3060U) == 20.0F), "speed: a reading that is not current passes as it is, and the filter starts again");
+
+    // emergency braking, a standing obstacle 17.2 m ahead (on the stand, 1.43 m of the truck): two frames at 60.6 km/h among 27 km/h do not warn; 60 km/h held does
+    const auto run = [](bool jumpOnly) {
+        static Region region;
+        new (&region) Region();
+        initialise(region);
+        Assist assist;
+        bool warned = false;
+        for (uint32_t k = 0U; k < 40U; ++k) {
+            const uint64_t nowMs = 1000U + (30U * k);
+            const bool high = jumpOnly ? ((k == 20U) || (k == 21U)) : (k >= 20U);
+            VehicleState v;
+            v.counter = k + 1U;
+            v.timestampMs = static_cast<uint32_t>(nowMs);
+            v.cornerMm = {17200U, 18400U, 60000U, 60000U};
+            v.speedMmPerS = high ? 16833U : 7500U;
+            v.flags = 1U;
+            publish(region.vehicle, v, nowMs);
+            DriveState d;
+            d.gear = 'D';
+            publish(region.drive, d, nowMs);
+            RemoteDemands r;
+            r.throttlePct = 20U;
+            r.gearRequest = 'D';
+            publish(region.remote, r, nowMs);
+            DriveCommand command;
+            assist.apply(region, nowMs, 0, command);
+            const AssistReport report = assist.report(command);
+            warned = warned || (report.emergencyWarning != 0U) || (report.emergencyBraking != 0U);
+        }
+        return warned;
+    };
+    check(!run(true) && run(false), "emergency braking: two readings of 60.6 km/h do not warn of an obstacle 17.2 m ahead; 60 km/h held does");
+}
+
 /* The rear-steering mode's angle as the core applies it (rear_steer.hpp): as asked while recent, back to the centre otherwise. Steps 20 ms apart. */
 void testRearApplied()
 {
@@ -1765,6 +1816,7 @@ int main()
     testCommandedLights();
     testRearLink();
     testRearApplied();
+    testSpeedFilter();
     testCruiseHold();
     testCruiseEnds();
     testCruiseAdapts();

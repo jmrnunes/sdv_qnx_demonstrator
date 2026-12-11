@@ -8,8 +8,8 @@
 
 namespace sdv::calibration {
 
-constexpr std::uint32_t kParameterCount = 70U;
-constexpr std::uint32_t kGuessCount = 66U;   // parameters not measured yet
+constexpr std::uint32_t kParameterCount = 71U;
+constexpr std::uint32_t kGuessCount = 67U;   // parameters not measured yet
 
 /* The vehicle at full size: the model's measurements times the scale. */
 constexpr float kVehicleWheelbaseM = 4.2F;
@@ -21,6 +21,7 @@ constexpr float kModelTrackWidthM = 0.23F;   // m, measured
 constexpr float kSteeringRearMaxDeg = 15.0F;   // deg, guess
 constexpr float kSteeringResponseS = 0.1F;   // s, guess
 constexpr float kBrakeFullDecelMps2 = 24.0F;   // m/s2, guess
+constexpr float kSpeedFilterS = 0.3F;   // s, guess
 constexpr float kAebReactionS = 0.3F;   // s, guess
 constexpr float kAebMarginM = 1.2F;   // m, guess
 constexpr std::uint32_t kAebConfirmSamples = 2U;   // -, guess

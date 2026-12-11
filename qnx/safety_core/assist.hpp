@@ -7,6 +7,7 @@
 
 #include "control_logic.hpp"
 #include "emergency_brake.hpp"
+#include "speed_filter.hpp"
 #include "stability.hpp"
 #include "vehicle_state.hpp"
 
@@ -28,6 +29,7 @@ public:
 private:
     EmergencyBrake brake_{};
     Stability stability_{};
+    SpeedFilter brakeSpeed_{};   // emergency braking acts on the smoothed speed; the stability control on the readings
     bool aboutToBrake_ = false;
 };
 

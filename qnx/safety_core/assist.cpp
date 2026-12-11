@@ -93,6 +93,7 @@ void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeci
 {
     Inputs in = readInputs(region, nowMs);
     in.stability.requestedRearDeciDeg = rearRequestDeciDeg;
+    in.brake.speedMps = brakeSpeed_.step(in.brake.dataValid, in.brake.speedMps, nowMs);
     const StabilityOutput stability = stability_.step(in.stability);
     const BrakeOutput brake = brake_.step(in.brake);
     aboutToBrake_ = brake.warning;

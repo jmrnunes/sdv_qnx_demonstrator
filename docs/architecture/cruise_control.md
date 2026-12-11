@@ -87,3 +87,22 @@ The Pi from its card (development build), the bench vehicle (speed from the mode
   The author says the sensors' near readings seen in these checks were their own doing.
 - Not tried: following a slower object on purpose, uphill and downhill, the lights on the vehicle's board, listening to anything.
 
+
+## 7. On the truck, on the stand (2026-12-11)
+
+The Pi from its card (image of the branch `rear_steering`, d17d671), the truck on the stand, the wheels free. Cruise control engaged 4 times and ended within a
+second each time: 3 times by emergency braking's warning, once by the stability control (the core's region, read once a second, 10 minutes:
+`cruise_stand_2026-12-11.txt` in the author's working files).
+
+- **The speed the truck reports jumps at a steady throttle:** at 22 % of throttle, 26.8, 27.4, 60.6 and 22.0 km/h a second apart (full-size). The author: on
+  the ground too it is not steady to the digit.
+- On the stand something stood about 1.45 m before the front sensors (17.2 m full-size); emergency braking warns of it from about 38 km/h, and the jumps went
+  past that.
+- Engaged at 24 km/h, cruise control starts the throttle at speed x `cruise.throttle_per_kmh` (1.54 % per km/h, a guess): 37 %; the author held about 19 % for
+  that speed. Not changed yet: for the author to decide.
+
+**Changed (branch `cruise_speed_filter`, decided by the author):** cruise control and emergency braking act on the speed smoothed by a first-order low pass,
+`speed.filter_s` 0.3 s (a guess; `qnx/safety_core/speed_filter.hpp`). A single reading of 60.6 km/h among 27 km/h now moves it by less than 4 km/h; two
+readings of 60.6 km/h no longer warn of an obstacle 17.2 m ahead, and 60 km/h held still does (core self test; both fail with the filter off). The stability
+control keeps the readings as they come, as it judges a locked or spinning wheel by them. Emergency braking now sees a change of speed about 0.3 s later.
+Not yet tried on the truck.
