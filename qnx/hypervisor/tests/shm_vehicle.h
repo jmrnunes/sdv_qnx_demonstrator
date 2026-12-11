@@ -37,8 +37,8 @@ struct shm_vehicle {
     volatile uint32_t cruise_request;  /* guest: SHM_CRUISE_..., see above; 0: nothing proposed */
     /* Rear steering (docs/architecture/rear_steering.md). */
     volatile uint32_t gear;            /* host: the vehicle's gear, 'P' 'R' 'N' 'D'; 0 while the drive state is not current */
-    volatile int32_t front_deci_deg;   /* host: the front angle the vehicle reports it has applied, 0.1 degree, positive left (with the motion data) */
-    volatile uint32_t motion_counter;  /* host: the vehicle's counter of the motion sample `front_deci_deg` came from; 0 while it is not current */
+    volatile int32_t front_deci_deg;   /* host: the front angle the core commands for the driver's steering, 0.1 degree, positive left (guest_view.hpp) */
+    volatile uint32_t motion_counter;  /* host: the vehicle's counter of its newest motion sample; 0 while it or the driver's steering is not current */
     volatile uint32_t rear_applying;   /* host: the safety core's report (qnx/safety_core/vehicle_state.hpp, RearSteerReport): 1 while it applies the angle asked for */
     volatile int32_t rear_applied_deci_deg;
     volatile uint32_t rear_age_ms;     /* host: the last round trip the core measured, from the motion sample to the angle reaching it */

@@ -3,6 +3,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
@@ -14,6 +15,7 @@
 #include "../ui/guest/vehicle_reader.hpp"
 #include "cruise_proposals.hpp"
 #include "rear_proposals.hpp"
+#include "../../safety_core/control_logic.hpp"
 #include "../../safety_core/rear_request.hpp"
 #include "guest_view.hpp"
 #include "live_source.hpp"
@@ -238,6 +240,42 @@ void testVehicleReader()
 }
 
 /* Rear steering, both ways: what the guest is given, and its request on the way to the safety core (rear_proposals.hpp, safety_core/rear_request.hpp). */
+/* The front angle the guest is given is the one the core commands: the same steering with the trim as decide(), through the steering table. */
+void testCommandedFront()
+{
+    static Region region;
+    new (&region) Region();
+    initialise(region);
+    DecisionMemory memory;
+    bool same = true;
+    uint64_t nowMs = 1000U;
+    for (int trim = -100; trim <= 100; trim += 25) {
+        for (int steering = -100; steering <= 100; steering += 7) {
+            RemoteDemands remote;
+            remote.steeringPct = static_cast<int8_t>(steering);
+            remote.trimPct = static_cast<int8_t>(trim);
+            Decision decision;
+            for (int n = 0; n < 50; ++n) {   // long enough for a source the core has just heard to be trusted
+                nowMs += 30U;
+                publish(region.remote, remote, nowMs);
+                publish(region.vehicle, VehicleState{}, nowMs);
+                publish(region.drive, DriveState{}, nowMs);
+                decision = decide(region, nowMs, memory);
+            }
+            same = same && (decision.mode == CommandMode::Normal) && (decision.command.steeringPct == sdv::host::commandedSteeringPct(remote));
+        }
+    }
+    check(same, "rear view: the steering with the trim is the core's command, over the whole range of steering and trim");
+    const auto& table = sdv::calibration::kSteeringWheelTable;
+    bool points = true;
+    for (const auto& point : table) {
+        points = points && (sdv::host::frontDeciDeg(static_cast<int8_t>(point.wheelPct)) == static_cast<int16_t>(std::lround(point.angleDeg * 10.0F)));
+    }
+    const int16_t between = sdv::host::frontDeciDeg(static_cast<int8_t>((table[3].wheelPct + table[4].wheelPct) / 2.0F));
+    check(points && (sdv::host::frontDeciDeg(-100) == kRearRequestMaxDeciDeg) && (2 * between == static_cast<int16_t>(std::lround((table[3].angleDeg + table[4].angleDeg) * 10.0F))),
+          "rear view: the front angle is the steering table's, at its points and between them; full left is the largest angle");
+}
+
 void testRearView()
 {
     Region& region = filled(1000U, 0U, 0U, 0U);   // gear D
@@ -254,8 +292,9 @@ void testRearView()
     sdv::host::updateGuestView(&region, 1010U, view);
     static_cast<void>(reader.read(0.1));
     const sdv::ui::RearData& rear = reader.rear();
-    check(rear.current && (rear.gear == 'D') && (rear.frontDeciDeg == -87) && (rear.motionCounter == 0x12345U) && (rear.ageMs == 61U) && !rear.applying,
-          "rear view: the gear, the front angle with its sample's counter and the core's report reach the guest");
+    check(rear.current && (rear.gear == 'D') && (rear.frontDeciDeg == sdv::host::frontDeciDeg(-20)) && (rear.frontDeciDeg > 0) && (rear.motionCounter == 0x12345U) &&
+              (rear.ageMs == 61U) && !rear.applying,
+          "rear view: the gear, the front angle commanded for the driver's steering (20 % left), the newest sample's counter and the core's report reach the guest");
     sdv::host::updateGuestView(&region, 1000U + sdv::host::kViewStaleMs + 1U, view);
     static_cast<void>(reader.read(0.2));
     check(!reader.rear().current && (reader.rear().gear == 0U), "rear view: old data is not current");
@@ -395,6 +434,7 @@ int main()
     testCruise();
     testGuestView();
     testVehicleReader();
+    testCommandedFront();
     testRearView();
     testCommandedLights();
     testAttach();

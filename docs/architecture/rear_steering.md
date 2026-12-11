@@ -23,9 +23,14 @@ the infotainment applied, so that it does not take that steering for oversteer.
 
 ## 3. The way from Linux to the wheels
 
-1. The truck's motion frame (front angle, counter) reaches the core, which publishes it in its region.
-2. `vehicle_view` on the host copies the front angle, its frame's counter and the gear into the guest's region every 5 ms (it was 33 ms until 2026-12-11; `tests/shm_vehicle.h`).
-3. The guest computes the rear angle and writes one 32-bit word: the lower 16 bits of the motion counter it used, and the angle in 0.1 degree.
+1. The remote's steering reaches the core, which publishes it in its region and makes the front's command of it; the truck's motion frames (with their
+   counter) reach the core too.
+2. `vehicle_view` on the host computes the front angle the core commands for that steering (the same trim rule as the core, then the calibration's steering
+   table, as the truck converts it; `host/guest_view.hpp`) and copies it, the newest motion sample's counter and the gear into the guest's region every 5 ms
+   (it was 33 ms until 2026-12-11; `tests/shm_vehicle.h`). Until 2026-12-11 the guest was given the front angle the truck reports instead; the truck does not
+   measure it, it converts the command it received and reports it a frame and a radio trip later, so the rear lagged the front by those too.
+3. The guest computes the rear angle and writes one 32-bit word: the lower 16 bits of the motion counter it goes with, and the angle in 0.1 degree. It
+   answers every new sample and every change of the front angle.
 4. `vehicle_view` passes on a new word whose angle is within the rear's range (the front wheels' largest angle, 21.7 degrees), numbered by the host, at most one
    every 20 ms, into the object `/sdv_rear_request` (`qnx/safety_core/rear_request.hpp`).
 5. The core reads it every command cycle (`rear_port`, `rear_steer`) and puts the angle into the drive command's rear angle; the truck turns it into the rear servo
@@ -73,7 +78,8 @@ its "vehicle stale" mode in 155 of 305 seconds; in run 2, with the same image, n
   is the slider, 33 to 100 %. In reverse the speed's size is used, as the host gives it (the law then also steers the rear opposite).
 - **The damper:** a first-order low pass with a time constant of 0.5 s (a guess) on the speed, run every frame (30 a second). After a loss of the speed it
   starts again from the first speed heard, not from 0, so that a return of the data at speed cannot ask for full opposite steering.
-- **When it sends:** while switched on, once for every new motion sample (about 28 a second, section 4), after the speed has been heard. Switched off, or
+- **When it sends:** while switched on, for every new motion sample (about 28 a second, section 4) and every change of the front angle, after the speed
+  has been heard. Switched off, or
   without data, it sends nothing, and the core brings the rear back to the centre (section 5).
 - **Only in P:** the switch and the slider react only while the vehicle reports P; otherwise they are greyed and the screen says so. Switched on, it keeps
   working when the gear leaves P.
@@ -81,3 +87,15 @@ its "vehicle stale" mode in 155 of 305 seconds; in run 2, with the same image, n
   the damped speed, how much of the setting the speed leaves, and the core's round trip.
 - **Tests:** `rear_selftest` (built by `build_guest.sh`): the law at 0, 20, 25, 32.5, 40 and 50 km/h and the share's limits; the settings only in P; one
   request per sample; the damper on a jump of the speed and after a loss. `infotainment_selftest` scenes 20 and 21 draw the view in P and in D.
+
+## 7. The rear's delay behind the front (2026-12-11)
+
+On the stand the rear followed the front with a delay that could be seen; turned slowly it hardly shows, and the author found it usable for the demonstration
+(commit c04bc8b, on the card). Measured then: the request reaches the core 64 ms (mean, 92 at worst) after the motion sample it was computed from; the full
+delay at the wheels was not measured. Two changes, each committed on its own so that each can be measured:
+
+- **A** (129a008): `vehicle_view` every 5 ms instead of 33 ms; a value waited up to 33 ms there each way.
+- **C**: the front angle the guest computes from is the one the core commands for the driver's steering (section 3, step 2), not the angle the truck reports
+  a frame and a radio trip later; the guest answers a change of it at once.
+
+Not done: **B**, computing the rear angle in the guest outside its drawing loop (30 frames a second), which would save up to one frame more.

@@ -1,6 +1,7 @@
 /* The infotainment's rear-steering mode (docs/architecture/rear_steering.md; C++17, no operating system calls, so the laptop tests use it). In the bar of
  * applications. While it is switched on, it answers every new motion sample of the vehicle with a rear angle computed by the law below; the safety core
- * applies it as asked, and its stability control overrides it while it corrects (qnx/safety_core/rear_steer.hpp). Switched off, it sends nothing and the core
+ * applies it as asked, and its stability control overrides it while it corrects (qnx/safety_core/rear_steer.hpp). It also answers every change of the front
+ * angle at once, so that the rear follows the steering without waiting for the next sample. Switched off, it sends nothing and the core
  * brings the rear back to the centre. The switch and the slider can be changed only in P.
  *
  * The law (decided by the author, 2026-12-11), speeds full-size as the core gives them:
@@ -21,8 +22,8 @@ namespace sdv::ui {
 struct RearData {
     bool current{false};             // the front angle and its sample's counter are current
     unsigned gear{0U};               // 'P' 'R' 'N' 'D'; 0: not known
-    int frontDeciDeg{0};             // the front angle the vehicle reports, 0.1 degree, positive left
-    std::uint32_t motionCounter{0U};
+    int frontDeciDeg{0};             // the front angle the core commands for the driver's steering, 0.1 degree, positive left
+    std::uint32_t motionCounter{0U}; // the vehicle's newest motion sample, which the core pairs the answer with
     bool speedCurrent{false};        // the speed is current
     unsigned speedKmh{0U};           // its size, full-size km/h (also in reverse)
     bool applying{false};            // the safety core's report
@@ -54,7 +55,7 @@ public:
 
     void setData(const RearData& data) noexcept;
     const RearData& data() const noexcept { return data_; }
-    /* The next angle to hand to the host and the motion sample it answers, if there is one: once per new sample while on. */
+    /* The next angle to hand to the host and the motion sample it goes with, if there is one: while on, for every new sample and every change of the front angle. */
     bool takeRequest(std::int16_t& angleDeciDeg, std::uint32_t& motionCounter) noexcept;
 
     bool on() const noexcept { return on_; }
@@ -80,6 +81,7 @@ private:
     bool damped_{false};             // the damper holds a speed (it starts from the first one heard, not from 0)
     double dampedKmh_{0.0};
     std::uint32_t answered_{0U};     // the motion sample last answered
+    int answeredFront_{0};           // and the front angle
     bool sliding_{false};
 };
 

@@ -70,10 +70,11 @@ void RearApp::setData(const RearData& data) noexcept
 
 bool RearApp::takeRequest(std::int16_t& angleDeciDeg, std::uint32_t& motionCounter) noexcept
 {
-    if (!on_ || !data_.current || !damped_ || (data_.motionCounter == answered_)) {
+    if (!on_ || !data_.current || !damped_ || ((data_.motionCounter == answered_) && (data_.frontDeciDeg == answeredFront_))) {
         return false;
     }
     answered_ = data_.motionCounter;
+    answeredFront_ = data_.frontDeciDeg;
     angleDeciDeg = rearAngleDeciDeg(data_.frontDeciDeg, dampedKmh_, sharePct_);
     motionCounter = data_.motionCounter;
     return true;

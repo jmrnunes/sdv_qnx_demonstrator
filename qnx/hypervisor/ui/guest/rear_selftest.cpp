@@ -72,6 +72,9 @@ void testApp()
     app.tick(0.0, 0.033);
     check(app.takeRequest(angle, counter) && (angle == -100) && (counter == 2U), "app: then the sample is answered by the law");
     check(!app.takeRequest(angle, counter), "app: once per sample");
+    app.setData(sample('P', 160, 2U, 0U));
+    check(app.takeRequest(angle, counter) && (angle == -160) && (counter == 2U) && !app.takeRequest(angle, counter),
+          "app: a new front angle is answered at once, with the same sample, and once");
 
     app.setData(sample('D', 100, 3U, 0U));
     press(app, RearApp::kSwitchX + 10, RearApp::kSwitchY + 10);

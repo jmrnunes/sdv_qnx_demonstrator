@@ -23,7 +23,7 @@ COMMON="../ui/common/canvas.cpp ../ui/common/font.cpp $OUT/stb.o"
 q++ -Vgcc_ntoaarch64le $STRICT -I"$GEN" -o "$OUT/cluster_app" cluster_app.cpp live_source.cpp driver_warnings.cpp ../../safety_core/vehicle_state.cpp screen_window.cpp ../ui/cluster/cluster_scene.cpp $COMMON -lscreen
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_show" shm_show.cpp mapped_region.cpp screen_window.cpp -lscreen
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/shm_latest" shm_latest.cpp mapped_region.cpp
-q++ -Vgcc_ntoaarch64le $STRICT -I../../../config -o "$OUT/vehicle_view" vehicle_view.cpp guest_view.cpp cruise_proposals.cpp rear_proposals.cpp mapped_region.cpp ../../safety_core/vehicle_state.cpp
+q++ -Vgcc_ntoaarch64le $STRICT -I../../../config -I../../../sdv_common_components/link -o "$OUT/vehicle_view" vehicle_view.cpp guest_view.cpp cruise_proposals.cpp rear_proposals.cpp mapped_region.cpp ../../safety_core/vehicle_state.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/audio_sink" audio_sink.cpp mapped_region.cpp pcm_player.cpp duck_shm.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/warning_player" warning_player.cpp driver_warnings.cpp warning_sounds.cpp pcm_player.cpp duck_shm.cpp ../../safety_core/vehicle_state.cpp
 # what shows the Linux guest the auditor's record, for its Logs application: development builds only (SDV_BUILD, ../build.sh)
