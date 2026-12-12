@@ -86,7 +86,7 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | ready; the Attitude application can make the guardian restart the guest (open fault): keep it brief |
   | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | 0 | documents in `docs/safety`, the architecture diagram in `docs/demo_video` |
   | 3 | A brief glimpse of the truck, the remote and the case being designed in Fusion 360, sped up | screen | 1 | the author's models |
-  | 4 | Fault injection with failing tests | injector board | 0 | all 63 pass on today's image; failing tests come from the `before-fixes` image or a function not built |
+  | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
   | 5 | Fault injection with passing tests | injector board | 0 | ready: 63 of 63 (2026-12-12 report) |
   | 6 | Bench: the rear-steering mode | bench | 0 | ready (closed 2026-12-11) |
   | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
