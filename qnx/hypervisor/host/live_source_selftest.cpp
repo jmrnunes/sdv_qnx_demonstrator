@@ -448,7 +448,11 @@ int main()
     }
     {
         const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x00, 1000, 42, 0), 10100, 0.1, none, freshRules(), text);
-        check(std::string(s.message) == "T42 B0 S-20", "the driver's demands from the remote are shown when nothing more urgent is");
+        check(std::string(s.message) == "THR 42 %\nSTEER -20 %", "the driver's demands from the remote are shown, on two lines, when nothing more urgent is");
+    }
+    {
+        const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x00, 1000, 0, 30), 10100, 0.1, none, freshRules(), text);
+        check(std::string(s.message) == "BRAKE 30 %\nSTEER -20 %", "with the brake pressed the first line shows the brake");
     }
     {
         const ClusterState s = sdv::host::toClusterState(filled(10000, 0x00, 0x00, 0), 10100, 0.1, none, freshRules(), text);

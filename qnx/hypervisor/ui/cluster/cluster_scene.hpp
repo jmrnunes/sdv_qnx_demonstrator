@@ -36,7 +36,7 @@ struct ClusterState {
     bool highBeamOn{false};       // the high beam, a dark blue icon beside it
     bool turnLeft{false};         // already blinking: true = lit now
     bool turnRight{false};
-    const char* message{""};      // up to about 14 characters, shown in the panel
+    const char* message{""};      // up to about 14 characters, shown in the panel; a line break splits it into two lines
     Telltale emergencyBraking{Telltale::Quiet};
     Telltale stability{Telltale::Quiet};
     bool emergencyLit{true};      // while Acting: the blink's lit half
