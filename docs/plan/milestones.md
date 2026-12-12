@@ -14,7 +14,7 @@ The dates below are superseded by the temporary [three-week plan](three_week_pla
 | 22 November | The message format is specified. The safety core receives and checks frames. The truck drives through the abstraction. A basic cluster window shows the state | R6, R10 checked. Music decided (R12) |
 | 29 November | The auditor logs what it sees. The standalone injector sends faults. The vehicle firmware has the fault hooks and the injection log | R9 checked. The test catalogue exists |
 | 6 December | Chaos runs on the track. Logs joined. Failing scenarios saved and replayed. The HARA and FMEA scenarios filled in | R11 checked. The failure analysis rows link to tests |
-| 8 to 12 December | Footage and edit. **Freeze on 12 December** | Every claim in the video can be shown from the repository |
+| 8 to 12 December | Footage and edit. **Freeze on 13 December** (moved from the 12th on 2026-12-12) | Every claim in the video can be shown from the repository |
 | 13 to 15 December | Buffer. The repositories made public, with the licence visible, and the submission filled in before the deadline | A clean clone builds and runs from the instructions |
 
 Not in the plan: a simulator, a standards-based middleware bridge, a test farm. They are

@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-11. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12 December. Updated as work goes; the order of the weeks is in
+Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **Sunday 13 December** (moved from the 12th by the author on 2026-12-12). Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -67,7 +67,9 @@ Status on 2026-12-11. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 
 - [x] The work of 3 December and the warning sounds of 4 December committed and pushed (`main`; `before-fixes` kept); the trio redo squashed onto `main` on 2026-12-11 with the cluster's lights after it, `trio-redo` pushed and kept untouched as the reference for latency
 - [x] Soundtrack and its ownership record
-- [~] Video under 3 minutes, showing the system on the device
+- [~] Video under 3 minutes, showing the system on the device. The author's plan (2026-12-12): recording from the 12th, starting with the parts that take
+  time; rear steering and the other features shown on the bench (clearer there than on the road); the end on the ground, running on dust, with the fault
+  injection. Each part closed on its own, so that the ending can be left out if it goes badly or cannot be done
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
   (QNX on the Pi in full, then a Morph zoom out to the vehicle side), every element a separate named shape; previews as PNG. Morph not yet seen in PowerPoint
 - [~] Rebuilds from a clean clone: checked on 4 December with the warning sounds; on 2026-12-11 from a fresh clone of `main` the three ESP32 builds, the gateway's, the core's and the cluster's tests pass (the clone needs `--recurse-submodules`); the full Pi image not yet built from a fresh clone; the card writing script is not verified
@@ -82,7 +84,7 @@ Status on 2026-12-11. Deadline **15 December 2026, 14:00 ET**; plan freeze on 12
 | 4 to 7 Dec | vehicle and remote firmware, enough to drive through the safety core |
 | 8 to 9 Dec | calibration and drive tests |
 | 10 to 11 Dec | filming in sections; item definition and a short safety plan |
-| 12 Dec | freeze |
+| 13 Dec | freeze (moved from 12 Dec) |
 | 13 to 15 Dec | edit, repositories public, submit |
 
 If the truck is not ready, the video shows the Pi and the injector, which can be filmed already.

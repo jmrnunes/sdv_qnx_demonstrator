@@ -6,7 +6,7 @@ passed). The scope and the checks stay in [milestones.md](milestones.md) and
 [risks.md](risks.md); this file only sets the order and the weeks. It is reviewed at the
 end of each week and changed when the evidence says so.
 
-Deadline: **15 December 2026, 14:00 ET (19:00 UTC)**. The plan freezes on 12 December.
+Deadline: **15 December 2026, 14:00 ET (19:00 UTC)**. The plan freezes on 13 December (moved from the 12th on 2026-12-12).
 The last four days (12 to 15 December) are kept for filming, the edit, the public
 repositories and the submission. That leaves three working weeks.
 
@@ -70,7 +70,7 @@ cluster.
 
 ## 12 to 15 December: filming and submission
 
-Plan freeze on 12 December. Filming, edit, public repositories with the licence
+Plan freeze on 13 December (moved from the 12th). Filming, edit, public repositories with the licence
 visible, the submission form filled in before the deadline.
 
 ## Video sections (to be refined; filmed when stable)
