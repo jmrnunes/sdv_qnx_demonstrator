@@ -34,7 +34,7 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [ ] **Open: test 4 (vehicle silent) fails about half the time** (2026-12-12, ten runs): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
   the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio
   redo (commits 8c092c0, 251eb9a: before, it passed each command at once) and the radio. Decided by the author: the core's stale time 470 ms (`kStaleAfterMs`,
-  branch `vehicle_fault_injection`); the gateway unchanged. Not yet run on the Pi
+  branch `vehicle_fault_injection`); the gateway unchanged. On the Pi: test 4 ten times 0.490 to 0.542 s, all passed
 - [ ] Flood checks in the guardian
 
 ## Vehicle side — the biggest gap
@@ -58,12 +58,12 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [x] 63 tests from the injector board and a seeded chaos run, on injected data
 - [x] "Before" recorded; branch `before-fixes`
 - [ ] "After" recorded
-- [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin. 2026-12-12, the injector rebuilt for the trio redo's frames and channel 13, against the Pi as it was: 62 of 63 passed, test 4 failed (see the Pi side)
+- [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin. 2026-12-12, the injector rebuilt for the trio redo's frames and channel 13, against the Pi as it was: 62 of 63 passed, test 4 failed (see the Pi side); with the core's stale time at 470 ms all 63 passed ([report](../safety/results/injection_report_2026-12-12.md))
 - [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
 - [~] Run, Stress and Stop buttons in the Logs app (development builds): built, on the card; each reached the boards from the screen (tried from memory; a whole stress run not completed)
 - [x] The safety core's fix of the late-frame lockout: on the card since 2026-12-05; run on the Pi from the card that day, all tests of the injector board: 63 passed, none failed or not run ([report](../safety/results/injection_report_2026-12-05.md))
 - [x] All 63 tests again after cruise control and the lights went into the core, from the card, 2026-12-05: all passed ([report](../safety/results/injection_report_2026-12-05_cruise.md)); no test engages cruise control
-- [ ] The tests again after the trio redo: not run since the frames changed (10-byte drive command, 48-byte gateway status, region version 12) and the radio moved to channel 13; the injector board needs rebuilding for both
+- [x] The tests again after the trio redo (2026-12-12): the injector board rebuilt for the 10-byte drive command, the 48-byte gateway status and channel 13; all 63 passed with the core's stale time at 470 ms ([report](../safety/results/injection_report_2026-12-12.md)). No test yet for the trim, the requests from Linux, the gateway's failsafe or cruise control
 
 ## Safety documents
 
