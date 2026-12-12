@@ -52,8 +52,8 @@ for the stability control are therefore the project's own choice, for consistenc
 
 ## 3. How it is built (first version, 2026-12-04)
 
-- **The core says when it is about to brake:** the obstacle is within twice the distance at which its first action starts (since 2026-12-12 the gap's edge,
-  at the closing speed: [emergency_braking.md](emergency_braking.md)), or less than 1 s ahead of it at the present
+- **The core says when it is about to brake:** the share of the full deceleration needed reaches `aeb.warn_share` (since 2026-12-12,
+  [emergency_braking.md](emergency_braking.md)), and at the latest 1 s before the brake starts at the present
   speed, whichever is farther (`aeb.warn_distance_factor`, `aeb.warn_lead_s`, both guesses). Twice the distance alone gave about 0.6 s at some speeds with the
   present values, less than the 0.8 s of R152 5.2.1.1; the core's self test now holds 0.8 s from 1 to 60 m/s towards a standing obstacle. The driver's
   override silences the warning too (5.3). The warning is in the core's report to the host (shared region version 10), not in the command to the vehicle.

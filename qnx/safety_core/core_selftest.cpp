@@ -934,8 +934,10 @@ void testSafetyFunctions()
         enoughLead = enoughLead && seen.braking && !seen.warning && (warnedAtMs != 0U) && (leadS >= 0.8F);
     }
     check(enoughLead, "emergency braking: the warning comes at least 0.8 s before the brake, from 1 to 60 m/s towards a standing obstacle, and ends when the brake starts");
-    check(actionDistanceM(10.0F) > stoppingDistanceM(10.0F), "emergency braking: at 10 m/s the first action is the gap's, before the full stopping distance");
-    const float betweenM = 0.5F * (actionDistanceM(10.0F) + warningDistanceM(10.0F));   // within the warning distance, short of the first action
+    check((distanceAtShareM(10.0F, cal::kAebEaseShare) > distanceAtShareM(10.0F, cal::kAebBrakeShare)) &&
+          (distanceAtShareM(10.0F, cal::kAebBrakeShare) > stoppingDistanceM(10.0F)) && (std::fabs(distanceAtShareM(10.0F, 1.0F) - stoppingDistanceM(10.0F)) < 0.01F),
+          "emergency braking: at a given speed the easing starts farther than the brake, and the brake is full at the stopping distance");
+    const float betweenM = 0.5F * (distanceAtShareM(10.0F, cal::kAebEaseShare) + warningDistanceM(10.0F));   // within the warning distance, short of easing
     for (uint32_t k = 0U; k < 4U; ++k) {
         const BrakeOutput near = approach.step(sample(k, 'D', 10.0F, betweenM, 50U));
         warned = near.warning;
@@ -1031,8 +1033,8 @@ void testSafetyFunctions()
     check(blind.braking && blind.unavailable, "emergency braking: distances lost during a braking: it goes on, and says it cannot see");
 }
 
-/* Emergency braking judged by the closing speed (2026-12-12): the gap, the progressive brake, too close, and letting go. Samples 50 ms apart. */
-void testEmergencyClosing()
+/* Emergency braking's staged curves (2026-12-12): ease, then brake, from own speed and the distance. Samples 50 ms apart. */
+void testEmergencyCurves()
 {
     struct Drive {
         EmergencyBrake brake{};
@@ -1050,95 +1052,75 @@ void testEmergencyClosing()
             in.throttlePct = 50U;
             return brake.step(in);
         }
+        BrakeOutput hold(float speedMps, float distanceM, uint32_t samples)
+        {
+            BrakeOutput out;
+            for (uint32_t n = 0U; n < samples; ++n) {
+                out = step(speedMps, distanceM);
+            }
+            return out;
+        }
     };
-    // the stand: 77 km/h, the obstacle 17.3 m ahead and staying there; once it is measured (1 s), nothing
-    Drive stand;
-    bool quiet = true;
-    for (uint32_t n = 0U; n < 80U; ++n) {
-        const BrakeOutput out = stand.step(21.4F, 17.3F);
-        quiet = quiet && ((n < 25U + static_cast<uint32_t>(sdv::calibration::kAebSteadyS * 20.0F)) || (!out.braking && !out.throttleCut && !out.warning));   // measured from 1 s
-    }
-    check(quiet, "emergency braking: an obstacle that keeps its distance (17.3 m at 77 km/h, measured) gives no brake, no throttle cut and no warning");
-    // the stand with its wild readings: 17.3 m with a single 34 m reading every second, at 77 km/h; once measured, nothing
-    Drive spiky;
-    bool calm = true;
-    for (uint32_t n = 0U; n < 120U; ++n) {
-        const BrakeOutput out = spiky.step(21.4F, ((n % 20U) == 10U) ? 34.0F : 17.3F);
-        calm = calm && ((n < 25U) || (!out.braking && !out.throttleCut && !out.warning));
-    }
-    check(calm, "emergency braking: on the stand, single wild readings (34 m among 17.3 m) do not restart the measure: no cut, no brake, no warning");
-    // the floor test of 2026-12-12: the distances lag the truck's own movement (they fall at 2 m/s while it drives at 9.6 m/s); judged at own speed, it acts
-    // within the stopping distance of that speed, not at 3.7 m
+    namespace cal = sdv::calibration;
+    // the stand: the obstacle 17.3 m ahead; slow, nothing; faster, the throttle eased in part; faster still, all of it, and then a brake
+    Drive slow;
+    Drive middle;
+    Drive fast;
+    const BrakeOutput at30 = slow.hold(30.0F / 3.6F, 17.3F, 60U);
+    const BrakeOutput at47 = middle.hold(47.0F / 3.6F, 17.3F, 60U);
+    const BrakeOutput at60 = fast.hold(60.0F / 3.6F, 17.3F, 60U);
+    check(!at30.throttleCut && !at30.braking, "emergency braking: 17.3 m ahead at 30 km/h: nothing");
+    check(at47.throttleCut && (at47.throttleScale > 0.0F) && (at47.throttleScale < 1.0F) && !at47.braking,
+          "emergency braking: 17.3 m ahead at 47 km/h: the throttle eased in part, no brake");
+    check(at60.braking && (at60.brakePct < 50U) && (at60.throttleScale == 0.0F), "emergency braking: 17.3 m ahead at 60 km/h: no throttle and a partial brake");
+    // the throttle is taken away gradually and given back more slowly still
+    Drive ease;
+    static_cast<void>(ease.hold(60.0F / 3.6F, 60.0F, 10U));
+    const BrakeOutput first = ease.hold(55.0F / 3.6F, distanceAtShareM(55.0F / 3.6F, cal::kAebBrakeShare) + 0.01F, 3U);   // all of the throttle to go
+    const BrakeOutput gone = ease.hold(55.0F / 3.6F, distanceAtShareM(55.0F / 3.6F, cal::kAebBrakeShare) + 0.01F, 30U);
+    const BrakeOutput back = ease.hold(55.0F / 3.6F, 60.0F, 12U);   // clear: 0.2 s to let go, then 0.4 s of giving back
+    check((first.throttleScale > 0.8F) && (gone.throttleScale < 0.01F) && (back.throttleScale > 0.05F) && (back.throttleScale < 0.5F),
+          "emergency braking: the throttle goes over about a second and comes back over about two");
+    // the floor crash: 35 km/h towards a wall, the readings lagging; the throttle is eased from where the curve says, and the brake is full by the stopping distance
     Drive floor;
-    float wall = 20.0F;
-    float actedAtM = 0.0F;
-    for (uint32_t n = 0U; (n < 200U) && (wall > 0.5F) && (actedAtM == 0.0F); ++n) {
+    float wall = 30.0F;
+    float easedAtM = 0.0F;
+    float fullAtM = 0.0F;
+    for (uint32_t n = 0U; (n < 400U) && (wall > 0.5F) && (fullAtM == 0.0F); ++n) {
         const BrakeOutput out = floor.step(9.6F, wall);
-        actedAtM = out.throttleCut ? wall : actedAtM;
-        wall -= 2.0F * 0.05F;
+        easedAtM = ((easedAtM == 0.0F) && out.throttleCut) ? wall : easedAtM;
+        fullAtM = (out.brakePct == 100U) ? wall : fullAtM;
+        wall -= 2.0F * 0.05F;   // the readings fall at 2 m/s, as they did
     }
-    check(actedAtM >= stoppingDistanceM(9.6F), "emergency braking: an approaching obstacle is judged at own speed until it has kept its distance, so a lagging measure does not delay it");
+    check((easedAtM >= (distanceAtShareM(9.6F, cal::kAebEaseShare) - 0.3F)) && (fullAtM >= (stoppingDistanceM(9.6F) - 0.3F)),
+          "emergency braking: towards a wall at 35 km/h the throttle eases from the curve's distance and the brake is full by the stopping distance");
+    // a sensor reading that drops for three samples (the stand at speed): a little less throttle for a moment, no brake
+    Drive spiky;
+    float lowest = 1.0F;
+    bool braked = false;
+    for (uint32_t n = 0U; n < 120U; ++n) {
+        const BrakeOutput out = spiky.step(40.0F / 3.6F, ((n % 40U) >= 37U) ? 13.7F : 18.7F);
+        lowest = (n > 20U) ? std::min(lowest, out.throttleScale) : lowest;
+        braked = braked || out.braking;
+    }
+    check(!braked && (lowest > 0.5F), "emergency braking: a reading that drops from 18.7 to 13.7 m for 3 samples at 40 km/h only eases a little, never brakes");
     // a vehicle ahead at the same speed, 1.2 m away: within the margin, full brake
     Drive tailgate;
-    BrakeOutput tight;
-    for (uint32_t n = 0U; n < 40U; ++n) {
-        tight = tailgate.step(15.0F, 1.2F);
-    }
-    check(tight.braking && (tight.brakePct == 100U), "emergency braking: within the margin, full brake whatever the closing speed");
-    // a slow approach inside the gap: the throttle is cut, the brake is light
-    Drive slow;
-    BrakeOutput light;
-    float distance = 5.0F;
-    for (uint32_t n = 0U; n < 21U; ++n) {   // 2 m/s closing, measured from 1 s; it ends at 3.0 m: inside the gap (3.2 m), above the margin
-        light = slow.step(2.0F, distance);
-        distance -= 2.0F * 0.05F;
-    }
-    check(light.throttleCut && light.braking && (light.brakePct < 60U), "emergency braking: closing slowly inside the gap, the throttle is cut and the brake is partial");
-    // a standing obstacle approached at 10 m/s: the brake rises, never by more than the rise rate a sample, before it is full
-    Drive approach;
-    float ahead = 40.0F;
-    uint8_t last = 0U;
-    bool gradual = true;
-    bool full = false;
-    for (uint32_t n = 0U; (n < 200U) && (ahead > 0.0F) && !full; ++n) {
-        const BrakeOutput out = approach.step(10.0F, ahead);
-        const float rise = static_cast<float>(out.brakePct) - static_cast<float>(last);
-        gradual = gradual && ((out.brakePct == 100U) || (rise <= (sdv::calibration::kAebBrakeRisePctPerS * 0.05F) + 1.0F));
-        full = out.brakePct == 100U;
-        last = out.brakePct;
-        ahead -= 10.0F * 0.05F;
-    }
-    check(gradual && full, "emergency braking: towards a standing obstacle the brake rises gradually, then reaches full");
-    // the obstacle draws away: the brake and the cut end once the path has been clear for the release time
-    Drive away;
-    for (uint32_t n = 0U; n < 30U; ++n) {
-        static_cast<void>(away.step(8.0F, 6.0F - (0.4F * static_cast<float>(n))));
-    }
-    BrakeOutput freed;
-    float gone = 5.0F;
-    for (uint32_t n = 0U; n < 20U; ++n) {
-        freed = away.step(8.0F, gone);
-        gone += 1.0F;
-    }
-    check(!freed.braking && !freed.throttleCut, "emergency braking: an obstacle that draws away gives the vehicle back");
-    // standing still while something comes closer (from 10 m to 0.5 m at 3 m/s): we are not moving, so nothing
+    const BrakeOutput tight = tailgate.hold(15.0F, 1.2F, 40U);
+    check(tight.braking && (tight.brakePct == 100U), "emergency braking: within the margin, full brake");
+    // standing still while something comes closer: nothing
     Drive parked;
     bool still = true;
     for (float d = 10.0F; d > 0.5F; d -= 3.0F * 0.05F) {
         const BrakeOutput out = parked.step(0.0F, d);
         still = still && !out.braking && !out.throttleCut && !out.warning;
     }
-    check(still, "emergency braking: standing still while something comes closer: no brake, no throttle cut, no warning");
-    // a vehicle coming towards us, faster than we go: the gap scales with the closing speed, not with own speed
-    Drive oncoming;
-    BrakeOutput early;
-    float headOn = 30.0F;
-    for (uint32_t n = 0U; n < 24U; ++n) {   // own 5 m/s, closing 15 m/s
-        early = oncoming.step(5.0F, headOn);
-        headOn -= 15.0F * 0.05F;
-    }
-    check(early.throttleCut && (headOn > (sdv::calibration::kAebMarginM + (5.0F * sdv::calibration::kAebGapS))),
-          "emergency braking: a vehicle coming towards us cuts the throttle farther away than own speed alone would");
+    check(still, "emergency braking: standing still while something comes closer: no brake, no throttle eased, no warning");
+    // the obstacle goes: the brake ends after the release time
+    Drive away;
+    static_cast<void>(away.hold(10.0F, 7.0F, 30U));
+    const BrakeOutput freed = away.hold(10.0F, 60.0F, 10U);
+    check(!freed.braking, "emergency braking: when the obstacle goes the brake ends");
 }
 
 /* How the loop of runTests() distorts what the sender hears, to see that the runner can fail a test. */
@@ -2055,7 +2037,7 @@ int main()
     testCommandedLights();
     testRearLink();
     testRearApplied();
-    testEmergencyClosing();
+    testEmergencyCurves();
     testSpeedFilter();
     testCruiseHold();
     testCruiseEnds();

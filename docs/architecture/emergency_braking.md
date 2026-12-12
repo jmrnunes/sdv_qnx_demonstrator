@@ -5,33 +5,41 @@ Status: **first version, 2026-12-02. Behaves as specified on injected data, on t
 author's.
 
 - **Looks** ahead in Drive and behind in Reverse, at the nearer of the two corner distances.
-- **Since 2026-12-12 (decided by the author) it does not assume that the obstacle stands still.** On the stand the obstacle stayed 17 m ahead however fast the
-  wheels turned, and the first version braked fully at about 77 km/h against something that never came closer. It now judges by the **closing speed**, how
-  fast the distance shrinks, measured over 1 s (`closing_speed.hpp`, shared with cruise control's following): a standing obstacle closes at own speed, a
-  vehicle ahead at the same speed at 0, a slower one at the difference, one coming towards us faster than own speed. **The measure is trusted only once the
-  obstacle keeps its distance** (closing slower than `aeb.steady_closing_mps`, 1.0 m/s, or drawing away; `aeb.steady_s` 0 s since a 2 s wait gave phantom
-  braking while driving around a room: no distance stays steady that long); otherwise the larger of
-  own speed and the measure is used, so an approaching obstacle is judged as standing still, or faster. The floor test of 2026-12-12 showed why: driving into
-  an obstacle at 35 km/h the distances lagged the truck's own movement (they fell about 1.2 m in the second in which the truck moved about 5 m), the 1 s
-  measure read 1 to 2 m/s at 9.6 m/s, and it braked only at 3.7 m, where about 6 m were needed (`aeb_crash_2026-12-12.txt` in the author's working files).
-  A single reading that jumps by more than 3 m and is not confirmed by the next is dropped from the measure (the stand's front sensors read 34 m among
-  17 m now and then, which restarted it and gave hiccups). Both changes were tried on the laptop against the floor and room recordings of 2026-12-12
-  (`aeb_replay/` in the author's working files): the room run's throttle cuts went from 14 to 13, none with the obstacle steady or drawing away; the floor
-  crash is acted on at 6.7 m. Nothing acts while the vehicle itself stands (below 0.5 m/s).
-- **Three steps**, each after two close samples in a row:
+- **A staged response, since 2026-12-12 (the author's design).** One number decides it: the **share of the full deceleration it would take to stop now**,
+  with the margin left, from own speed and the distance:
 
-  | Step | When | What |
-  |---|---|---|
-  | gap | distance < margin + closing speed × `aeb.gap_s` (1.0 s) | the throttle is cut |
-  | progressive brake | inside the gap | brake share = deceleration needed / full deceleration, the deceleration needed being closing speed² / (2 × (distance − margin − closing speed × reaction time)); it rises at most `aeb.brake_rise_pct_per_s` (200 %/s) and jumps to full when the full deceleration is needed |
-  | too close | distance ≤ margin (1.2 m) | full brake, whatever the closing speed |
+  `share = speed² / (2 × (distance − margin − speed × reaction time)) / full deceleration`
 
-  The equation is the stopping distance at a constant deceleration (reaction distance, braking distance, margin) solved for the deceleration; the reaction
-  time (0.3 s), the full deceleration (24 m/s², the truck's 2 m/s² × 12) and the margin (1.2 m) are guesses ([calibration.md](calibration.md)).
+  That is the stopping distance at a constant deceleration (reaction distance, braking distance, margin) solved for the deceleration. At each speed it is a
+  curve over distance:
+
+  | Share | What it does |
+  |---|---|
+  | below `aeb.warn_share` (0.15) | nothing |
+  | from 0.15, and at least `aeb.warn_lead_s` (1 s) before the brake starts | warning |
+  | `aeb.ease_share` (0.20) to `aeb.brake_share` (0.40) | the throttle eased in proportion, none left at 0.40 |
+  | 0.40 to 1 | the brake rises in proportion, full at 1 (the stopping distance) |
+  | within the margin (1.2 m) | full brake |
+
+  The throttle is taken away over about 1 s at most (`aeb.ease_down_per_s`) and given back over about 2 s (`aeb.ease_up_per_s`); the brake rises at most
+  200 %/s (`aeb.brake_rise_pct_per_s`) unless the full deceleration is needed, and falls at once. Each starts after two close samples in a row, and all end
+  once the path has been clear for `aeb.clear_s` (0.2 s). Once it has stopped the vehicle in front of an obstacle it holds it while the obstacle stays within
+  1.8 m. Nothing acts while the vehicle stands (below 0.5 m/s). On the stand, with the obstacle 17.3 m ahead: easing from about 40 km/h, no throttle at
+  about 54 km/h, so the speed settles in between (full brake would be at 77.5 km/h). Driving at a wall at 35 km/h: warning from 18.5 m, easing from 13.7 m,
+  no throttle at 8.9 m, full brake by 6.0 m.
+- **The values.** The full deceleration (24 m/s² full-size) and the reaction time (0.3 s) were measured on 2026-12-12 on the balcony's tiles, low grip, the
+  worst case: full brake from 36 to 62 km/h stopped the wheels within 4 to 22 cm of the truck (under one 30 cm tile), about 40 to 60 m/s² full-size, and the
+  wheels slowed 0 to 0.12 s after the remote's brake. Both are kept at about half of that, as a margin. With the forward drive limited to 50 % the truck tops
+  out at about 60 km/h on the ground. The front sensors see about 48 m full-size: the warning fits within that up to about 62 km/h (44.8 m at 60 km/h), the
+  easing up to about 70 km/h (35.1 m at 60 km/h), the full stopping distance well beyond. With more power (a stretch goal) the warning and the easing would
+  start only once the obstacle comes into view: to be tied to the sensors' range then.
+- **What was tried that day and dropped.** First emergency braking judged by how fast the obstacle comes closer (a closing speed measured from its
+  distance), so that one keeping its distance would be let off; then it trusted that measure only after 2 s of a steady distance. The front sensors'
+  readings made both wrong: driving into a wall at 35 km/h the distances fell about 1.2 m in the second in which the truck moved about 5 m, so the measure
+  read 1 to 2 m/s and it braked at 3.7 m; on the stand at speed the right sensor read 15.9 and 13.7 m instead of 18.7 m, which read as an approach, and in
+  a room the readings jumped by 3 m now and then: phantom braking and hiccups. The recordings are replayed on the laptop against any change
+  (`aeb_replay/` in the author's working files).
 - **The speed** in these rules is the vehicle's, averaged over two turns of the speed sensor's shaft (`speed.average_distance_m`, 3.142 m full-size, at most `speed.average_max_s`; since 2026-12-11, `qnx/safety_core/speed_filter.hpp`): the truck's reading ripples by about +-1.5 km/h with the sensor's turns ([cruise_control.md](cruise_control.md) section 7). It sees a change of speed about half the window later: 150 ms at 37 km/h, 250 ms at 22 km/h.
-- **Lets go** once the path has been clear for `aeb.clear_s`, 0.2 s (0.5 s until 2026-12-12; the author: back to normal quickly when the obstacle draws away
-  or goes): longer than the injector's flickering obstacle (0.15 s), so that does not make the brake flutter. Once it has stopped the vehicle in front of an
-  obstacle it holds it while the obstacle stays within 1.5 margins (1.8 m).
 - **Driver override** (FM-044, defined by the author on 2026-12-02). With x the throttle when the braking began: **pump to 1.3 x and back to x, twice**
   (at x = 50 %: 50, 65, 50, 65, 50). At the second return emergency braking is **off for 10 s**, for every obstacle, and comes back by itself.
 

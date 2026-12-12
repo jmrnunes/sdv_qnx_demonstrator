@@ -1,5 +1,7 @@
 #include "assist.hpp"
 
+#include <cmath>
+
 #include <algorithm>
 
 #include "calibration_values.hpp"
@@ -109,8 +111,8 @@ void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeci
     if (stability.unavailable) {
         command.flags = static_cast<uint8_t>(command.flags | kFlagStabilityUnavailable);
     }
-    if (brake.throttleCut) {   // within the gap, or braking (emergency_brake.hpp)
-        command.throttlePct = 0U;
+    if (brake.throttleCut) {   // eased, or braking (emergency_brake.hpp)
+        command.throttlePct = static_cast<uint8_t>(std::lround(static_cast<float>(command.throttlePct) * brake.throttleScale));
     }
     if (brake.braking) {
         command.brakePct = std::max(command.brakePct, brake.brakePct);

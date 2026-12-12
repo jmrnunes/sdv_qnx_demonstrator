@@ -8,8 +8,8 @@
 
 namespace sdv::calibration {
 
-constexpr std::uint32_t kParameterCount = 76U;
-constexpr std::uint32_t kGuessCount = 71U;   // parameters not measured yet
+constexpr std::uint32_t kParameterCount = 77U;
+constexpr std::uint32_t kGuessCount = 72U;   // parameters not measured yet
 
 /* The vehicle at full size: the model's measurements times the scale. */
 constexpr float kVehicleWheelbaseM = 4.2F;
@@ -27,17 +27,18 @@ constexpr float kAebReactionS = 0.3F;   // s, guess
 constexpr float kAebMarginM = 1.2F;   // m, guess
 constexpr std::uint32_t kAebConfirmSamples = 2U;   // -, guess
 constexpr float kAebClearS = 0.2F;   // s, guess
-constexpr float kAebGapS = 1.0F;   // s, guess
 constexpr float kAebBrakeRisePctPerS = 200.0F;   // % per s, guess
-constexpr float kAebSteadyS = 0.0F;   // s, guess
-constexpr float kAebSteadyClosingMps = 1.0F;   // m/s, guess
+constexpr float kAebWarnShare = 0.15F;   // -, guess
+constexpr float kAebEaseShare = 0.2F;   // -, guess
+constexpr float kAebBrakeShare = 0.4F;   // -, guess
+constexpr float kAebEaseDownPerS = 1.0F;   // 1/s, guess
+constexpr float kAebEaseUpPerS = 0.5F;   // 1/s, guess
 constexpr std::uint32_t kAebOverridePumpPct = 30U;   // % of the throttle held, guess
 constexpr std::uint32_t kAebOverrideTolerancePct = 5U;   // points of throttle, guess
 constexpr std::uint32_t kAebOverrideMinPct = 10U;   // %, guess
 constexpr std::uint32_t kAebOverrideMaxPct = 90U;   // %, guess
 constexpr float kAebOverrideSequenceS = 3.0F;   // s, guess
 constexpr float kAebOverrideS = 10.0F;   // s, guess
-constexpr float kAebWarnDistanceFactor = 2.0F;   // -, guess
 constexpr float kAebWarnLeadS = 1.0F;   // s, guess
 constexpr std::uint32_t kCruiseMinKmh = 20U;   // km/h, guess
 constexpr std::uint32_t kCruiseMaxKmh = 60U;   // km/h, guess

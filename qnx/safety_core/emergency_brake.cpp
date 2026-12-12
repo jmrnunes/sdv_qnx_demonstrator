@@ -52,27 +52,26 @@ float stoppingDistanceM(float speedMps) noexcept
     return (speedMps * cal::kAebReactionS) + ((speedMps * speedMps) / (2.0F * cal::kBrakeFullDecelMps2)) + cal::kAebMarginM;
 }
 
-float brakeShareNeeded(float closingMps, float distanceM) noexcept
+float brakeShareNeeded(float speedMps, float distanceM) noexcept
 {
-    if (closingMps <= 0.0F) {
+    if (speedMps <= 0.0F) {
         return 0.0F;
     }
-    const float room = distanceM - cal::kAebMarginM - (closingMps * cal::kAebReactionS);
+    const float room = distanceM - cal::kAebMarginM - (speedMps * cal::kAebReactionS);
     if (room <= 0.0F) {
         return std::numeric_limits<float>::max();
     }
-    return ((closingMps * closingMps) / (2.0F * room)) / cal::kBrakeFullDecelMps2;
+    return ((speedMps * speedMps) / (2.0F * room)) / cal::kBrakeFullDecelMps2;
 }
 
-float actionDistanceM(float closingMps) noexcept
+float distanceAtShareM(float speedMps, float share) noexcept
 {
-    return std::max(cal::kAebMarginM + (closingMps * cal::kAebGapS), stoppingDistanceM(closingMps));
+    return ((speedMps * speedMps) / (2.0F * share * cal::kBrakeFullDecelMps2)) + cal::kAebMarginM + (speedMps * cal::kAebReactionS);
 }
 
-float warningDistanceM(float closingMps) noexcept
+float warningDistanceM(float speedMps) noexcept
 {
-    const float action = actionDistanceM(closingMps);
-    return std::max(cal::kAebWarnDistanceFactor * action, action + (closingMps * cal::kAebWarnLeadS));
+    return std::max(distanceAtShareM(speedMps, cal::kAebWarnShare), distanceAtShareM(speedMps, cal::kAebBrakeShare) + (speedMps * cal::kAebWarnLeadS));
 }
 
 /* The driver overrides a braking by pumping the throttle twice above where it was when the braking began, coming back to it each time, within the sequence
@@ -117,11 +116,11 @@ void EmergencyBrake::watchOverride(const BrakeInput& input) noexcept
     }
 }
 
-/* The warning starts like the brake (so many close samples in a row, while moving) at the larger distance, at the closing speed, and ends when the obstacle
- * has been beyond it, or the vehicle has stood, for as long as the brake takes to let go. */
-void EmergencyBrake::watchWarning(const BrakeInput& input, float distance, float closingMps) noexcept
+/* The warning starts like the rest (so many close samples in a row, while moving) within the warning distance, and ends when the obstacle has been beyond it,
+ * or the vehicle has stood, for as long as the brake takes to let go. */
+void EmergencyBrake::watchWarning(const BrakeInput& input, float distance) noexcept
 {
-    const bool within = (input.speedMps >= kStandstillMps) && (closingMps > 0.0F) && (distance <= warningDistanceM(closingMps));
+    const bool within = (input.speedMps >= kStandstillMps) && (distance <= warningDistanceM(input.speedMps));
     warnSamples_ = within ? (warnSamples_ + 1U) : 0U;
     if (warnSamples_ >= cal::kAebConfirmSamples) {
         warning_ = true;
@@ -136,27 +135,20 @@ void EmergencyBrake::watchWarning(const BrakeInput& input, float distance, float
     }
 }
 
-/* A new sample: the three steps (gap, progressive brake, too close) from the distance, own speed and the closing speed. */
+/* A new sample: the targets for the throttle's scale and the brake, from the share of the full deceleration needed. */
 void EmergencyBrake::judge(const BrakeInput& input) noexcept
 {
     const float distance = ahead(input);
-    bool known = false;
-    const float measured = closing_.step(distance, input.counter, input.nowMs, known);
-    // the measured closing speed is trusted once the obstacle has kept its distance (or drawn away) for aeb.steady_s; until then it counts as standing
-    // still, or as coming towards us if it measures faster than that
-    const bool keeping = known && (measured < cal::kAebSteadyClosingMps);
-    steadySinceMs_ = keeping ? ((steadySinceMs_ == 0U) ? input.nowMs : steadySinceMs_) : 0U;
-    const bool trusted = keeping && ((input.nowMs - steadySinceMs_) >= milliseconds(cal::kAebSteadyS));
-    const float closing = trusted ? measured : std::max(input.speedMps, known ? measured : 0.0F);
-    watchWarning(input, distance, closing);
+    watchWarning(input, distance);
     const bool moving = input.speedMps >= kStandstillMps;
     const bool holding = acting_ && (distance <= (kClearMargins * cal::kAebMarginM));   // stopped or not, in front of it: hold
     const bool tooClose = (moving || holding) && (distance <= (cal::kAebMarginM + kMarginToleranceM));
-    cut_ = moving && (closing > 0.0F) && (distance < (cal::kAebMarginM + (closing * cal::kAebGapS)));   // a slower vehicle, one coming towards us
-    const float share = moving ? brakeShareNeeded(closing, distance) : 0.0F;
+    const float share = moving ? brakeShareNeeded(input.speedMps, distance) : 0.0F;
+    const float easing = std::clamp((share - cal::kAebEaseShare) / (cal::kAebBrakeShare - cal::kAebEaseShare), 0.0F, 1.0F);   // 0: untouched, 1: no throttle
+    const float braking = std::clamp((share - cal::kAebBrakeShare) / (1.0F - cal::kAebBrakeShare), 0.0F, 1.0F);
     urgent_ = tooClose || (share >= 1.0F) || (holding && !moving);
-    const float target = urgent_ ? 100.0F : (cut_ ? std::min(share * 100.0F, 100.0F) : 0.0F);   // the brake builds only inside the gap
-    const bool close = cut_ || (target > 0.0F) || holding;
+    const float target = urgent_ ? 100.0F : (braking * 100.0F);
+    const bool close = (easing > 0.0F) || (target > 0.0F) || holding;
     closeSamples_ = close ? (closeSamples_ + 1U) : 0U;
     if (!acting_ && (closeSamples_ >= cal::kAebConfirmSamples) && (input.nowMs >= overrideUntilMs_)) {
         acting_ = true;
@@ -164,6 +156,7 @@ void EmergencyBrake::judge(const BrakeInput& input) noexcept
     if (close) {
         clearSinceMs_ = 0U;
         targetPct_ = target;
+        targetScale_ = urgent_ ? 0.0F : (1.0F - easing);
     } else if (clearSinceMs_ == 0U) {
         clearSinceMs_ = input.nowMs;
     } else {
@@ -172,7 +165,7 @@ void EmergencyBrake::judge(const BrakeInput& input) noexcept
     if (acting_ && !close && ((input.nowMs - clearSinceMs_) >= milliseconds(cal::kAebClearS))) {
         acting_ = false;
         targetPct_ = 0.0F;
-        cut_ = false;
+        targetScale_ = 1.0F;
     }
 }
 
@@ -186,33 +179,39 @@ BrakeOutput EmergencyBrake::step(const BrakeInput& input) noexcept
         warning_ = false;   // without the path there is nothing to warn of: the driver is told that the function cannot see
         warnSamples_ = 0U;
         warnClearSinceMs_ = 0U;
-        closing_.reset();
-        steadySinceMs_ = 0U;
         // a braking under way goes on while the vehicle was last seen moving: losing the distances is no reason to let go
         if (!braking_ || (input.speedMps < kStandstillMps)) {
             acting_ = false;
             targetPct_ = 0.0F;
-            cut_ = false;
+            targetScale_ = 1.0F;
         }
     } else if (fresh) {
         haveSample_ = true;
         counter_ = input.counter;
         judge(input);
     } else {
-        // the same sample again: the brake only moves towards its target
+        // the same sample again: the brake and the throttle only move towards their targets
     }
     if (input.nowMs < overrideUntilMs_) {
         acting_ = false;
         targetPct_ = 0.0F;
-        cut_ = false;
+        targetScale_ = 1.0F;
     }
-    const float wanted = acting_ ? targetPct_ : 0.0F;
-    const float dtS = (lastMs_ == 0U) ? 0.0F : (static_cast<float>(input.nowMs - lastMs_) / 1000.0F);
+    const float wantedPct = acting_ ? targetPct_ : 0.0F;
+    const float wantedScale = acting_ ? targetScale_ : 1.0F;
+    const float dtS = (lastMs_ == 0U) ? 0.0F : std::min(static_cast<float>(input.nowMs - lastMs_) / 1000.0F, 0.1F);
     lastMs_ = input.nowMs;
-    if ((wanted <= brakePct_) || urgent_) {
-        brakePct_ = wanted;   // down at once, and up at once when it is late
+    if ((wantedPct <= brakePct_) || urgent_) {
+        brakePct_ = wantedPct;   // down at once, and up at once when it is late
     } else {
-        brakePct_ = std::min(wanted, brakePct_ + (cal::kAebBrakeRisePctPerS * std::min(dtS, 0.1F)));
+        brakePct_ = std::min(wantedPct, brakePct_ + (cal::kAebBrakeRisePctPerS * dtS));
+    }
+    if (urgent_ && acting_) {
+        scale_ = 0.0F;
+    } else if (wantedScale < scale_) {
+        scale_ = std::max(wantedScale, scale_ - (cal::kAebEaseDownPerS * dtS));
+    } else {
+        scale_ = std::min(wantedScale, scale_ + (cal::kAebEaseUpPerS * dtS));   // given back slowly
     }
     const bool wasBraking = braking_;
     braking_ = brakePct_ > 0.0F;
@@ -221,10 +220,10 @@ BrakeOutput EmergencyBrake::step(const BrakeInput& input) noexcept
         pumping_ = Pumping::FirstRise;
     }
     BrakeOutput out;
-    out.braking = braking_;
     out.brakePct = static_cast<std::uint8_t>(std::lround(std::min(brakePct_, 100.0F)));
     out.braking = out.brakePct > 0U;
-    out.throttleCut = (acting_ && cut_) || out.braking;
+    out.throttleScale = out.braking ? 0.0F : scale_;
+    out.throttleCut = out.throttleScale < 0.999F;
     out.unavailable = !input.dataValid;
     out.warning = warning_ && !out.braking && (input.nowMs >= overrideUntilMs_);
     return out;
