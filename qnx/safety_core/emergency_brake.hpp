@@ -1,6 +1,8 @@
 /* Automatic emergency braking (docs/architecture/emergency_braking.md; C++17, no operating system, no heap). Since 2026-12-12 (decided by the author) it does
- * not assume that the obstacle stands still: it judges by how fast the obstacle comes closer (closing_speed.hpp), measured from its distance, and by own speed
- * only until that is known (an obstacle that just appeared). In the direction of travel, in three steps:
+ * not assume that the obstacle stands still: it judges by how fast the obstacle comes closer (closing_speed.hpp), measured from its distance. That measure
+ * is trusted only once the obstacle has kept its distance (or drawn away) for aeb.steady_s; until then the larger of own speed and the measure is used, so an
+ * obstacle that approaches is judged as standing still, or faster (the floor test of 2026-12-12: the distances lagged the truck's movement). In the direction
+ * of travel, in three steps:
  *   - gap: closer than the closing speed x aeb.gap_s plus the margin, the throttle is cut (a slower vehicle ahead, one coming towards us; one at the
  *     same speed closes at 0: only the margin applies; decided by the author on 2026-12-12);
  *   - progressive brake, inside the gap only: the brake share is the deceleration needed to stop with the margin left, closing speed^2 / (2 x (distance - margin - closing
@@ -73,6 +75,7 @@ private:
     bool cut_ = false;            // within the gap
     std::uint64_t lastMs_ = 0U;
     ClosingSpeed closing_{kClosingRangeM};
+    std::uint64_t steadySinceMs_ = 0U;   // since when the obstacle has kept its distance; 0: it has not
     static constexpr float kClosingRangeM = 40.0F;   // farther obstacles are not measured: they cannot be within the gap or the brake at the speeds driven
     std::uint32_t counter_ = 0U;
     bool haveSample_ = false;

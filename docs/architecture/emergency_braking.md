@@ -8,8 +8,12 @@ author's.
 - **Since 2026-12-12 (decided by the author) it does not assume that the obstacle stands still.** On the stand the obstacle stayed 17 m ahead however fast the
   wheels turned, and the first version braked fully at about 77 km/h against something that never came closer. It now judges by the **closing speed**, how
   fast the distance shrinks, measured over 1 s (`closing_speed.hpp`, shared with cruise control's following): a standing obstacle closes at own speed, a
-  vehicle ahead at the same speed at 0, a slower one at the difference, one coming towards us faster than own speed. Until the obstacle has been seen for 1 s
-  (it just appeared) own speed is used, as if it stood still. Nothing acts while the vehicle itself stands (below 0.5 m/s).
+  vehicle ahead at the same speed at 0, a slower one at the difference, one coming towards us faster than own speed. **The measure is trusted only once the
+  obstacle has kept its distance** (closing slower than `aeb.steady_closing_mps`, 1.0 m/s, or drawing away) **for `aeb.steady_s`, 2 s**; until then the larger of
+  own speed and the measure is used, so an approaching obstacle is judged as standing still, or faster. The floor test of 2026-12-12 showed why: driving into
+  an obstacle at 35 km/h the distances lagged the truck's own movement (they fell about 1.2 m in the second in which the truck moved about 5 m), the 1 s
+  measure read 1 to 2 m/s at 9.6 m/s, and it braked only at 3.7 m, where about 6 m were needed (`aeb_crash_2026-12-12.txt` in the author's working files).
+  Nothing acts while the vehicle itself stands (below 0.5 m/s).
 - **Three steps**, each after two close samples in a row:
 
   | Step | When | What |

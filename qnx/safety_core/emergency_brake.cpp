@@ -142,7 +142,12 @@ void EmergencyBrake::judge(const BrakeInput& input) noexcept
     const float distance = ahead(input);
     bool known = false;
     const float measured = closing_.step(distance, input.counter, input.nowMs, known);
-    const float closing = known ? measured : input.speedMps;   // an obstacle not yet measured is taken as standing still
+    // the measured closing speed is trusted once the obstacle has kept its distance (or drawn away) for aeb.steady_s; until then it counts as standing
+    // still, or as coming towards us if it measures faster than that
+    const bool keeping = known && (measured < cal::kAebSteadyClosingMps);
+    steadySinceMs_ = keeping ? ((steadySinceMs_ == 0U) ? input.nowMs : steadySinceMs_) : 0U;
+    const bool trusted = keeping && ((input.nowMs - steadySinceMs_) >= milliseconds(cal::kAebSteadyS));
+    const float closing = trusted ? measured : std::max(input.speedMps, known ? measured : 0.0F);
     watchWarning(input, distance, closing);
     const bool moving = input.speedMps >= kStandstillMps;
     const bool holding = acting_ && (distance <= (kClearMargins * cal::kAebMarginM));   // stopped or not, in front of it: hold
@@ -182,6 +187,7 @@ BrakeOutput EmergencyBrake::step(const BrakeInput& input) noexcept
         warnSamples_ = 0U;
         warnClearSinceMs_ = 0U;
         closing_.reset();
+        steadySinceMs_ = 0U;
         // a braking under way goes on while the vehicle was last seen moving: losing the distances is no reason to let go
         if (!braking_ || (input.speedMps < kStandstillMps)) {
             acting_ = false;

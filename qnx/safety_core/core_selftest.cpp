@@ -1056,9 +1056,20 @@ void testEmergencyClosing()
     bool quiet = true;
     for (uint32_t n = 0U; n < 80U; ++n) {
         const BrakeOutput out = stand.step(21.4F, 17.3F);
-        quiet = quiet && ((n < 25U) || (!out.braking && !out.throttleCut && !out.warning));
+        quiet = quiet && ((n < 65U) || (!out.braking && !out.throttleCut && !out.warning));   // measured from 1 s, kept for 2 s
     }
-    check(quiet, "emergency braking: an obstacle that keeps its distance (17.3 m at 77 km/h, measured) gives no brake, no throttle cut and no warning");
+    check(quiet, "emergency braking: an obstacle that keeps its distance (17.3 m at 77 km/h, measured and steady for 2 s) gives no brake, no throttle cut and no warning");
+    // the floor test of 2026-12-12: the distances lag the truck's own movement (they fall at 2 m/s while it drives at 9.6 m/s); judged at own speed, it acts
+    // within the stopping distance of that speed, not at 3.7 m
+    Drive floor;
+    float wall = 20.0F;
+    float actedAtM = 0.0F;
+    for (uint32_t n = 0U; (n < 200U) && (wall > 0.5F) && (actedAtM == 0.0F); ++n) {
+        const BrakeOutput out = floor.step(9.6F, wall);
+        actedAtM = out.throttleCut ? wall : actedAtM;
+        wall -= 2.0F * 0.05F;
+    }
+    check(actedAtM >= stoppingDistanceM(9.6F), "emergency braking: an approaching obstacle is judged at own speed until it has kept its distance, so a lagging measure does not delay it");
     // a vehicle ahead at the same speed, 1.2 m away: within the margin, full brake
     Drive tailgate;
     BrakeOutput tight;
