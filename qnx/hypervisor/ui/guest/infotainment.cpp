@@ -10,6 +10,7 @@ namespace sdv::ui {
 namespace {
 
 constexpr int kSlotInset = 14;   // the application bar's buttons
+constexpr double kBlinkHalfS = 0.4;   // the hazard button's flash, on and off: the truck's (esp32/vehicle/src/outputs.cpp) and the cluster's half period
 
 /* The colour of the knob's ring: green when low, yellow in the middle, red towards the maximum. */
 Colour levelColour(double v) noexcept
@@ -288,7 +289,7 @@ void Infotainment::drawColumn(const Canvas& f) const
     if (switcher_) {
         f.disc(60.0F, static_cast<float>(kColumnIconY[2]), 46.0F, kText, 0.14F);
     }
-    const bool flash = hazardOn() && ((static_cast<int>(time_ * 2.0) % 2) == 0);   // hazard: red; flashes when on
+    const bool flash = hazardOn() && ((static_cast<int>(time_ / kBlinkHalfS) % 2) == 0);   // hazard: red; flashes when on, as the truck and the cluster
     Colour hazard = kRed;
     if (hazardOn()) {
         hazard = flash ? rgb(255U, 70U, 70U) : rgb(150U, 20U, 20U);
