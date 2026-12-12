@@ -27,6 +27,13 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   gears: +-1.5 km/h to +-0.3), and the cluster's speedometer shows it: steady, checked by the author ([cruise_control.md](../architecture/cruise_control.md) section 7)
 - [x] Rear-steering mode ([rear_steering.md](../architecture/rear_steering.md); on `main` since 2026-12-11, squashed from the branch `rear_steering`): the "Rear steering" application computes the rear angle in Linux (opposite to the front, full up to 25 km/h, none from 40 km/h, slider 1/3 to 1/1, set only in P); the core applies it, the stability control overrides it and now acts from 35 km/h. On the Pi's card (d17d671): the rear 30 ms behind the steering (121 ms before the two delay changes), checked by the author on the stand ("Now, it looks perfect!"), rechecked and closed by the author in the evening. Not tried: driving on the ground; the stability control's override with the truck
 - [ ] **Open fault:** opening the Attitude application, the Linux guest's draw time climbs (16 to 63 ms a frame on 2026-12-11, 30 to 14 fps) and the guardian restarts the guest for its processor budget: the screen shows the cross meanwhile. Seen by the author several times before 2026-12-11's images too; on the laptop the same screen draws in 1 to 8 ms and does not climb. Cause not known
+- [ ] **To revisit: emergency braking against an obstacle that keeps its distance** (the author, 2026-12-12). It judges by its own speed and the distance only,
+  as if every obstacle stood still (stopping distance at 17.3 m full-size: about 77 km/h), and brakes fully. On the stand the distance stays the same however
+  fast the wheels turn, so it brakes hard against something that is not coming closer. Expected instead: hold a little below that speed, not brake fully,
+  above all while the distance is steady. Cruise control's following already measures how fast the obstacle closes (`closingMps`, cruise.cpp): a starting point
+- [ ] **Open: test 4 (vehicle silent) fails about half the time** (2026-12-12, ten runs): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
+  the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time is 500 ms; the rest is the core's command period, the gateway's 30 ms tick since the trio
+  redo and the radio (shares not measured). To decide: an earlier stale time, the gateway sending at once, or another limit
 - [ ] Flood checks in the guardian
 
 ## Vehicle side — the biggest gap
@@ -50,7 +57,7 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [x] 63 tests from the injector board and a seeded chaos run, on injected data
 - [x] "Before" recorded; branch `before-fixes`
 - [ ] "After" recorded
-- [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin
+- [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin. 2026-12-12, the injector rebuilt for the trio redo's frames and channel 13, against the Pi as it was: 62 of 63 passed, test 4 failed (see the Pi side)
 - [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
 - [~] Run, Stress and Stop buttons in the Logs app (development builds): built, on the card; each reached the boards from the screen (tried from memory; a whole stress run not completed)
 - [x] The safety core's fix of the late-frame lockout: on the card since 2026-12-05; run on the Pi from the card that day, all tests of the injector board: 63 passed, none failed or not run ([report](../safety/results/injection_report_2026-12-05.md))
