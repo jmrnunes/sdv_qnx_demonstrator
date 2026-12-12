@@ -31,7 +31,7 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   as if every obstacle stood still (stopping distance at 17.3 m full-size: about 77 km/h), and brakes fully. On the stand the distance stays the same however
   fast the wheels turn, so it brakes hard against something that is not coming closer. Expected instead: hold a little below that speed, not brake fully,
   above all while the distance is steady. Cruise control's following already measures how fast the obstacle closes (`closingMps`, cruise.cpp): a starting point
-- [x] **Test 4 (vehicle silent) failed about half the time** (2026-12-12, ten runs), **solved**: the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
+- [x] **Test 4 (vehicle silent) failed about half the time** (2026-12-12, ten runs), **solved** (and no harm seen from it by the author the next day): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
   the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio
   redo (commits 8c092c0, 251eb9a: before, it passed each command at once) and the radio. Decided by the author: the core's stale time 470 ms (`kStaleAfterMs`,
   branch `vehicle_fault_injection`); the gateway unchanged. On the Pi: test 4 ten times 0.490 to 0.542 s, all passed
@@ -78,6 +78,21 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [~] Video under 3 minutes, showing the system on the device. The author's plan (2026-12-12): recording from the 12th, starting with the parts that take
   time; rear steering and the other features shown on the bench (clearer there than on the road); the end on the ground, running on dust, with the fault
   injection. Each part closed on its own, so that the ending can be left out if it goes badly or cannot be done
+
+  **Segments still to record** (the author, 2026-12-12, roughly in the video's order; priority 0 is mandatory, 5 nice to have; "-": not given):
+
+  | # | Segment | Where | Priority | State (2026-12-12) |
+  |---|---|---|---|---|
+  | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | ready; the Attitude application can make the guardian restart the guest (open fault): keep it brief |
+  | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | - | documents in `docs/safety`, the architecture diagram in `docs/demo_video` |
+  | 3 | A brief glimpse of the truck, the remote and the case being designed in Fusion 360, sped up | screen | 1 | the author's models |
+  | 4 | Fault injection with failing tests | injector board | 0 | all 63 pass on today's image; failing tests come from the `before-fixes` image or a function not built |
+  | 5 | Fault injection with passing tests | injector board | - | ready: 63 of 63 (2026-12-12 report) |
+  | 6 | Bench: the rear-steering mode | bench | 0 | ready (closed 2026-12-11) |
+  | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
+  | 8 | Balcony: emergency braking | balcony | 0 | works on the stand with the brake fix; its behaviour against an obstacle that keeps its distance is to revisit |
+  | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
+  | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's firmware has no injection station yet (next) |
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
   (QNX on the Pi in full, then a Morph zoom out to the vehicle side), every element a separate named shape; previews as PNG. Morph not yet seen in PowerPoint
 - [~] Rebuilds from a clean clone: checked on 4 December with the warning sounds; on 2026-12-11 from a fresh clone of `main` the three ESP32 builds, the gateway's, the core's and the cluster's tests pass (the clone needs `--recurse-submodules`); the full Pi image not yet built from a fresh clone; the card writing script is not verified
