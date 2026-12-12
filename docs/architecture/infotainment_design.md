@@ -77,7 +77,7 @@ analysis has not been redone for it.
   old. If Linux stops, the screen's last request stands; the remote's switch keeps working.
 - The button shows what the core commands (its lights report, copied to the guest), so a request
   that did not arrive, or the safe state's hazard lights, are shown as they are; without that
-  report it shows its own state.
+  report it shows its own state. Checked by the author on the Pi with the truck on 2026-12-11.
 
 ## 4. Applications planned
 
