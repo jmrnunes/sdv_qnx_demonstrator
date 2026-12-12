@@ -86,6 +86,7 @@ AssistReport Assist::report(const DriveCommand& command) const noexcept
 {
     AssistReport report = reportOf(command);
     report.emergencyWarning = (aboutToBrake_ && (report.emergencyBraking == 0U)) ? 1U : 0U;
+    report.emergencyThrottleCut = throttleCut_ ? 1U : 0U;
     return report;
 }
 
@@ -97,6 +98,7 @@ void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeci
     const StabilityOutput stability = stability_.step(in.stability);
     const BrakeOutput brake = brake_.step(in.brake);
     aboutToBrake_ = brake.warning;
+    throttleCut_ = brake.throttleCut;
 
     command.rearAngleDeciDeg = stability.rearAngleDeciDeg;
     command.assistState = static_cast<uint8_t>(stability.state);
@@ -107,9 +109,11 @@ void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeci
     if (stability.unavailable) {
         command.flags = static_cast<uint8_t>(command.flags | kFlagStabilityUnavailable);
     }
-    if (brake.braking) {
+    if (brake.throttleCut) {   // within the gap, or braking (emergency_brake.hpp)
         command.throttlePct = 0U;
-        command.brakePct = 100U;
+    }
+    if (brake.braking) {
+        command.brakePct = std::max(command.brakePct, brake.brakePct);
         command.flags = static_cast<uint8_t>(command.flags | kFlagEmergencyBraking);
     }
     if (brake.unavailable) {

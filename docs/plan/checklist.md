@@ -27,10 +27,12 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   gears: +-1.5 km/h to +-0.3), and the cluster's speedometer shows it: steady, checked by the author ([cruise_control.md](../architecture/cruise_control.md) section 7)
 - [x] Rear-steering mode ([rear_steering.md](../architecture/rear_steering.md); on `main` since 2026-12-11, squashed from the branch `rear_steering`): the "Rear steering" application computes the rear angle in Linux (opposite to the front, full up to 25 km/h, none from 40 km/h, slider 1/3 to 1/1, set only in P); the core applies it, the stability control overrides it and now acts from 35 km/h. On the Pi's card (d17d671): the rear 30 ms behind the steering (121 ms before the two delay changes), checked by the author on the stand ("Now, it looks perfect!"), rechecked and closed by the author in the evening. Not tried: driving on the ground; the stability control's override with the truck
 - [ ] **Open fault:** opening the Attitude application, the Linux guest's draw time climbs (16 to 63 ms a frame on 2026-12-11, 30 to 14 fps) and the guardian restarts the guest for its processor budget: the screen shows the cross meanwhile. Seen by the author several times before 2026-12-11's images too; on the laptop the same screen draws in 1 to 8 ms and does not climb. Cause not known
-- [ ] **To revisit: emergency braking against an obstacle that keeps its distance** (the author, 2026-12-12). It judges by its own speed and the distance only,
-  as if every obstacle stood still (stopping distance at 17.3 m full-size: about 77 km/h), and brakes fully. On the stand the distance stays the same however
-  fast the wheels turn, so it brakes hard against something that is not coming closer. Expected instead: hold a little below that speed, not brake fully,
-  above all while the distance is steady. Cruise control's following already measures how fast the obstacle closes (`closingMps`, cruise.cpp): a starting point
+- [~] **Emergency braking against an obstacle that keeps its distance: redone** (2026-12-12, decided by the author; branch `vehicle_fault_injection`). It
+  judged by own speed as if every obstacle stood still, and braked fully at about 77 km/h against the stand's obstacle 17 m ahead. Now it judges by the
+  closing speed (own speed until measured) in three steps: gap (throttle cut, 1.0 s × closing speed + margin), progressive brake inside the gap, full brake
+  within the margin; it lets go after 0.2 s of clear path; nothing while the vehicle stands ([emergency_braking.md](../architecture/emergency_braking.md)).
+  Core 325 checks (7 new for this), the 63 injection tests on the laptop, host, auditor and truck tests pass. Not yet on the Pi; the hazard analysis's
+  FM-043 not yet revised for it
 - [x] **Test 4 (vehicle silent) failed about half the time** (2026-12-12, ten runs), **solved** (and no harm seen from it by the author the next day): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
   the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio
   redo (commits 8c092c0, 251eb9a: before, it passed each command at once) and the radio. Decided by the author: the core's stale time 470 ms (`kStaleAfterMs`,

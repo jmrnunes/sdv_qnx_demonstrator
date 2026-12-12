@@ -31,6 +31,7 @@ private:
     Stability stability_{};
     SpeedFilter brakeSpeed_{};   // emergency braking acts on the speed averaged over two turns of the speed sensor; the stability control on the readings
     bool aboutToBrake_ = false;
+    bool throttleCut_ = false;   // emergency braking takes the throttle away
 };
 
 }  // namespace sdv::core

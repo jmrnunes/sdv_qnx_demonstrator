@@ -125,7 +125,8 @@ struct AssistReport {
     uint8_t stabilityActing = 0U;         // correcting oversteer or understeer
     uint8_t stabilityUnavailable = 0U;    // the stability control cannot act
     uint8_t emergencyWarning = 0U;        // about to brake for an obstacle; not part of the command, only of this report
-    std::array<uint8_t, 3> unused{};
+    uint8_t emergencyThrottleCut = 0U;    // emergency braking takes the throttle away (within its gap, or braking); only of this report
+    std::array<uint8_t, 2> unused{};
 };
 
 /* The lights the core's last command asks the vehicle for, in the drive state's `lights` bits (DriveState above). The vehicle does not report the lights it

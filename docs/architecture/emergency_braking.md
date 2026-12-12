@@ -5,9 +5,25 @@ Status: **first version, 2026-12-02. Behaves as specified on injected data, on t
 author's.
 
 - **Looks** ahead in Drive and behind in Reverse, at the nearer of the two corner distances.
-- **Brakes** fully, with no throttle, when the distance is no more than speed × reaction time + speed² / (2 × full deceleration) + margin, in two samples in a row.
+- **Since 2026-12-12 (decided by the author) it does not assume that the obstacle stands still.** On the stand the obstacle stayed 17 m ahead however fast the
+  wheels turned, and the first version braked fully at about 77 km/h against something that never came closer. It now judges by the **closing speed**, how
+  fast the distance shrinks, measured over 1 s (`closing_speed.hpp`, shared with cruise control's following): a standing obstacle closes at own speed, a
+  vehicle ahead at the same speed at 0, a slower one at the difference, one coming towards us faster than own speed. Until the obstacle has been seen for 1 s
+  (it just appeared) own speed is used, as if it stood still. Nothing acts while the vehicle itself stands (below 0.5 m/s).
+- **Three steps**, each after two close samples in a row:
+
+  | Step | When | What |
+  |---|---|---|
+  | gap | distance < margin + closing speed × `aeb.gap_s` (1.0 s) | the throttle is cut |
+  | progressive brake | inside the gap | brake share = deceleration needed / full deceleration, the deceleration needed being closing speed² / (2 × (distance − margin − closing speed × reaction time)); it rises at most `aeb.brake_rise_pct_per_s` (200 %/s) and jumps to full when the full deceleration is needed |
+  | too close | distance ≤ margin (1.2 m) | full brake, whatever the closing speed |
+
+  The equation is the stopping distance at a constant deceleration (reaction distance, braking distance, margin) solved for the deceleration; the reaction
+  time (0.3 s), the full deceleration (24 m/s², the truck's 2 m/s² × 12) and the margin (1.2 m) are guesses ([calibration.md](calibration.md)).
 - **The speed** in these rules is the vehicle's, averaged over two turns of the speed sensor's shaft (`speed.average_distance_m`, 3.142 m full-size, at most `speed.average_max_s`; since 2026-12-11, `qnx/safety_core/speed_filter.hpp`): the truck's reading ripples by about +-1.5 km/h with the sensor's turns ([cruise_control.md](cruise_control.md) section 7). It sees a change of speed about half the window later: 150 ms at 37 km/h, 250 ms at 22 km/h.
-- **Holds** until the path has been clear for 0.5 s. A flickering obstacle therefore does not make the brake flutter.
+- **Lets go** once the path has been clear for `aeb.clear_s`, 0.2 s (0.5 s until 2026-12-12; the author: back to normal quickly when the obstacle draws away
+  or goes): longer than the injector's flickering obstacle (0.15 s), so that does not make the brake flutter. Once it has stopped the vehicle in front of an
+  obstacle it holds it while the obstacle stays within 1.5 margins (1.8 m).
 - **Driver override** (FM-044, defined by the author on 2026-12-02). With x the throttle when the braking began: **pump to 1.3 x and back to x, twice**
   (at x = 50 %: 50, 65, 50, 65, 50). At the second return emergency braking is **off for 10 s**, for every obstacle, and comes back by itself.
 

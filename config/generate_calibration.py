@@ -28,6 +28,8 @@ SCALARS = {
     "aeb.margin_m": ("float", 0.0, 20.0),
     "aeb.confirm_samples": ("std::uint32_t", 1, 20),
     "aeb.clear_s": ("float", 0.0, 5.0),
+    "aeb.gap_s": ("float", 0.0, 5.0),
+    "aeb.brake_rise_pct_per_s": ("float", 10.0, 2000.0),
     "aeb.override_pump_pct": ("std::uint32_t", 10, 100),
     "aeb.override_tolerance_pct": ("std::uint32_t", 0, 15),
     "aeb.override_min_pct": ("std::uint32_t", 6, 60),
