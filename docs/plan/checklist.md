@@ -32,8 +32,10 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   closing speed (own speed until measured) in three steps: gap (throttle cut, 1.0 s × closing speed + margin), progressive brake inside the gap, full brake
   within the margin; it lets go after 0.2 s of clear path; nothing while the vehicle stands ([emergency_braking.md](../architecture/emergency_braking.md)).
   On the floor (image 8092081) it braked too late, at 3.7 m at 35 km/h: the distances lagged the truck's movement, so the measured closing speed was too low.
-  Since then the measure is trusted only after the obstacle has kept its distance for 2 s; until then own speed (decided by the author).
-  Core 326 checks (8 new for this), the 63 injection tests on the laptop, host, auditor and truck tests pass. Not yet on the Pi; the hazard analysis's
+  Then the measure was trusted only after 2 s of a steady distance (image 121e25c): phantom braking while driving around, and hiccups on the stand. Now: a
+  steady or receding obstacle is trusted at once, an approaching one is judged at own speed, and a single wild reading does not restart the measure;
+  replayed on the laptop against the two recordings (room: no cut for steady or receding obstacles; floor crash acted on at 6.7 m)
+  Core 327 checks (9 new for this), the 63 injection tests on the laptop, host, auditor and truck tests pass. Not yet on the Pi; the hazard analysis's
   FM-043 not yet revised for it
 - [x] **Test 4 (vehicle silent) failed about half the time** (2026-12-12, ten runs), **solved** (and no harm seen from it by the author the next day): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
   the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio

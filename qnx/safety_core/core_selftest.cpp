@@ -1056,9 +1056,17 @@ void testEmergencyClosing()
     bool quiet = true;
     for (uint32_t n = 0U; n < 80U; ++n) {
         const BrakeOutput out = stand.step(21.4F, 17.3F);
-        quiet = quiet && ((n < 65U) || (!out.braking && !out.throttleCut && !out.warning));   // measured from 1 s, kept for 2 s
+        quiet = quiet && ((n < 25U + static_cast<uint32_t>(sdv::calibration::kAebSteadyS * 20.0F)) || (!out.braking && !out.throttleCut && !out.warning));   // measured from 1 s
     }
-    check(quiet, "emergency braking: an obstacle that keeps its distance (17.3 m at 77 km/h, measured and steady for 2 s) gives no brake, no throttle cut and no warning");
+    check(quiet, "emergency braking: an obstacle that keeps its distance (17.3 m at 77 km/h, measured) gives no brake, no throttle cut and no warning");
+    // the stand with its wild readings: 17.3 m with a single 34 m reading every second, at 77 km/h; once measured, nothing
+    Drive spiky;
+    bool calm = true;
+    for (uint32_t n = 0U; n < 120U; ++n) {
+        const BrakeOutput out = spiky.step(21.4F, ((n % 20U) == 10U) ? 34.0F : 17.3F);
+        calm = calm && ((n < 25U) || (!out.braking && !out.throttleCut && !out.warning));
+    }
+    check(calm, "emergency braking: on the stand, single wild readings (34 m among 17.3 m) do not restart the measure: no cut, no brake, no warning");
     // the floor test of 2026-12-12: the distances lag the truck's own movement (they fall at 2 m/s while it drives at 9.6 m/s); judged at own speed, it acts
     // within the stopping distance of that speed, not at 3.7 m
     Drive floor;

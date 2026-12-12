@@ -9,11 +9,15 @@ author's.
   wheels turned, and the first version braked fully at about 77 km/h against something that never came closer. It now judges by the **closing speed**, how
   fast the distance shrinks, measured over 1 s (`closing_speed.hpp`, shared with cruise control's following): a standing obstacle closes at own speed, a
   vehicle ahead at the same speed at 0, a slower one at the difference, one coming towards us faster than own speed. **The measure is trusted only once the
-  obstacle has kept its distance** (closing slower than `aeb.steady_closing_mps`, 1.0 m/s, or drawing away) **for `aeb.steady_s`, 2 s**; until then the larger of
+  obstacle keeps its distance** (closing slower than `aeb.steady_closing_mps`, 1.0 m/s, or drawing away; `aeb.steady_s` 0 s since a 2 s wait gave phantom
+  braking while driving around a room: no distance stays steady that long); otherwise the larger of
   own speed and the measure is used, so an approaching obstacle is judged as standing still, or faster. The floor test of 2026-12-12 showed why: driving into
   an obstacle at 35 km/h the distances lagged the truck's own movement (they fell about 1.2 m in the second in which the truck moved about 5 m), the 1 s
   measure read 1 to 2 m/s at 9.6 m/s, and it braked only at 3.7 m, where about 6 m were needed (`aeb_crash_2026-12-12.txt` in the author's working files).
-  Nothing acts while the vehicle itself stands (below 0.5 m/s).
+  A single reading that jumps by more than 3 m and is not confirmed by the next is dropped from the measure (the stand's front sensors read 34 m among
+  17 m now and then, which restarted it and gave hiccups). Both changes were tried on the laptop against the floor and room recordings of 2026-12-12
+  (`aeb_replay/` in the author's working files): the room run's throttle cuts went from 14 to 13, none with the obstacle steady or drawing away; the floor
+  crash is acted on at 6.7 m. Nothing acts while the vehicle itself stands (below 0.5 m/s).
 - **Three steps**, each after two close samples in a row:
 
   | Step | When | What |

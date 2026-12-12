@@ -74,7 +74,7 @@ private:
     bool urgent_ = false;         // the target is reached at once
     bool cut_ = false;            // within the gap
     std::uint64_t lastMs_ = 0U;
-    ClosingSpeed closing_{kClosingRangeM};
+    ClosingSpeed closing_{kClosingRangeM, true};   // a single wild reading does not restart the measure
     std::uint64_t steadySinceMs_ = 0U;   // since when the obstacle has kept its distance; 0: it has not
     static constexpr float kClosingRangeM = 40.0F;   // farther obstacles are not measured: they cannot be within the gap or the brake at the speeds driven
     std::uint32_t counter_ = 0U;
