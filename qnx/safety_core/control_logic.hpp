@@ -37,7 +37,7 @@ namespace sdv::core {
 constexpr uint64_t kCommandPeriodMs = 30U;      // without motion data
 constexpr uint64_t kCommandMinGapMs = 10U;      // commands are never closer, however fast motion data comes
 constexpr uint64_t kMotionLateMs = 15U;         // while motion data flows, the timer waits this much longer than a period for the next reading
-constexpr uint64_t kStaleAfterMs = 500U;
+constexpr uint64_t kStaleAfterMs = 470U;         // 500 until 2026-12-12: the gateway keeps the core's latest command up to about 30 ms (since the trio redo), and the safe state must reach the vehicle within 0.55 s of its last frame (injection test 4)
 constexpr uint64_t kReturnAfterMs = 1000U;      // a lost source has to be good for this long before the safe state is left
 constexpr uint64_t kReturnGapMs = 200U;         // and "good" is never older than this: a few periods of the senders, which send every 30 to 60 ms
 constexpr uint8_t kMaxThrottlePct = 80U;

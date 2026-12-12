@@ -470,10 +470,10 @@ void testControl()
     d = decideFresh(stale, 10600);   // the remote is 600 ms old
     check((d.mode == CommandMode::RemoteStale) && (d.command.throttlePct == 0U) && (d.command.brakePct == kSafeStateBrakePct) &&
               ((d.command.flags & (kFlagHazard | kFlagSafeState)) == (kFlagHazard | kFlagSafeState)) && (d.command.gear == 'D'),
-          "control: a remote older than 500 ms puts the command in the safe state (no throttle, brake, hazard lights), gear unchanged");
+          "control: a remote older than the stale time (470 ms) puts the command in the safe state (no throttle, brake, hazard lights), gear unchanged");
     d = decideFresh(fixture(10000, 60, 0, 0, 'D', 0, 0, 'D'), 10600);
     check(d.mode == CommandMode::VehicleStale && d.command.throttlePct == 0U && d.command.brakePct == kSafeStateBrakePct && d.command.gear == kGearKeep,
-          "control: a vehicle state older than 500 ms gives the same safe state; its old speed does not count as a standstill");
+          "control: a vehicle state older than the stale time gives the same safe state; its old speed does not count as a standstill");
     Region empty;
     initialise(empty);
     d = decideFresh(empty, 10000);

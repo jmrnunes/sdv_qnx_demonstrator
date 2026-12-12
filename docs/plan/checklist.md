@@ -32,8 +32,9 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   fast the wheels turn, so it brakes hard against something that is not coming closer. Expected instead: hold a little below that speed, not brake fully,
   above all while the distance is steady. Cruise control's following already measures how fast the obstacle closes (`closingMps`, cruise.cpp): a starting point
 - [ ] **Open: test 4 (vehicle silent) fails about half the time** (2026-12-12, ten runs): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
-  the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time is 500 ms; the rest is the core's command period, the gateway's 30 ms tick since the trio
-  redo and the radio (shares not measured). To decide: an earlier stale time, the gateway sending at once, or another limit
+  the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio
+  redo (commits 8c092c0, 251eb9a: before, it passed each command at once) and the radio. Decided by the author: the core's stale time 470 ms (`kStaleAfterMs`,
+  branch `vehicle_fault_injection`); the gateway unchanged. Not yet run on the Pi
 - [ ] Flood checks in the guardian
 
 ## Vehicle side — the biggest gap
