@@ -19,7 +19,7 @@ and operated by touch from the Linux guest at the same frame rate as the crude s
   the animations. `lx_ui.c` uses them in place of the old buttons and slider. `selftest.c` draws six scenes into picture files (home,
   music playing, music scrolled, the open-applications list, a placeholder application, and a scripted run of touches).
 - The column: a drawn volume knob with a level ring (green, then yellow, then red towards the maximum), turned by dragging around it; home,
-  back, open applications (white outlines); the hazard button (red) at the bottom, which shows its state and flashes when on but sends nothing.
+  back, open applications (white outlines); the hazard button (red) at the bottom, which shows its state and flashes when on but sends nothing (since 2026-12-11 it asks the safety core: infotainment_design.md section 3).
   Nothing in the main area or the bar can draw over the column (it is drawn last, and applications are only given the area to its right).
 - Music: a scrolling list of twelve placeholder tracks (drag to scroll, tap to select and play) and an animation of bars that swell when
   playing and settle when paused, driven by made-up data (no sound path exists yet). The other applications are placeholders.

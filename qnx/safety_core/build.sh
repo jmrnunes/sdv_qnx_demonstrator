@@ -17,7 +17,7 @@ fi
 cd "$HERE"
 rm -f "$OUT/fault_agent"   # never leave a development program beside a production build
 python3 "$HERE/../../config/generate_calibration.py" --check
-q++ -Vgcc_ntoaarch64le $STRICT "${HOOKS[@]}" -I"$LINK" -I"$HERE/../../config" -o "$OUT/safety_core" main.cpp assist.cpp body_controls.cpp cruise.cpp cruise_port.cpp rear_port.cpp rear_steer.cpp stability.cpp emergency_brake.cpp control_logic.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "${HOOK_SOURCES[@]}" "$LINK/frame.cpp"
+q++ -Vgcc_ntoaarch64le $STRICT "${HOOKS[@]}" -I"$LINK" -I"$HERE/../../config" -o "$OUT/safety_core" main.cpp assist.cpp body_controls.cpp cruise.cpp cruise_port.cpp hazard_port.cpp rear_port.cpp rear_steer.cpp stability.cpp emergency_brake.cpp control_logic.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "${HOOK_SOURCES[@]}" "$LINK/frame.cpp"
 q++ -Vgcc_ntoaarch64le $STRICT -o "$OUT/state_dump" state_dump.cpp vehicle_state.cpp
 q++ -Vgcc_ntoaarch64le $STRICT -I"$LINK" -I"$COMMON" -I"$HERE/../../config" -o "$OUT/sim_source" sim_source.cpp "$COMMON/sim_signals.cpp" "$LINK/frame.cpp"
 if [ "$SDV_BUILD" = development ]; then

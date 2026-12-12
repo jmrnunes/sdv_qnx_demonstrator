@@ -369,6 +369,11 @@ int main(int argc, char** argv)
                 vehicleReader->propose(proposal);
             }
             ui.rear().setData(vehicleReader->rear());
+            ui.setHazardLit(vehicleReader->lightsKnown(), vehicleReader->hazardLit());
+            std::uint32_t hazard = 0U;
+            if (ui.takeHazardRequest(hazard)) {
+                vehicleReader->askHazard(hazard);
+            }
         }
 #ifdef SDV_LOG_APP
         if (logReader) {

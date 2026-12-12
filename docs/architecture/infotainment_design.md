@@ -63,10 +63,21 @@ QNX host owns the sound hardware (so that warnings can be mixed in on the host).
 
 ## 3. The hazard button
 
-The hazard button is drawn and reacts to a touch (it shows its state), but **sends nothing to
-the vehicle** in this version. Whether a non-safety screen may request the hazard function at
-all, and through which path, is a safety question to be settled in the hazard analysis before the
-button is connected to anything.
+Until 2026-12-11 the button only showed its own state and sent nothing to the vehicle; whether a
+non-safety screen may request the hazard function at all was left to the hazard analysis.
+**Since 2026-12-11 it asks the safety core**, decided by the author (for the video); the hazard
+analysis has not been redone for it.
+
+- A press asks for the opposite of what is shown. The guest writes the request into its region
+  (`hazard_request`, tests/shm_vehicle.h); the host passes on only a new, numbered on or off, at
+  most five a second (`qnx/hypervisor/host/hazard_proposals.hpp`), into an object of its own that
+  the core reads (`qnx/safety_core/hazard_request.hpp`, `hazard_port.hpp`).
+- The core lights the hazard lights while the screen **or** the remote's switch asks, and in its
+  safe state as before (`body_controls.hpp`). A request standing when the core starts is taken as
+  old. If Linux stops, the screen's last request stands; the remote's switch keeps working.
+- The button shows what the core commands (its lights report, copied to the guest), so a request
+  that did not arrive, or the safe state's hazard lights, are shown as they are; without that
+  report it shows its own state. Checked by the author on the Pi with the truck on 2026-12-11.
 
 ## 4. Applications planned
 

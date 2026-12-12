@@ -10,6 +10,7 @@ namespace sdv::ui {
 namespace {
 
 constexpr int kSlotInset = 14;   // the application bar's buttons
+constexpr double kBlinkHalfS = 0.4;   // the hazard button's flash, on and off: the truck's (esp32/vehicle/src/outputs.cpp) and the cluster's half period
 
 /* The colour of the knob's ring: green when low, yellow in the middle, red towards the maximum. */
 Colour levelColour(double v) noexcept
@@ -155,7 +156,10 @@ void Infotainment::touch(int x, int y, TouchPhase phase)
                 drag_ = Drag::Knob;
                 volume_ = knobValue(x, y);
             } else if (dist(60, kHazardCy) < 52.0) {
-                hazardOn_ = !hazardOn_;
+                hazardOn_ = !hazardOn();   // the opposite of what is shown
+                hazardNumber_ = (hazardNumber_ % 0xFFFFU) + 1U;
+                hazardWord_ = (hazardNumber_ << 16U) | (hazardOn_ ? 1U : 0U);
+                hazardWaiting_ = true;
             } else if (inside(x, y, 0, kColumnIconY[0] - 50, kColumnWidth, 100)) {   // home
                 current_ = -1;
                 switcher_ = false;
@@ -285,13 +289,23 @@ void Infotainment::drawColumn(const Canvas& f) const
     if (switcher_) {
         f.disc(60.0F, static_cast<float>(kColumnIconY[2]), 46.0F, kText, 0.14F);
     }
-    const bool flash = hazardOn_ && ((static_cast<int>(time_ * 2.0) % 2) == 0);   // hazard: red; flashes when on
+    const bool flash = hazardOn() && ((static_cast<int>(time_ / kBlinkHalfS) % 2) == 0);   // hazard: red; flashes when on, as the truck and the cluster
     Colour hazard = kRed;
-    if (hazardOn_) {
+    if (hazardOn()) {
         hazard = flash ? rgb(255U, 70U, 70U) : rgb(150U, 20U, 20U);
     }
     f.disc(60.0F, static_cast<float>(kHazardCy), 46.0F, hazard);
     iconHazard(f, 60, kHazardCy, rgb(255U, 255U, 255U));
+}
+
+bool Infotainment::takeHazardRequest(std::uint32_t& word) noexcept
+{
+    if (!hazardWaiting_) {
+        return false;
+    }
+    hazardWaiting_ = false;
+    word = hazardWord_;
+    return true;
 }
 
 void Infotainment::drawBar(const Canvas& f) const

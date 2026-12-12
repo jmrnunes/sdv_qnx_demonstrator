@@ -1,7 +1,8 @@
-/* Gives the Linux guest the vehicle's motion, cruise control and what the rear steering needs (C++17, QNX): reads the safety core's region, read-only, and
- * writes a copy of the few values the screens need into the region the guest made for it (tests/shm_vehicle.h), every 5 ms. Read back from the guest are
- * the fact that its region is ready, what it proposes about cruise control and the rear-steering angle it asks for; each is checked (cruise_proposals.hpp,
- * rear_proposals.hpp) and written where the safety core reads it (safety_core/cruise_request.hpp, rear_request.hpp).
+/* Gives the Linux guest the vehicle's motion, cruise control, what the rear steering needs and the lights the core commands (C++17, QNX): reads the safety
+ * core's region, read-only, and writes a copy of the few values the screens need into the region the guest made for it (tests/shm_vehicle.h), every 5 ms. Read
+ * back from the guest are the fact that its region is ready, what it proposes about cruise control, the rear-steering angle it asks for and its hazard button;
+ * each is checked (cruise_proposals.hpp, rear_proposals.hpp, hazard_proposals.hpp) and written where the safety core reads it (safety_core/cruise_request.hpp,
+ * rear_request.hpp, hazard_request.hpp).
  *   vehicle_view <guest-region-name>     e.g. QVMSHM-lxvehicle */
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -13,8 +14,10 @@
 #include <ctime>
 
 #include "../../safety_core/cruise_request.hpp"
+#include "../../safety_core/hazard_request.hpp"
 #include "../../safety_core/rear_request.hpp"
 #include "cruise_proposals.hpp"
+#include "hazard_proposals.hpp"
 #include "rear_proposals.hpp"
 #include "guest_view.hpp"
 #include "mapped_region.hpp"
@@ -61,6 +64,21 @@ sdv::core::CruiseRequestWord* openRequest() noexcept
     return (mapped == MAP_FAILED) ? nullptr : static_cast<sdv::core::CruiseRequestWord*>(mapped);   // a new object is zero: nothing proposed
 }
 
+/* The object the safety core reads the hazard button's requests from, as above. */
+sdv::core::HazardRequestWord* openHazardRequest() noexcept
+{
+    const int fd = shm_open(sdv::core::kHazardRequestName, O_RDWR | O_CREAT, 0644);
+    if (fd < 0) {
+        return nullptr;
+    }
+    void* mapped = MAP_FAILED;
+    if (ftruncate(fd, static_cast<off_t>(sizeof(sdv::core::HazardRequestWord))) == 0) {
+        mapped = mmap(nullptr, sizeof(sdv::core::HazardRequestWord), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    }
+    close(fd);
+    return (mapped == MAP_FAILED) ? nullptr : static_cast<sdv::core::HazardRequestWord*>(mapped);   // a new object is zero: nothing asked
+}
+
 /* The object the safety core reads the rear-steering requests from, as above. */
 sdv::core::RearRequestWord* openRearRequest() noexcept
 {
@@ -96,6 +114,11 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "vehicle_view: no object for the rear-steering requests\n");
     }
     sdv::host::RearRequestFilter rearRequests((rearRequest != nullptr) ? sdv::core::rearNumber(rearRequest->word.load()) : 0U);
+    sdv::core::HazardRequestWord* const hazardRequest = openHazardRequest();
+    if (hazardRequest == nullptr) {
+        std::fprintf(stderr, "vehicle_view: no object for the hazard button's requests\n");
+    }
+    sdv::host::HazardRequestFilter hazardRequests((hazardRequest != nullptr) ? (hazardRequest->word.load() >> 16U) : 0U);
     uint64_t nextLookMs = 0U;
     for (;;) {
         const uint64_t nowMs = monotonicMs();
@@ -112,6 +135,7 @@ int main(int argc, char** argv)
                     guest = static_cast<sdv::host::MappedRegion&&>(fresh);
                     proposals.newGuest();
                     rearRequests.newGuest();
+                    hazardRequests.newGuest();
                     std::printf("vehicle_view: writing into the guest's region %s\n", argv[1]);
                     std::fflush(stdout);
                 }
@@ -128,6 +152,10 @@ int main(int argc, char** argv)
                 std::uint64_t rearWord = 0U;
                 if ((rearRequest != nullptr) && rearRequests.take(view->rear_request, nowMs, rearWord)) {
                     rearRequest->word.store(rearWord, std::memory_order_release);
+                }
+                std::uint32_t hazardWord = 0U;
+                if ((hazardRequest != nullptr) && hazardRequests.take(view->hazard_request, nowMs, hazardWord)) {
+                    hazardRequest->word.store(hazardWord, std::memory_order_release);
                 }
             }
         }
