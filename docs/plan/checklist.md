@@ -88,7 +88,7 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 3 | A brief glimpse of the truck, the remote and the case being designed in Fusion 360, sped up | screen | 1 | the author's models |
   | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
   | 5 | Fault injection with passing tests | injector board | 0 | ready: 63 of 63 (2026-12-12 report) |
-  | 6 | Bench: the rear-steering mode | bench | 0 | ready (closed 2026-12-11) |
+  | 6 | Bench: the rear-steering mode | bench | 0 | **recorded** (2026-12-12) |
   | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
   | 8 | Balcony: emergency braking | balcony | 0 | works on the stand with the brake fix; its behaviour against an obstacle that keeps its distance is to revisit |
   | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
