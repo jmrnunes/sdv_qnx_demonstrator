@@ -95,7 +95,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   |---|---|---|---|---|
   | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | **done**: recorded and ready for the full video (the author, 2026-12-13) |
   | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | 0 | documents in `docs/safety`, the architecture diagram in `docs/demo_video` |
-  | 3 | A brief glimpse of the truck, the remote and the case being designed in Fusion 360, sped up | screen | 1 | the author's models |
+  | 3 | A brief glimpse of the truck, the remote and the case as 3D models, sped up | screen | 1 | the author's models; only the models shown, no design program's interface (third-party trademarks, the author, 2026-12-13) |
   | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
   | 5 | Fault injection with passing tests | injector board | 0 | **recorded** (2026-12-13, the "after" run); 63 of 63 in the 2026-12-12 report |
   | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12, ready for the full video (the author, 2026-12-13) |
@@ -108,7 +108,10 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [~] Rebuilds from a clean clone: checked on 4 December with the warning sounds; on 2026-12-11 from a fresh clone of `main` the three ESP32 builds, the gateway's, the core's and the cluster's tests pass (the clone needs `--recurse-submodules`); the full Pi image not yet built from a fresh clone; the card writing script is not verified
 - [x] Repository and submodule public, licence visible (2026-12-13, checked without logging in: both public, Apache-2.0 detected). The submodule's
   address is now https (aac61c9), so a clone with `--recurse-submodules` works without a GitHub key; it reaches people once pushed to `main`
-- [ ] Video on YouTube; Devpost form
+- [~] Video on YouTube; Devpost form. The rules checked against the repository on 2026-12-13: the README's status, full build steps and a "Where QNX is used"
+  section brought up to date; the form's text drafted in [devpost_text.md](devpost_text.md). The author on 2026-12-13: no third-party program's interface
+  and no Pi board visible in the video; the truck's brand marking with permission; the QNX Hypervisor from QNX Everywhere. Open: card writing from a
+  clean clone (`write_sd_card.sh` not verified), the video's upload, the form
 
 ## Suggested order (2026-12-03)
 
