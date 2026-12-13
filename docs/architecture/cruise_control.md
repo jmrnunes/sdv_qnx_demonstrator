@@ -141,4 +141,6 @@ changed; when it engages, the arrows, following, the uphill sag and every reason
   78 % at a set 50 km/h; never more than 80 %.
 - On the Pi's card (edc635c) and tried by the author on the truck on 2026-12-13: "Purrrrrfect". Not recorded: the core counted 11 engagements,
   ends or refusals, the last "emergency braking cannot see".
+- At higher speed on the stand it was ended by emergency braking (the obstacle 17.3 m ahead: easing from about 47 km/h), as designed; the author:
+  "no problem". Closed by the author on 2026-12-13.
 
