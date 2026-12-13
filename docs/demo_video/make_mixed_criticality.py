@@ -82,13 +82,14 @@ def save(image, path):
     print(f"wrote {path} ({image.width} x {image.height})")
 
 
-def make(width, height, path, rows=(40, 124, 225, 480, 40)):
-    """The rear-steering scene: the infotainment's app asks, the core decides, the hypervisor keeps them apart."""
-    image, d, s, g = panel(width, height, rows, "The infotainment proposes, the safety core decides", "mixed criticality on one board")
+def make_proposal(width, height, path, rows, title, subtitle, app, core, right, arrows):
+    """The infotainment's application asks across the hypervisor's line, the safety core decides and acts.
+    app: the guest's plain lines; core: (kind, lines); right: (title rows, kind); arrows: the two labels."""
+    image, d, s, g = panel(width, height, rows, title, subtitle)
     top, h, lx, left_w, cx, core_w, wx = g["top"], g["h"], g["lx"], g["left_w"], g["cx"], g["core_w"], g["wx"]
-    box(d, lx, top, left_w, h, GUEST, ["INFOTAINMENT", "GUEST"], "not safety related", ["rear-steering", "app"], s, title_pt=44)
-    box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], "safety related", ["checks it, then", "applies or overrides"], s)
-    box(d, wx, top, g["wheels_w"], h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
+    box(d, lx, top, left_w, h, GUEST, ["INFOTAINMENT", "GUEST"], "not safety related", app, s, title_pt=44)
+    box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], core[0], core[1], s)
+    box(d, wx, top, g["wheels_w"], h, WHEELS, right[0], right[1], [], s)
 
     # the hypervisor's line between the two partitions, just right of the infotainment box; the labels above the arrows, clear of it
     hx = lx + left_w + int(34 * s)
@@ -96,11 +97,26 @@ def make(width, height, path, rows=(40, 124, 225, 480, 40)):
     d.text((hx, top + h + int(g["label_gap"] * s)), "QNX Hypervisor keeps them apart", font=font(int(38 * s), True), fill=HYPERVISOR, anchor="ma")
     mid = top + h // 2
     arrow(d, hx + int(14 * s), cx - int(6 * s), mid, GUEST["line"], s, dashed=True)
-    d.text(((hx + cx) // 2, mid - int(58 * s)), "asks", font=font(int(36 * s), True), fill=GUEST["line"], anchor="ma")
+    d.text(((hx + cx) // 2, mid - int(58 * s)), arrows[0], font=font(int(36 * s), True), fill=GUEST["line"], anchor="ma")
     d.line((lx + left_w + int(6 * s), mid, hx, mid), fill=GUEST["line"], width=max(4, int(6 * s)))
     arrow(d, cx + core_w + int(8 * s), wx - int(6 * s), mid, CORE["line"], s)
-    d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), "steers", font=font(int(36 * s), True), fill=CORE["line"], anchor="ma")
+    d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), arrows[1], font=font(int(36 * s), True), fill=CORE["line"], anchor="ma")
     save(image, path)
+
+
+def make(width, height, path, rows=(40, 124, 225, 480, 40)):
+    """The rear-steering scene: the infotainment's app asks, the core decides, the hypervisor keeps them apart."""
+    make_proposal(width, height, path, rows, "The infotainment proposes, the safety core decides", "mixed criticality on one board",
+                  ["rear-steering", "app"], ("safety related", ["checks it, then", "applies or overrides"]), (["REAR", "WHEELS"], "the vehicle"),
+                  ("asks", "steers"))
+
+
+def make_cruise(width, height, path, rows):
+    """The cruise-control scene (docs/architecture/cruise_control.md): the infotainment's app proposes on, off or a speed; the core decides, holds the
+    driver's throttle at engaging, and ends it on the brake and the other conditions; nothing that ends it goes through the infotainment."""
+    make_proposal(width, height, path, rows, "Cruise control", "the safety core decides",
+                  ["cruise app:", "on, off, speed"], ("cruise control", ["holds the throttle;", "the brake ends it"]), (["THROTTLE"], "the vehicle"),
+                  ("asks", "holds"))
 
 
 def make_chain(width, height, path, rows, title, subtitle, left, core, right, arrows, footer):
@@ -161,3 +177,4 @@ if __name__ == "__main__":
     make_stability(1800, 600, out / "stability_control_3x1.png", rows=(18, 88, 150, 340, 32))
     make_agility(1800, 300, out / "agility_mode_6x1.png")
     make_braking(1800, 600, out / "emergency_braking_3x1.png", rows=(18, 88, 150, 340, 32))
+    make_cruise(1800, 600, out / "cruise_control_3x1.png", rows=(18, 88, 150, 340, 32))

@@ -22,6 +22,10 @@ sensor feels the vehicle turn a little while no curve is asked, and the core ste
 core, which from the stopping distance at that speed eases the throttle, then brakes in proportion; the driver is warned before it brakes
 ([emergency_braking.md](../architecture/emergency_braking.md)). The same script makes it.
 
+`cruise_control_3x1.png` (1800 x 600), the same panel for the cruise-control scene: the infotainment guest's cruise app (not safety related) asks
+on, off or a speed across the hypervisor's line; the safety core's cruise control decides, holds the driver's throttle, and the brake ends it
+([cruise_control.md](../architecture/cruise_control.md)). The same script makes it.
+
 `agility_mode_6x1.png` (1800 x 300), a card with the author's wording (2026-12-13): "Agility mode", rear wheels turn the same direction, speed below
 30 km/h. Not what the code does: the rear-steering mode turns the rear wheels opposite to the front, fully up to 25 km/h and fading to none at 40 km/h
 ([rear_steering.md](../architecture/rear_steering.md)).
