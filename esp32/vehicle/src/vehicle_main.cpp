@@ -39,6 +39,10 @@
  * Step G, the motor's rpm in the drive part, from the wheel speed through the gearbox (speed_sensor.hpp, motorRpm). The motor's temperature is not measured
  * and the lights are not fed back (the truck only obeys the commands): both stay 0.
  *
+ * Step H (env vehicle_faults only, -DSDV_FAULT_TESTS; fault_tests.hpp): fault injection while driving. The Logs application's Run starts a run of the truck's
+ * own tests and the Pi's, round and round until Stop; the running test's faults go into the frame the truck sends, never into what it acts on. The env vehicle
+ * has none of it.
+ *
  * Every kReportMs it prints one line of counters (esp32/common/link_stats.hpp) as key=value words for the measurement logger: frames heard from the remote and the
  * core, missing, restarts, the longest silence, the relay latency (remote frame heard -> the gateway's command made from it heard), the loop's longest gap. The
  * counts are since the start; the longest silence and the latency are for the last window and for the whole run. */
@@ -68,6 +72,10 @@
 #include "brake_control.hpp"
 #include "status_screen.hpp"
 #include "traction.hpp"
+#ifdef SDV_FAULT_TESTS
+#include "fault_tests.hpp"
+#include "injected_values.hpp"
+#endif
 
 namespace frames = sdv::link;
 namespace sim = sdv::sim;
@@ -138,6 +146,15 @@ bool motionOk = false;
 uint32_t motionReads = 0;
 uint32_t motionFails = 0;
 sdv::vehicle::BatteryGauge gauge;
+#ifdef SDV_FAULT_TESTS
+/* ---- fault injection while driving (fault_tests.hpp) ---- */
+sdv::vehicle::FaultTests faultTests;
+sdv::injection::Inputs faultInputs;   // of the test in hand, for this period's frame
+bool faulty = false;                  // a test is in hand this period
+uint32_t periods = 0;                 // for what a test makes wrong in single frames
+sim::Motion healthyMotion;            // the last motion read outside a fault, for a frozen sensor
+bool driverRally = false;             // the remote's rally switch, for the tests that start from it
+#endif
 Preferences store;
 bool storedEmpty = false;
 float batteryVolts = 0.0F;
@@ -209,13 +226,21 @@ const char* resetReason()
 
 void sendFrame(frames::Frame f)
 {
-    f.counter = counter++;
+    f.counter = counter++;   // the counter goes on when a test holds a frame back: the receiver then sees what is missing
+#ifdef SDV_FAULT_TESTS
+    sdv::injection::Packet packet;   // through the injector: the test tag, and the running test's damage, delay or silence
+    ++sent;
+    if (faultTests.apply(f, f.timestampMs, packet) && ((packet.size == 0) || !sdv::esp32::radioSend(packet.bytes.data(), packet.size))) {
+        ++sendRefused;
+    }
+#else
     std::array<uint8_t, frames::kMaxRawSize> raw{};
     const size_t n = frames::encodeRaw(f, raw.data(), raw.size());
     ++sent;
     if ((n == 0) || !sdv::esp32::radioSend(raw.data(), n)) {
         ++sendRefused;
     }
+#endif
 }
 
 sdv::vehicle::StatusScreen screen;
@@ -232,6 +257,11 @@ void updateScreen(uint32_t nowMs)
         snprintf(lines[1].data(), lines[1].size(), "speed %5.1f km/h %c", static_cast<double>(wheelSpeedMps * 3.6F), static_cast<char>(engagedGear));
         snprintf(lines[2].data(), lines[2].size(), "full size %4.0f km/h", static_cast<double>(wheelSpeedMps * 3.6F * sdv::calibration::kModelLengthScale));
         snprintf(lines[3].data(), lines[3].size(), "steering %+d %%", static_cast<int>(command.steeringPct));
+#ifdef SDV_FAULT_TESTS
+        if (faultTests.runOn()) {
+            snprintf(lines[3].data(), lines[3].size(), (faultTests.running() != 0) ? "RUN: TEST %u" : "RUN: waiting", static_cast<unsigned>(faultTests.running()));
+        }
+#endif
         if (alone) {
             snprintf(lines[4].data(), lines[4].size(), "NO COMMAND");
         } else {
@@ -307,13 +337,29 @@ bool motionPart(uint32_t nowMs, frames::Frame& out)
     ++motionReads;
     forwardAccelMps2 = measured.axMps2;
     measured.frontSteerRad = sim::frontRadians(alone ? static_cast<int8_t>(0) : command.steeringPct);   // the angle applied (straight when on its own)
+#ifdef SDV_FAULT_TESTS
+    if (faulty && (faultInputs.motion != sdv::injection::Motion::AsModelled)) {   // only what goes out; the brake above took the real reading
+        sim::disturbMotion(faultInputs, healthyMotion, measured.frontSteerRad, periods, measured);
+    } else {
+        healthyMotion = measured;
+    }
+#endif
     out = sim::motionFrame(measured, nowMs);
     return true;
 }
 
 void sendVehicleFrame(uint32_t nowMs)
 {
+#ifdef SDV_FAULT_TESTS
+    faulty = faultTests.inputs(nowMs, faultInputs);
+    ++periods;
+    frames::Frame state = statePart(nowMs);
+    if (faulty) {
+        sim::reportFaults(faultInputs, periods, true, state);   // the corners where the test puts nothing keep what the sensors read
+    }
+#else
     const frames::Frame state = statePart(nowMs);
+#endif
     const frames::Frame drive = drivePart(nowMs);
     frames::Frame motion = sim::vehicleState(nowMs);   // stands for the part until read: not marked usable, it goes as zeros
     const bool haveMotion = motionPart(nowMs, motion);
@@ -355,8 +401,19 @@ void handle(const sdv::esp32::RadioItem& item)
     if ((f.unit == sim::kUnitRemote) && (f.type == sim::kTypeRemoteDemands)) {
         window.remoteFrame(item.receivedAtUs);
         run.remoteFrame(item.receivedAtUs);
+#ifdef SDV_FAULT_TESTS
+        if (f.length == sim::kRemoteDemandsLength) {
+            driverRally = (f.payload[4] & sim::kButtonRally) != 0;
+        }
+#endif
         return;
     }
+#ifdef SDV_FAULT_TESTS
+    if ((f.unit == sim::kUnitCore) && (f.type == sim::kTypeTestRequest)) {
+        faultTests.request(f, millis());
+        return;
+    }
+#endif
     sim::DriveCommand received;
     if ((f.unit == sim::kUnitCore) && sim::readDriveCommand(f, received)) {
         if (received.errorCode == sim::kErrorCoreOut) {   // only the failsafe's commands are made from a remote frame
@@ -457,6 +514,9 @@ void setup()
     Serial.printf("vehicle: step G (radio, lights, steering servos, motor, speed, battery, corners, motion, display, brake, throttle inertia, rpm in the frame), radio on, PWM module %s, speed sensor %s, magnet %s, battery monitor %s (%.2f V), corner task %s, motion sensor %s, display %s%s\n",
                   pcaOk ? "ok" : "MISSING", speedOk ? "ok" : "MISSING", speedSensor.magnet() ? "seen" : "NOT seen", batteryOk ? "ok" : "MISSING", static_cast<double>(volts),
                   rangersOk ? "ok" : "FAILED", motionOk ? "ok" : "MISSING", screenOk ? "ok" : "MISSING", storedEmpty ? ", pack was found EMPTY before this restart" : "");
+#ifdef SDV_FAULT_TESTS
+    Serial.println("vehicle: step H, fault injection while driving: waiting for Run from the Logs application");
+#endif
 }
 
 void loop()
@@ -520,6 +580,12 @@ void loop()
         sendVehicleFrame(nowMs);
         actuate(alone, nowMs);
         updateScreen(nowMs);
+#ifdef SDV_FAULT_TESTS
+        const float fullSizeMmPerS = fabsf(wheelSpeedMps) * sdv::calibration::kModelLengthScale * 1000.0F;
+        const sim::Situation now{!alone && ((command.flags & sim::kFlagSafeState) == 0), (fullSizeMmPerS >= 65535.0F) ? static_cast<uint16_t>(65535) : static_cast<uint16_t>(fullSizeMmPerS),
+                                 static_cast<char>(engagedGear), command.steeringPct, driverRally};
+        faultTests.step(now, nowMs);
+#endif
     }
     if ((nowMs - reportAt) >= kReportMs) {
         reportAt = nowMs;

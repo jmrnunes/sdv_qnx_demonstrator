@@ -5,7 +5,11 @@
  *
  * A stress run picks tests at random and grows harder with time, in three phases of kPhaseMs: single tests with the usual pause; single tests close together;
  * and two at once, the vehicle running tests that only concern itself while the remote runs, on its own clock from the same request, tests on its own frames.
- * The tests that restart or hang the Linux guest are left out: after a few the partition guardian switches the guest, and with it the buttons, off. */
+ * The tests that restart or hang the Linux guest are left out: after a few the partition guardian switches the guest, and with it the buttons, off.
+ *
+ * A run of the vehicle alone (the real truck, with no injection on the remote) goes round the tests the vehicle can carry by itself, faults on its own frames
+ * and values and faults inside the Pi, in the catalogue's order, again and again until it is stopped. It leaves out the tests that need the remote, and those
+ * that restart or hang the guest, for the same reason as a stress run: Stop is a button of the guest. */
 #pragma once
 
 #include <cstddef>
@@ -40,6 +44,9 @@ struct RunEvent {
 /* True if a test puts a fault somewhere, so that a run can include it. */
 bool injectsSomething(const sdv::injection::Test& test) noexcept;
 
+/* True if a run of the vehicle alone includes the test. */
+bool inVehicleAloneRun(const sdv::injection::Test& test) noexcept;
+
 /* True if the driving is what `test` starts from. */
 bool situationMet(const sdv::injection::Test& test, const Situation& now) noexcept;
 
@@ -48,6 +55,7 @@ enum class RunKind : uint8_t {
     Sequence,        // every injecting test once, in the catalogue's order
     Stress,          // the vehicle's side of a stress run
     StressPartner,   // the remote's side: nothing until the last phase
+    VehicleAlone,    // the vehicle's own tests and the Pi's, round and round until stopped
 };
 
 class DrivingRun {

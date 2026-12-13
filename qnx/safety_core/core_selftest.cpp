@@ -1362,6 +1362,43 @@ void testDriving()
     }
     check((done == 1U) && ((called + skipped) == 58U) && onlyInjecting && !movingCalled && (called > 0U) && (skipped > 0U),
           "driving run: standing in Park it goes through the 58 injecting tests, calls those that need nothing and skips the rest");
+
+    // the vehicle alone: its own tests and the Pi's, none of the remote's and none that restarts or hangs the guest, round and round until stopped
+    size_t alone = 0U;
+    bool aloneRight = true;
+    for (const inject::Test& test : inject::kCatalogue) {
+        if (sdv::sim::inVehicleAloneRun(test)) {
+            ++alone;
+            aloneRight = aloneRight && !sdv::sim::hasRemotePart(test) && (test.piFault != inject::PiFault::KillGuest) && (test.piFault != inject::PiFault::FreezeGuest) &&
+                         (test.piFault != inject::PiFault::HangGuest) && (test.piFault != inject::PiFault::BusyGuest);
+        }
+    }
+    check((alone == 40U) && aloneRight, "vehicle alone: 40 tests, none needs the remote or restarts the guest");
+    sdv::sim::DrivingRun own;
+    const sdv::sim::Situation driving{true, 20000U, 'D', 0, false};
+    own.begin(1000U, sdv::sim::RunKind::VehicleAlone);
+    uint32_t turns = 0U;
+    uint32_t ownEnded = 0U;
+    bool ownOnly = true;
+    uint16_t first = 0U;
+    uint32_t t = 1000U;
+    for (; (t < 20000000U) && (turns < (2U * 40U)); t += 100U) {
+        const sdv::sim::RunEvent event = own.step(driving, false, t);
+        ownEnded += (event.step == sdv::sim::RunStep::Done) ? 1U : 0U;
+        if ((event.step == sdv::sim::RunStep::Call) || (event.step == sdv::sim::RunStep::Skipped)) {
+            ownOnly = ownOnly && sdv::sim::inVehicleAloneRun(*event.test);
+            first = (turns == 0U) ? event.test->id : first;
+            const bool again = (turns == 40U) && (event.test->id == first);
+            turns += ((turns != 40U) || again) ? 1U : 0U;
+        }
+    }
+    check((turns == 80U) && (ownEnded == 0U) && own.active() && ownOnly, "vehicle alone: after the last test it starts again from the first, and never ends by itself");
+    own.stop();
+    bool quiet = true;
+    for (uint32_t u = t; u < (t + 60000U); u += 100U) {
+        quiet = quiet && (own.step(driving, false, u).step == sdv::sim::RunStep::Nothing);
+    }
+    check(quiet && !own.active(), "vehicle alone: stopped, it calls nothing more");
 }
 
 /* A stress run grows harder with time, and ends in two tests at once, one on each board. */

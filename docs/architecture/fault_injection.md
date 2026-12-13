@@ -659,6 +659,29 @@ Checked on the laptop (`core_selftest`: the phases and the pairs; `log_selftest`
 two bench boards: each button, tapped on the screen (injected touches), reached the vehicle, and Stress reached the remote too. A whole stress run has not been
 completed.
 
+## Injection on the truck while driving (2026-12-13)
+
+The real truck's firmware carries the injection station, in a build of its own: `pio run -e vehicle_faults` (`esp32/vehicle/src/fault_tests.hpp`,
+`-DSDV_FAULT_TESTS`). The env `vehicle` has none of it; its code and data are byte for byte the same as before (checked on the linked image's sections).
+Decided by the author:
+
+- **The remote injects nothing.** The truck carries only the tests it can do by itself: faults on its own frame and readings (28) and faults inside the Pi (16,
+  by the fault agent from the test number the truck's frame carries). The 12 tests that are only on the remote and the 7 that need a part on the remote as
+  well are left out. So are the 4 that restart or hang the Linux guest: after a few the guardian switches the guest off, and with it the Stop button.
+  That leaves **40 tests** (`inVehicleAloneRun`, `esp32/common/driving_run.hpp`).
+- **A test that silences one part of the frame** (14, drive state lost; 37, motion data lost) blanks that part: its bit cleared and its bytes zero, as the
+  injector board does (`injection/injector.cpp`, `silencePart`).
+- **Started and stopped from the Logs application.** Run starts a run that goes round the 40 tests in the catalogue's order, **again and again until Stop**.
+  Each test waits for the driving situation it starts from and for 2 s of normal commands, and is skipped after 30 s. The truck takes each request once,
+  however often it hears it. **Stress is not done on the truck** (the remote would run its own tests beside it): it is reported and ignored.
+- **Only what a test changes goes out.** The readings of the running test go into the frame the truck sends; its brake and motor keep the real speed and
+  motion. The truck's console prints every call, skip and end; its display shows "RUN: TEST n" while a run is on.
+- **No verdict** is made, as for a run on the bench boards; the evidence is the auditor's record on the Pi.
+
+Checked on the laptop: `core_selftest` (40 tests, none with a remote part or a guest restart; after the last it starts again; stopped, it calls nothing);
+both truck envs build with the strict flags (`vehicle_faults`: 17.4 % RAM, 62.2 % flash). **Not tried on the truck yet**, and whether the request reaches
+the truck through the gateway (which keeps only the Pi's latest frame) is not measured.
+
 ## 6. Not done
 
 - The one-way copy of the test code and the logs to the Linux guest; load from inside the Linux guest.

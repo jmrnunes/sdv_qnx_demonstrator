@@ -55,6 +55,11 @@ bool inStress(const inject::Test& test, uint8_t phase, RunKind kind) noexcept
 
 }  // namespace
 
+bool inVehicleAloneRun(const inject::Test& test) noexcept
+{
+    return injectsSomething(test) && !hasRemotePart(test) && !disturbsTheGuest(test);
+}
+
 void DrivingRun::begin(uint32_t nowMs, RunKind kind, uint32_t seed) noexcept
 {
     active_ = true;
@@ -74,9 +79,19 @@ uint8_t DrivingRun::phase(uint32_t nowMs) const noexcept
     return static_cast<uint8_t>((n >= 2U) ? 3U : (n + 1U));
 }
 
-/* The next test of the run, null when there is none left (a sequence) . */
+/* The next test of the run, null when there is none left (a sequence) or none to take (the vehicle alone). */
 const inject::Test* DrivingRun::choose(uint32_t nowMs) noexcept
 {
+    if (kind_ == RunKind::VehicleAlone) {   // round and round: after the last, the first again
+        for (size_t tried = 0; tried < inject::kTestCount; ++tried) {
+            const inject::Test& test = inject::kCatalogue[next_];
+            next_ = (next_ + 1U) % inject::kTestCount;
+            if (inVehicleAloneRun(test)) {
+                return &test;
+            }
+        }
+        return nullptr;
+    }
     if (kind_ == RunKind::Sequence) {
         while ((next_ < inject::kTestCount) && !injectsSomething(inject::kCatalogue[next_])) {
             ++next_;
@@ -103,7 +118,7 @@ RunEvent DrivingRun::step(const Situation& now, bool testRunning, uint32_t nowMs
     if (!active_) {
         return event;
     }
-    const bool stress = kind_ != RunKind::Sequence;
+    const bool stress = (kind_ == RunKind::Stress) || (kind_ == RunKind::StressPartner);
     if (stress && ((nowMs - beganMs_) >= (3U * kPhaseMs))) {
         active_ = false;
         event.step = RunStep::Done;
