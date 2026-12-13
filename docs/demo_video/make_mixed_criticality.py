@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Makes the small overlay for the rear-steering scene of the video: Linux proposes the rear angle, the safety core decides (mixed criticality).
+"""Makes the small overlay for the rear-steering scene of the video: the infotainment guest proposes the rear angle, the safety core decides (mixed criticality).
 
 Writes mixed_criticality_2x1.png (1800 x 900) and mixed_criticality_16x9.png (1600 x 900): a dark, slightly see-through panel, to be put over the footage.
-Colours as in make_architecture_diagram.py. What the boxes say is what the code does (docs/architecture/rear_steering.md): the Linux application computes
+Colours as in make_architecture_diagram.py. What the boxes say is what the code does (docs/architecture/rear_steering.md): the infotainment's application computes
 the angle, the core applies it only while it is recent and within the servo's range, the stability control overrides it, and otherwise the rear goes back
-to the centre. Needs Pillow and the Liberation Sans fonts (Debian/Ubuntu: fonts-liberation). Usage: python3 make_mixed_criticality.py [out_dir]
+to the centre. The video names no third-party product (the rules), so the guest is called the infotainment guest, not by its operating system. Needs Pillow and the Liberation Sans fonts (Debian/Ubuntu: fonts-liberation). Usage: python3 make_mixed_criticality.py [out_dir]
 """
 import sys
 from pathlib import Path
@@ -25,10 +25,10 @@ def font(size, bold=False):
     return ImageFont.truetype(str(FONTS / ("LiberationSans-Bold.ttf" if bold else "LiberationSans-Regular.ttf")), size)
 
 
-def box(d, x, y, w, h, style, title, kind, lines, s):
+def box(d, x, y, w, h, style, title, kind, lines, s, title_pt=54):
     """A rounded box: a bold title, a line saying what kind of part it is, then plain lines, all centred."""
     d.rounded_rectangle((x, y, x + w, y + h), radius=int(22 * s), fill=style["fill"], outline=style["line"], width=max(4, int(5 * s)))
-    rows = [(t, font(int(54 * s), True), TEXT, int(64 * s)) for t in title]
+    rows = [(t, font(int(title_pt * s), True), TEXT, int((title_pt + 10) * s)) for t in title]
     rows += [(kind, font(int(36 * s), True), style["line"], int(66 * s))]
     rows += [(t, font(int(40 * s)), TEXT, int(50 * s)) for t in lines]
     total = sum(r[3] for r in rows)
@@ -58,7 +58,7 @@ def make(width, height, path):
     s = height / 900.0
     d.rounded_rectangle((0, 0, width - 1, height - 1), radius=int(32 * s), fill=BG)
     margin = int(44 * s)
-    d.text((width // 2, int(40 * s)), "Linux proposes, the safety core decides", font=font(int(66 * s), True), fill=TEXT, anchor="ma")
+    d.text((width // 2, int(40 * s)), "The infotainment proposes, the safety core decides", font=font(int(56 * s), True), fill=TEXT, anchor="ma")
     d.text((width // 2, int(124 * s)), "mixed criticality on one board", font=font(int(42 * s)), fill=MUTED, anchor="ma")
 
     top = int(225 * s)
@@ -71,11 +71,11 @@ def make(width, height, path):
     cx = lx + left_w + gap
     wx = cx + core_w + gap
 
-    box(d, lx, top, left_w, h, GUEST, ["LINUX"], "not safety related", ["rear-steering", "app"], s)
+    box(d, lx, top, left_w, h, GUEST, ["INFOTAINMENT", "GUEST"], "not safety related", ["rear-steering", "app"], s, title_pt=44)
     box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], "safety related", ["checks it, then", "applies or overrides"], s)
     box(d, wx, top, wheels_w, h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
 
-    # the hypervisor's line between the two partitions, just right of the Linux box; the labels above the arrows, clear of it
+    # the hypervisor's line between the two partitions, just right of the infotainment box; the labels above the arrows, clear of it
     hx = lx + left_w + int(34 * s)
     d.line((hx, top - int(24 * s), hx, top + h + int(24 * s)), fill=HYPERVISOR, width=max(5, int(7 * s)))
     d.text((hx, top + h + int(40 * s)), "QNX Hypervisor keeps them apart", font=font(int(38 * s), True), fill=HYPERVISOR, anchor="ma")
