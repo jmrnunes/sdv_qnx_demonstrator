@@ -1,5 +1,5 @@
 /* What the host makes of the guest's request to run the fault injection (tests/shm_log.h; C++17, no operating system calls, so the laptop test uses it).
- * Development builds only. The guest is not trusted: only a request with a number it has not shown before and one of the three known words is passed on, at most
+ * Development builds only. The guest is not trusted: only a request with a number it has not shown before and one of the five known words is passed on, at most
  * one a second, and what a region holds when the host first sees it is taken as old. */
 #ifndef SDV_HOST_TEST_REQUESTS_HPP
 #define SDV_HOST_TEST_REQUESTS_HPP

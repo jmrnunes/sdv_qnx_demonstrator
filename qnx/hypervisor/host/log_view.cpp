@@ -1,6 +1,6 @@
 /* Shows the Linux guest the auditor's record (C++17, QNX; development builds only): follows the record's file and writes it, as the lines of log_board.hpp, into the
  * region the guest made for it (tests/shm_log.h). Read back from the guest are the fact that its region is ready and its request to run the fault injection,
- * which is checked and written, as one of three words, where the safety core of a development build reads it (qnx/safety_core/test_request.hpp).
+ * which is checked and written, as one of five words, where the safety core of a development build reads it (qnx/safety_core/test_request.hpp).
  *   log_view <auditor-record> <guest-region-name>     e.g. /tmp/auditor.log QVMSHM-lxlog */
 #include <fcntl.h>
 #include <sys/mman.h>

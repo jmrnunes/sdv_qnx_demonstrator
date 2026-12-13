@@ -30,6 +30,7 @@
 #include "rear_steer.hpp"
 #include "injector.hpp"
 #include "relay_rx.hpp"
+#include "test_request.hpp"
 #include "runner.hpp"
 #include "sim_node.hpp"
 #include "safety_core.hpp"
@@ -1698,13 +1699,18 @@ void testSpeedFilter()
           "speed shown: none without a reading, the average with a current one, none again when the reading is old");
 
     // emergency braking, a standing obstacle 17.2 m ahead (on the stand, 1.43 m of the truck): 60 km/h held warns
-    const auto run = []() {
+    struct Seen {
+        bool acted = false;          // warned, eased or braked
+        bool unavailable = true;     // reported so on every command
+    };
+    const auto run = [](uint32_t offUntil) {   // emergency braking switched off for the first `offUntil` steps
         static Region region;
         new (&region) Region();
         initialise(region);
         Assist assist;
-        bool warned = false;
+        Seen saw;
         for (uint32_t k = 0U; k < 40U; ++k) {
+            assist.setEmergencyOff(k < offUntil);
             const uint64_t nowMs = 1000U + (30U * k);
             const bool high = k >= 20U;
             VehicleState v;
@@ -1722,13 +1728,28 @@ void testSpeedFilter()
             r.gearRequest = 'D';
             publish(region.remote, r, nowMs);
             DriveCommand command;
+            command.throttlePct = 20U;
             assist.apply(region, nowMs, 0, command);
             const AssistReport report = assist.report(command);
-            warned = warned || (report.emergencyWarning != 0U) || (report.emergencyBraking != 0U);
+            saw.acted = saw.acted || (report.emergencyWarning != 0U) || (report.emergencyBraking != 0U) || (command.throttlePct < 20U);
+            saw.unavailable = saw.unavailable && (report.emergencyUnavailable != 0U);
         }
-        return warned;
+        return saw;
     };
-    check(run(), "emergency braking on the averaged speed: 60 km/h held warns of an obstacle 17.2 m ahead");
+    const Seen on = run(0U);
+    const Seen off = run(40U);
+    const Seen backOn = run(25U);
+    check(on.acted && !on.unavailable, "emergency braking: 60 km/h held, an obstacle 17.2 m ahead: it eases and warns");
+    check(!off.acted && off.unavailable, "emergency braking switched off: the same drive, nothing done, reported unavailable throughout");
+    check(backOn.acted, "emergency braking switched on again: it acts again");
+    EmergencySwitch emergency;
+    const bool startsOn = !emergency.off();
+    const bool notOurs = !emergency.take(requestWord(1U, 1U)) && !emergency.off();   // a run of the fault injection: passed on
+    const bool switchedOff = emergency.take(requestWord(2U, kAskEmergencyOff)) && emergency.off();
+    const bool stays = !emergency.take(requestWord(3U, 0U)) && emergency.off();   // stop: passed on, still off
+    const bool switchedOn = emergency.take(requestWord(4U, kAskEmergencyOn)) && !emergency.off();
+    check(startsOn && notOurs && switchedOff && stays && switchedOn,
+          "emergency braking switch: on at the start; off and on are the core's own words; the fault injection's words pass and change nothing");
 }
 
 /* The rear-steering mode's angle as the core applies it (rear_steer.hpp): as asked while recent, back to the centre otherwise. Steps 20 ms apart. */

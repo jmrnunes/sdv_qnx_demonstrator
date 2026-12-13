@@ -3,7 +3,8 @@
  * should not have done) in white on a red bar, anything else in white. The test that is running is shown at the top. Dragging scrolls back; the view then stays
  * on the same lines while new ones arrive, and a button returns to the newest. Under the lines, dimmed: how many messages were lost one at a time outside tests,
  * which the host does not make lines of. Three buttons ask for the fault injection on the vehicle: a run of every test, a
- * stress run, and stop (tests/shm_log.h, `request`). */
+ * stress run, and stop (tests/shm_log.h, `request`). A fourth switches the core's emergency braking off and on again, for recordings; it shows what was last
+ * asked (on at the start), and the cluster shows "AEB OFF" while the core has it off. */
 #ifndef SDV_GUEST_LOGS_HPP
 #define SDV_GUEST_LOGS_HPP
 #include <array>
@@ -38,9 +39,10 @@ constexpr int kLogRows = 20;
 constexpr int kAskY = 20;         // the buttons that ask for the fault injection
 constexpr int kAskH = 52;
 constexpr int kAskW = 118;
-constexpr int kRunX = 880;      // the buttons stand at the right, after the box with the running test
+constexpr int kRunX = 752;      // the buttons stand at the right, after the box with the running test
 constexpr int kStressX = kRunX + kAskW + 10;
 constexpr int kStopX = kStressX + kAskW + 10;
+constexpr int kAebX = kStopX + kAskW + 10;   // emergency braking off and on
 constexpr int kFootY = 682;       // the baseline of the count of single losses, under the lines
 constexpr int kLiveX = 1040;      // the button back to the newest lines
 constexpr int kLiveY = 636;
@@ -53,6 +55,8 @@ public:
     const LogBook& book() const noexcept { return book_; }
     /* How many of the newest lines are below the view: 0 follows the record. */
     int scrolledBack() const noexcept { return back_; }
+    /* Emergency braking last asked off. */
+    bool emergencyOff() const noexcept { return emergencyOff_; }
 
     /* The request made by the last press, if any, handed out once: its number grows with every press, SHM_LOG_ASK_... is in the lowest byte. */
     bool takeRequest(std::uint32_t& word) noexcept;
@@ -71,6 +75,7 @@ private:
     LogBook book_{};
     std::uint32_t asked_{0U};     // the number of requests made
     std::uint32_t request_{0U};   // the one not yet handed out, 0 for none
+    bool emergencyOff_{false};
     int back_{0};
     int dragFromY_{0};
     int dragFromBack_{0};

@@ -47,7 +47,7 @@ std::size_t RequestRelay::due(std::uint64_t nowMs, std::uint32_t counter, std::u
     const std::uint32_t word = request_->word.load(std::memory_order_acquire);
     if (word != seen_) {
         seen_ = word;
-        left_ = kSends;
+        left_ = emergency_.take(word) ? 0U : kSends;   // the core's own words are not sent on
         nextSendMs_ = nowMs;
     }
     if ((left_ == 0U) || (nowMs < nextSendMs_)) {

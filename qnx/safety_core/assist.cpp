@@ -92,12 +92,23 @@ AssistReport Assist::report(const DriveCommand& command) const noexcept
     return report;
 }
 
+void Assist::setEmergencyOff(bool off) noexcept
+{
+    if (emergencyOff_ && !off) {
+        brake_ = EmergencyBrake{};   // starts afresh
+    }
+    emergencyOff_ = off;
+}
+
 void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeciDeg, DriveCommand& command) noexcept
 {
     Inputs in = readInputs(region, nowMs);
     in.stability.requestedRearDeciDeg = rearRequestDeciDeg;
     const StabilityOutput stability = stability_.step(in.stability);
-    const BrakeOutput brake = brake_.step(in.brake);
+    BrakeOutput brake;   // nothing done, unavailable
+    if (!emergencyOff_) {
+        brake = brake_.step(in.brake);
+    }
     aboutToBrake_ = brake.warning;
     throttleCut_ = brake.throttleCut;
 

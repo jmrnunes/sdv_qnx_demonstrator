@@ -24,12 +24,16 @@ public:
     void apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeciDeg, DriveCommand& command) noexcept;
     /* The report for `command`, the one apply() was last called with, with what is not part of a command: the warning before emergency braking. */
     AssistReport report(const DriveCommand& command) const noexcept;
+    /* Emergency braking off (true) for recordings, from the Logs application of a development build (test_request.hpp): it then does nothing and reports
+     * itself unavailable; on again it starts afresh. */
+    void setEmergencyOff(bool off) noexcept;
 
 private:
     EmergencyBrake brake_{};
     Stability stability_{};
     bool aboutToBrake_ = false;
     bool throttleCut_ = false;   // emergency braking takes the throttle away
+    bool emergencyOff_ = false;
 };
 
 }  // namespace sdv::core
