@@ -27,7 +27,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   gears: +-1.5 km/h to +-0.3), and the cluster's speedometer shows it: steady, checked by the author ([cruise_control.md](../architecture/cruise_control.md) section 7)
 - [x] Rear-steering mode ([rear_steering.md](../architecture/rear_steering.md); on `main` since 2026-12-11, squashed from the branch `rear_steering`): the "Rear steering" application computes the rear angle in Linux (opposite to the front, full up to 25 km/h, none from 40 km/h, slider 1/3 to 1/1, set only in P); the core applies it, the stability control overrides it and now acts from 35 km/h. On the Pi's card (d17d671): the rear 30 ms behind the steering (121 ms before the two delay changes), checked by the author on the stand ("Now, it looks perfect!"), rechecked and closed by the author in the evening. Not tried: driving on the ground; the stability control's override with the truck
 - [ ] **Open fault:** opening the Attitude application, the Linux guest's draw time climbs (16 to 63 ms a frame on 2026-12-11, 30 to 14 fps) and the guardian restarts the guest for its processor budget: the screen shows the cross meanwhile. Seen by the author several times before 2026-12-11's images too; on the laptop the same screen draws in 1 to 8 ms and does not climb. Cause not known
-- [~] **Emergency braking redone as a staged response** (2026-12-12/13, the author's design; branch `vehicle_fault_injection`). It braked fully at about
+- [~] **Emergency braking redone as a staged response** (2026-12-12/13, the author's design; on `main` since 2026-12-13, squashed from the branch `vehicle_fault_injection`). It braked fully at about
   77 km/h against the stand's obstacle. The share-of-deceleration curves of 2026-12-12 (fed7def) hiccupped on the stand and on the ground: they braked at 54 to
   56 km/h with the obstacle at 16.9 m. Since 2026-12-13, by the author: from the stopping distance at the present speed (the measured full deceleration and
   reaction time, kept at 24 m/s² and 0.3 s as margins), the throttle eased in proportion from twice that distance to it, then the brake in proportion to
@@ -96,7 +96,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 5 | Fault injection with passing tests | injector board | 0 | **recorded** (2026-12-13, the "after" run); 63 of 63 in the 2026-12-12 report |
   | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12, ready for the full video (the author, 2026-12-13) |
   | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
-  | 8 | Balcony: emergency braking | balcony | 0 | ready (2026-12-13): the staged response on the card, liked by the author on the stand and driven on the ground; the AEB OFF button on the Logs page for runs without it |
+  | 8 | Balcony: emergency braking | balcony | 0 | **recorded** (2026-12-13, the author; against a screen as the obstacle): the staged response on the card; the AEB OFF button on the Logs page used for runs without it |
   | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
   | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's firmware has no injection station yet (next) |
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
