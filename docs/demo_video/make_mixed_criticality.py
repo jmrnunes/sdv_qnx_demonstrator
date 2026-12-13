@@ -158,6 +158,20 @@ def make_braking(width, height, path, rows):
                ("sees", "acts"), "the driver is warned before it brakes")
 
 
+def make_injection(width, height, path, rows, part):
+    """The fault-injection scenes (docs/architecture/fault_injection.md, README): the tests are written from the failure analysis before the code meets them; a
+    board of its own stands in for the truck and the remote and injects the faults. Part 1, before the fixes: 50 of the first 58 passed, 8 failed (kept on the
+    branch before-fixes). Part 2, after them: all 63 pass (report of 2026-12-12)."""
+    before = part == 1
+    make_chain(width, height, path, rows, "Fault injection, part 1: before the fixes" if before else "Fault injection, part 2: after the fixes",
+               "the tests come from the failure analysis, written before the code",
+               (SENSOR, ["FAULT", "INJECTOR"], "a board of its own", ["stands in for the truck", "and the remote"]),
+               (CORE, ["QNX", "SAFETY CORE"], "under test", ["broken frames, lost data,", "killed and loaded programs"]),
+               ((CORE, ["50 PASS", "8 FAIL"], "of 58 tests", []) if before else (WHEELS, ["63 PASS"], "of 63 tests", [])),
+               ("injects", "verdict"),
+               "the failures are kept on the branch before-fixes" if before else "the same tests and five more: all pass")
+
+
 def make_agility(width, height, path):
     """The agility-mode card: the title and two boxes, with the author's wording (2026-12-13)."""
     image, d, s, g = panel(width, height, (16, 0, 92, 186, 0), "Agility mode", "")
@@ -178,3 +192,5 @@ if __name__ == "__main__":
     make_agility(1800, 300, out / "agility_mode_6x1.png")
     make_braking(1800, 600, out / "emergency_braking_3x1.png", rows=(18, 88, 150, 340, 32))
     make_cruise(1800, 600, out / "cruise_control_3x1.png", rows=(18, 88, 150, 340, 32))
+    make_injection(1800, 600, out / "fault_injection_pt1_3x1.png", (18, 88, 150, 340, 32), 1)
+    make_injection(1800, 600, out / "fault_injection_pt2_3x1.png", (18, 88, 150, 340, 32), 2)

@@ -26,6 +26,11 @@ core, which from the stopping distance at that speed eases the throttle, then br
 on, off or a speed across the hypervisor's line; the safety core's cruise control decides, holds the driver's throttle, and the brake ends it
 ([cruise_control.md](../architecture/cruise_control.md)). The same script makes it.
 
+`fault_injection_pt1_3x1.png` and `fault_injection_pt2_3x1.png` (1800 x 600), the same panel for the two fault-injection scenes: the injector board stands in
+for the truck and the remote and injects faults into the safety core; the tests come from the failure analysis, written before the code. Part 1, before the
+fixes: 50 of 58 pass, 8 fail (branch `before-fixes`); part 2, after them: 63 of 63 ([fault_injection.md](../architecture/fault_injection.md)). The same script
+makes them.
+
 `agility_mode_6x1.png` (1800 x 300), a card with the author's wording (2026-12-13): "Agility mode", rear wheels turn the same direction, speed below
 30 km/h. Not what the code does: the rear-steering mode turns the rear wheels opposite to the front, fully up to 25 km/h and fading to none at 40 km/h
 ([rear_steering.md](../architecture/rear_steering.md)).
