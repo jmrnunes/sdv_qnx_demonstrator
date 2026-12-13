@@ -89,12 +89,12 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 
   | # | Segment | Where | Priority | State (2026-12-12) |
   |---|---|---|---|---|
-  | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | ready; the Attitude application can make the guardian restart the guest (open fault): keep it brief |
+  | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | **done**: recorded and ready for the full video (the author, 2026-12-13) |
   | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | 0 | documents in `docs/safety`, the architecture diagram in `docs/demo_video` |
   | 3 | A brief glimpse of the truck, the remote and the case being designed in Fusion 360, sped up | screen | 1 | the author's models |
   | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
   | 5 | Fault injection with passing tests | injector board | 0 | **recorded** (2026-12-13, the "after" run); 63 of 63 in the 2026-12-12 report |
-  | 6 | Bench: the rear-steering mode | bench | 0 | **recorded** (2026-12-12) |
+  | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12, ready for the full video (the author, 2026-12-13) |
   | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
   | 8 | Balcony: emergency braking | balcony | 0 | ready (2026-12-13): the staged response on the card, liked by the author on the stand and driven on the ground; the AEB OFF button on the Logs page for runs without it |
   | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
