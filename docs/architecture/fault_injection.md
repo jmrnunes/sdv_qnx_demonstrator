@@ -679,8 +679,13 @@ Decided by the author:
 - **No verdict** is made, as for a run on the bench boards; the evidence is the auditor's record on the Pi.
 
 Checked on the laptop: `core_selftest` (40 tests, none with a remote part or a guest restart; after the last it starts again; stopped, it calls nothing);
-both truck envs build with the strict flags (`vehicle_faults`: 17.4 % RAM, 62.2 % flash). **Not tried on the truck yet**, and whether the request reaches
-the truck through the gateway (which keeps only the Pi's latest frame) is not measured.
+both truck envs build with the strict flags (`vehicle_faults`: 17.4 % RAM, 62.2 % flash).
+
+**First run on the stand** (2026-12-13, cabff0b flashed on the truck; the truck's console in `truck_run1_cabff0b.txt` of the author's working files): Run from
+the Logs application reached the truck through the gateway each of the three times it was pressed. Tests 1, 2, 4, 14, 18 and 41 were called and ended (the
+frame faults changed 1 or 99 frames; the reading faults none, as they change values, not frames); 39 was skipped after 30 s (it starts from reversing); 45 was
+called, and the motor then braked fully at 20 km/h (the truck's scale). The truck never went on its own. Then the truck's board browned out (the author: on
+him; the pack read 7.71 V, 57 %), so Stop and the rest of the round were not seen. What the Pi did is in the auditor's record, not read yet.
 
 ## 6. Not done
 

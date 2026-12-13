@@ -69,7 +69,8 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin. 2026-12-12, the injector rebuilt for the trio redo's frames and channel 13, against the Pi as it was: 62 of 63 passed, test 4 failed (see the Pi side); with the core's stale time at 470 ms all 63 passed ([report](../safety/results/injection_report_2026-12-12.md))
 - [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
   Since 2026-12-13 (branch `driving_fault_injection`, decided by the author): the real truck's firmware carries the station (env `vehicle_faults`): 40 tests of
-  its own and the Pi's, round and round from Run until Stop in the Logs application; the remote injects nothing. Laptop tests pass; not yet on the truck
+  its own and the Pi's, round and round from Run until Stop in the Logs application; the remote injects nothing. Laptop tests pass; on the truck since
+  2026-12-13: on the stand Run arrived and tests 1, 2, 4, 14, 18, 41 and 45 ran, 39 skipped, until the truck's board browned out; Stop not yet seen
   ([fault_injection.md](../architecture/fault_injection.md#injection-on-the-truck-while-driving-2026-12-13))
 - [~] Run, Stress and Stop buttons in the Logs app (development builds): built, on the card; each reached the boards from the screen (tried from memory; a whole stress run not completed)
 - [x] AEB ON / AEB OFF button in the Logs app (2026-12-13, the author, for recordings; development builds): off, the core's emergency braking does nothing and is reported unavailable ([fault_injection.md](../architecture/fault_injection.md)). Laptop checks pass; on the Pi's card (550f4aa, guest 3985271698); used by the author on 2026-12-13 to switch emergency braking off while recording: "works perfectly"
@@ -105,7 +106,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 7 | Bench: cruise control | bench | 1 | **done**: recorded and ready for the full video (the author, 2026-12-13); it holds the driver's throttle |
   | 8 | Balcony: emergency braking | balcony | 0 | **recorded** (2026-12-13, the author; against a screen as the obstacle): the staged response on the card; the AEB OFF button on the Logs page used for runs without it |
   | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
-  | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's build `vehicle_faults` carries 40 tests (2026-12-13); not yet on the truck |
+  | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's build `vehicle_faults` (40 tests) on the truck since 2026-12-13; the first stand run worked until a brownout; Stop not yet seen |
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
   (QNX on the Pi in full, then a Morph zoom out to the vehicle side), every element a separate named shape; previews as PNG. Morph not yet seen in PowerPoint
 - [~] Rebuilds from a clean clone: checked on 4 December with the warning sounds; on 2026-12-11 from a fresh clone of `main` the three ESP32 builds, the gateway's, the core's and the cluster's tests pass (the clone needs `--recurse-submodules`); the full Pi image not yet built from a fresh clone; the card writing script is not verified
