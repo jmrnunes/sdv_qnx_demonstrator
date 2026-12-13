@@ -51,7 +51,7 @@ The rules were written for this version; they are not yet in `link_frame.md` as 
 
 ## Lights and cruise control (2026-12-05)
 
-`body_controls.hpp` keeps the lights' state from the remote's joystick; `cruise.hpp` holds a speed when the infotainment proposes it and the conditions allow,
+`body_controls.hpp` keeps the lights' state from the remote's joystick; `cruise.hpp` holds the driver's throttle (scaled to the speed aimed at) when the infotainment proposes it and the conditions allow,
 read from `cruise_port.hpp`: [cruise_control.md](../../docs/architecture/cruise_control.md). Both change the command after the safety functions have had theirs.
 
 ## Safety functions (`assist.hpp`, 2026-12-02)
