@@ -31,6 +31,11 @@ for the truck and the remote and injects faults into the safety core; the tests 
 fixes: 50 of 58 pass, 8 fail (branch `before-fixes`); part 2, after them: 63 of 63 ([fault_injection.md](../architecture/fault_injection.md)). The same script
 makes them.
 
+`hara_3x1.png` and `fmea_3x1.png` (1800 x 600), the same panel for the safety analyses (segment 2), with the numbers of `docs/safety/`: the hazard
+analysis, 69 hazardous events rated to an ASIL (10 D, 11 C, 27 B, 12 A, 9 QM) and 23 safety goals; the failure analysis, 53 failure modes, the 63 fault
+injection tests written from it before the code, and the 8 faults they found and that were fixed. Both say they are unreviewed drafts. The same script
+makes them.
+
 `agility_mode_6x1.png` (1800 x 300), a card with the author's wording (2026-12-13): "Agility mode", rear wheels turn the same direction, speed below
 30 km/h. Not what the code does: the rear-steering mode turns the rear wheels opposite to the front, fully up to 25 km/h and fading to none at 40 km/h
 ([rear_steering.md](../architecture/rear_steering.md)).

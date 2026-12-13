@@ -172,6 +172,26 @@ def make_injection(width, height, path, rows, part):
                "the failures are kept on the branch before-fixes" if before else "the same tests and five more: all pass")
 
 
+def make_hara(width, height, path, rows):
+    """The hazard analysis (docs/safety/hara.xlsx): 69 hazardous events of the vehicle functions, rated by severity, exposure and controllability to an ASIL
+    (10 D, 11 C, 27 B, 12 A, 9 QM), and 23 safety goals. An unreviewed draft."""
+    make_chain(width, height, path, rows, "Hazard analysis (HARA)", "the hazards first, then the architecture, with ISO 26262 as the guide",
+               (SENSOR, ["VEHICLE", "FUNCTIONS"], "what can go wrong", ["braking, steering,", "gear, warnings"]),
+               (CORE, ["69 HAZARDOUS", "EVENTS"], "rated S, E, C to an ASIL", ["10 D, 11 C, 27 B,", "12 A, 9 QM"]),
+               (WHEELS, ["23", "SAFETY", "GOALS"], "with safe states", []),
+               ("hazards", "goals"), "a draft for this demonstrator, not yet reviewed")
+
+
+def make_fmea(width, height, path, rows):
+    """The failure analysis (docs/safety/fmea.xlsx): 53 failure modes of the parts; the fault injection tests are written from it before the code
+    (docs/architecture/fault_injection.md), and found 8 faults, fixed on 2026-12-03. An unreviewed draft."""
+    make_chain(width, height, path, rows, "Failure analysis (FMEA)", "how each part can fail, and what must catch it",
+               (SENSOR, ["53 FAILURE", "MODES"], "of the system's parts", ["frames, timing,", "programs, processors"]),
+               (CORE, ["63 FAULT", "INJECTION TESTS"], "written before the code", ["from the failure modes,", "run on the real system"]),
+               (WHEELS, ["8 FAULTS", "FIXED"], "in the software", []),
+               ("tests", "found"), "a draft for this demonstrator, not yet reviewed")
+
+
 def make_agility(width, height, path):
     """The agility-mode card: the title and two boxes, with the author's wording (2026-12-13)."""
     image, d, s, g = panel(width, height, (16, 0, 92, 186, 0), "Agility mode", "")
@@ -194,3 +214,5 @@ if __name__ == "__main__":
     make_cruise(1800, 600, out / "cruise_control_3x1.png", rows=(18, 88, 150, 340, 32))
     make_injection(1800, 600, out / "fault_injection_pt1_3x1.png", (18, 88, 150, 340, 32), 1)
     make_injection(1800, 600, out / "fault_injection_pt2_3x1.png", (18, 88, 150, 340, 32), 2)
+    make_hara(1800, 600, out / "hara_3x1.png", (18, 88, 150, 340, 32))
+    make_fmea(1800, 600, out / "fmea_3x1.png", (18, 88, 150, 340, 32))
