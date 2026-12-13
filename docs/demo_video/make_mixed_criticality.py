@@ -31,7 +31,8 @@ def box(d, x, y, w, h, style, title, kind, lines, s, title_pt=54):
     """A rounded box: a bold title, a line saying what kind of part it is, then plain lines, all centred."""
     d.rounded_rectangle((x, y, x + w, y + h), radius=int(22 * s), fill=style["fill"], outline=style["line"], width=max(4, int(5 * s)))
     rows = [(t, font(int(title_pt * s), True), TEXT, int((title_pt + 10) * s)) for t in title]
-    rows += [(kind, font(int(36 * s), True), style["line"], int(66 * s))]
+    if kind:
+        rows += [(kind, font(int(36 * s), True), style["line"], int(66 * s))]
     rows += [(t, font(int(40 * s)), TEXT, int(50 * s)) for t in lines]
     total = sum(r[3] for r in rows)
     ty = y + (h - total) // 2
@@ -120,6 +121,16 @@ def make_stability(width, height, path, rows):
     save(image, path)
 
 
+def make_agility(width, height, path):
+    """The agility-mode card: the title and two boxes, with the author's wording (2026-12-13)."""
+    image, d, s, g = panel(width, height, (18, 0, 120, 420, 0), "Agility mode", "")
+    gap = int(60 * s)
+    w = (width - 2 * g["lx"] - gap) // 2
+    box(d, g["lx"], g["top"], w, g["h"], WHEELS, ["REAR WHEELS"], None, ["turn the same direction"], s)
+    box(d, g["lx"] + w + gap, g["top"], w, g["h"], SENSOR, ["SPEED"], None, ["below 30 km/h"], s)
+    save(image, path)
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
     make(1800, 900, out / "mixed_criticality_2x1.png")
@@ -127,3 +138,4 @@ if __name__ == "__main__":
     make(1800, 600, out / "mixed_criticality_3x1.png", rows=(18, 88, 150, 340, 32))
     make(1600, 900, out / "mixed_criticality_16x9.png")
     make_stability(1800, 600, out / "stability_control_3x1.png", rows=(18, 88, 150, 340, 32))
+    make_agility(1800, 600, out / "agility_mode_3x1.png")

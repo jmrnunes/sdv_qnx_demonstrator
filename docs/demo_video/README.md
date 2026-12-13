@@ -18,6 +18,10 @@ Hypervisor keeps the two apart. The guest is not named by its operating system: 
 sensor feels the vehicle turn a little while no curve is asked, and the core steers the rear against it (from 35 km/h full size;
 [stability_control.md](../architecture/stability_control.md)). The same script makes it.
 
+`agility_mode_3x1.png` (1800 x 600), a card with the author's wording (2026-12-13): "Agility mode", rear wheels turn the same direction, speed below
+30 km/h. Not what the code does: the rear-steering mode turns the rear wheels opposite to the front, fully up to 25 km/h and fading to none at 40 km/h
+([rear_steering.md](../architecture/rear_steering.md)).
+
 ## What goes in this folder
 
 - `scenes.md`: one entry per scene of the video, with the time in the video, what is
