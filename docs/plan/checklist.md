@@ -99,7 +99,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
   | 5 | Fault injection with passing tests | injector board | 0 | **recorded** (2026-12-13, the "after" run); 63 of 63 in the 2026-12-12 report |
   | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12, ready for the full video (the author, 2026-12-13) |
-  | 7 | Bench: cruise control | bench | 1 | ready (2026-12-13): it holds the driver's throttle, liked by the author on the truck |
+  | 7 | Bench: cruise control | bench | 1 | **done**: recorded and ready for the full video (the author, 2026-12-13); it holds the driver's throttle |
   | 8 | Balcony: emergency braking | balcony | 0 | **recorded** (2026-12-13, the author; against a screen as the obstacle): the staged response on the card; the AEB OFF button on the Logs page used for runs without it |
   | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
   | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's firmware has no injection station yet (next) |
