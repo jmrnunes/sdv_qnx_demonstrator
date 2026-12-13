@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **Sunday 13 December** (moved from the 12th by the author on 2026-12-12). Updated as work goes; the order of the weeks is in
+Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **Sunday 13 December** (moved from the 12th by the author on 2026-12-12). Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -32,8 +32,9 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   56 km/h with the obstacle at 16.9 m. Since 2026-12-13, by the author: from the stopping distance at the present speed (the measured full deceleration and
   reaction time, kept at 24 m/s² and 0.3 s as margins), the throttle eased in proportion from twice that distance to it, then the brake in proportion to
   full at the margin, from the vehicle's own speed reading, without rate limits ([emergency_braking.md](../architecture/emergency_braking.md)). Replayed
-  against the recordings: on the stand only easing from about 47 km/h. Not yet on the truck; FM-043 not revised. The warning leads the brake by less than
-  0.8 s (R152) between about 10 and 77 km/h
+  against the recordings: on the stand only easing from about 47 km/h. On the Pi's card (067f997, then 550f4aa) and driven by the author on 2026-12-13: on the
+  stand "in a sense, already better", then on the ground (recording `aeb_ramps2_2026-12-13.txt`: braking from 2.3 to 12.6 m on the ground; on the stand above
+  77 km/h, as designed); not analysed further. FM-043 not revised. The warning leads the brake by less than 0.8 s (R152) between about 10 and 77 km/h
 - [x] **Test 4 (vehicle silent) failed about half the time** (2026-12-12, ten runs), **solved** (and no harm seen from it by the author the next day): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
   the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio
   redo (commits 8c092c0, 251eb9a: before, it passed each command at once) and the radio. Decided by the author: the core's stale time 470 ms (`kStaleAfterMs`,
@@ -64,7 +65,8 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin. 2026-12-12, the injector rebuilt for the trio redo's frames and channel 13, against the Pi as it was: 62 of 63 passed, test 4 failed (see the Pi side); with the core's stale time at 470 ms all 63 passed ([report](../safety/results/injection_report_2026-12-12.md))
 - [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
 - [~] Run, Stress and Stop buttons in the Logs app (development builds): built, on the card; each reached the boards from the screen (tried from memory; a whole stress run not completed)
-- [~] AEB ON / AEB OFF button in the Logs app (2026-12-13, the author, for recordings; development builds): off, the core's emergency braking does nothing and is reported unavailable ([fault_injection.md](../architecture/fault_injection.md)). Laptop checks pass; not yet tried on the Pi
+- [~] AEB ON / AEB OFF button in the Logs app (2026-12-13, the author, for recordings; development builds): off, the core's emergency braking does nothing and is reported unavailable ([fault_injection.md](../architecture/fault_injection.md)). Laptop checks pass; on the Pi's card (550f4aa, guest 3985271698), "seems ok" by the author; that a press switches it off and the cluster shows AEB OFF not yet confirmed
+- [ ] **Open: a restart in which the core heard nothing** (2026-12-13, about 01:15, after writing 550f4aa): every byte from the gateway refused (about 5,200 "bad encoding" in 2 minutes, at about 500 bytes a second), neither truck nor remote heard, the truck in the gateway's failsafe. Back on 067f997 it worked, and 550f4aa again, the same files, worked: not the build. Cause not known; if it comes back, unplug and plug the gateway's USB first
 - [x] The safety core's fix of the late-frame lockout: on the card since 2026-12-05; run on the Pi from the card that day, all tests of the injector board: 63 passed, none failed or not run ([report](../safety/results/injection_report_2026-12-05.md))
 - [x] All 63 tests again after cruise control and the lights went into the core, from the card, 2026-12-05: all passed ([report](../safety/results/injection_report_2026-12-05_cruise.md)); no test engages cruise control
 - [x] The tests again after the trio redo (2026-12-12): the injector board rebuilt for the 10-byte drive command, the 48-byte gateway status and channel 13; all 63 passed with the core's stale time at 470 ms ([report](../safety/results/injection_report_2026-12-12.md)). No test yet for the trim, the requests from Linux, the gateway's failsafe or cruise control
@@ -94,7 +96,7 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 5 | Fault injection with passing tests | injector board | 0 | ready: 63 of 63 (2026-12-12 report) |
   | 6 | Bench: the rear-steering mode | bench | 0 | **recorded** (2026-12-12) |
   | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
-  | 8 | Balcony: emergency braking | balcony | 0 | works on the stand with the brake fix; its behaviour against an obstacle that keeps its distance is to revisit |
+  | 8 | Balcony: emergency braking | balcony | 0 | ready (2026-12-13): the staged response on the card, liked by the author on the stand and driven on the ground; the AEB OFF button on the Logs page for runs without it |
   | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
   | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's firmware has no injection station yet (next) |
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
