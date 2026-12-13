@@ -103,22 +103,43 @@ def make(width, height, path, rows=(40, 124, 225, 480, 40)):
     save(image, path)
 
 
+def make_chain(width, height, path, rows, title, subtitle, left, core, right, arrows, footer):
+    """Three boxes in a row, an input, the safety core and what it acts on, with solid arrows and a muted line below.
+    left, core, right: (style, title rows, kind, lines); arrows: the two labels; footer: the line under the boxes."""
+    image, d, s, g = panel(width, height, rows, title, subtitle)
+    top, h, lx, left_w, cx, core_w, wx = g["top"], g["h"], g["lx"], g["left_w"], g["cx"], g["core_w"], g["wx"]
+    box(d, lx, top, left_w, h, *left, s)
+    box(d, cx, top, core_w, h, *core, s)
+    box(d, wx, top, g["wheels_w"], h, *right, s)
+    mid = top + h // 2
+    arrow(d, lx + left_w + int(8 * s), cx - int(6 * s), mid, left[0]["line"], s)
+    d.text(((lx + left_w + cx) // 2, mid - int(58 * s)), arrows[0], font=font(int(36 * s), True), fill=left[0]["line"], anchor="ma")
+    arrow(d, cx + core_w + int(8 * s), wx - int(6 * s), mid, core[0]["line"], s)
+    d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), arrows[1], font=font(int(36 * s), True), fill=core[0]["line"], anchor="ma")
+    d.text((width // 2, top + h + int(g["label_gap"] * s)), footer, font=font(int(38 * s), True), fill=MUTED, anchor="ma")
+    save(image, path)
+
+
 def make_stability(width, height, path, rows):
     """The stability-control scene: driving straight, the motion sensor feels the vehicle turn, so the core steers the rear wheels against it
     (docs/architecture/stability_control.md: driving straight, any unwanted yaw counts; from 35 km/h full-size)."""
-    image, d, s, g = panel(width, height, rows, "Rear wheels twitching? That is the stability control",
-                           "no curve asked, yet the vehicle turns a little: the core corrects it")
-    top, h, lx, left_w, cx, core_w, wx = g["top"], g["h"], g["lx"], g["left_w"], g["cx"], g["core_w"], g["wx"]
-    box(d, lx, top, left_w, h, SENSOR, ["MOTION", "SENSOR"], "on the vehicle", ["feels it turn"], s)
-    box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], "stability control", ["front wheels straight:", "steers against the turn"], s)
-    box(d, wx, top, g["wheels_w"], h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
-    mid = top + h // 2
-    arrow(d, lx + left_w + int(8 * s), cx - int(6 * s), mid, SENSOR["line"], s)
-    d.text(((lx + left_w + cx) // 2, mid - int(58 * s)), "turning", font=font(int(36 * s), True), fill=SENSOR["line"], anchor="ma")
-    arrow(d, cx + core_w + int(8 * s), wx - int(6 * s), mid, CORE["line"], s)
-    d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), "corrects", font=font(int(36 * s), True), fill=CORE["line"], anchor="ma")
-    d.text((width // 2, top + h + int(g["label_gap"] * s)), "active from 35 km/h (full size)", font=font(int(38 * s), True), fill=MUTED, anchor="ma")
-    save(image, path)
+    make_chain(width, height, path, rows, "Rear wheels twitching? That is the stability control",
+               "no curve asked, yet the vehicle turns a little: the core corrects it",
+               (SENSOR, ["MOTION", "SENSOR"], "on the vehicle", ["feels it turn"]),
+               (CORE, ["QNX", "SAFETY CORE"], "stability control", ["front wheels straight:", "steers against the turn"]),
+               (WHEELS, ["REAR", "WHEELS"], "the vehicle", []),
+               ("turning", "corrects"), "active from 35 km/h (full size)")
+
+
+def make_braking(width, height, path, rows):
+    """The emergency-braking scene (docs/architecture/emergency_braking.md): from the distance ahead and the speed, the stopping distance; within twice it
+    the throttle is eased and the driver warned, within it the brake rises in proportion, full at the margin."""
+    make_chain(width, height, path, rows, "Emergency braking on the safety core",
+               "from the speed, the distance it needs to stop",
+               (SENSOR, ["SENSORS"], "on the vehicle", ["distance ahead", "and speed"]),
+               (CORE, ["QNX", "SAFETY CORE"], "emergency braking", ["eases the throttle,", "then brakes in proportion"]),
+               (WHEELS, ["THROTTLE", "& BRAKE"], "the vehicle", []),
+               ("sees", "acts"), "the driver is warned before it brakes")
 
 
 def make_agility(width, height, path):
@@ -139,3 +160,4 @@ if __name__ == "__main__":
     make(1600, 900, out / "mixed_criticality_16x9.png")
     make_stability(1800, 600, out / "stability_control_3x1.png", rows=(18, 88, 150, 340, 32))
     make_agility(1800, 300, out / "agility_mode_6x1.png")
+    make_braking(1800, 600, out / "emergency_braking_3x1.png", rows=(18, 88, 150, 340, 32))
