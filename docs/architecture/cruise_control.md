@@ -58,7 +58,7 @@ Without current remote data: indicators, horn and high beam off; the low beam st
 
 ## 5. Open
 
-- On the truck: holding the throttle (section 8) not yet tried.
+- On the truck: holding the throttle (section 8) liked by the author on 2026-12-13; following and slopes not tried.
 - The joystick is not wired: the remote's console takes `joy up|down|fwd|back` (in the `bench` build, which is the one that has it).
 - The failure analysis for the new way from Linux into the core, and the ratings of the hazards named above.
 - Steering trim: in the core since 2026-12-06 ([safety core README](../../qnx/safety_core/README.md)); on the Pi (2026-12-07, from the card) the trim from the remote was seen to arrive in the core, left negative and right positive; its effect on the steering sent to the vehicle was not seen.
@@ -138,5 +138,7 @@ changed; when it engages, the arrows, following, the uphill sag and every reason
   twice what the truck needs), `cruise.kp`, `cruise.ki` and `cruise.rise_pct_per_s`.
 - A driver holding no throttle at the tap engages it at 0 %: the vehicle coasts, and it ends below 15 km/h or after 8 s under 70 % of the aim.
 - Core self test: the throttle at engaging is held after the driver lets go (30 % in the region test, where the old start gave 62 %); 62 % at 40 km/h becomes
-  78 % at a set 50 km/h; never more than 80 %. Not yet tried on the truck.
+  78 % at a set 50 km/h; never more than 80 %.
+- On the Pi's card (edc635c) and tried by the author on the truck on 2026-12-13: "Purrrrrfect". Not recorded: the core counted 11 engagements,
+  ends or refusals, the last "emergency braking cannot see".
 
