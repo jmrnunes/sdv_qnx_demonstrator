@@ -109,7 +109,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [x] Repository and submodule public, licence visible (2026-12-13, checked without logging in: both public, Apache-2.0 detected). The submodule's
   address is now https (aac61c9), so a clone with `--recurse-submodules` works without a GitHub key; it reaches people once pushed to `main`
 - [~] Video on YouTube; Devpost form. The rules checked against the repository on 2026-12-13: the README's status, full build steps and a "Where QNX is used"
-  section brought up to date; the form's text drafted in [devpost_text.md](devpost_text.md). The author on 2026-12-13: no third-party program's interface
+  section brought up to date; the form's text drafted with the author (kept outside the repository). The author on 2026-12-13: no third-party program's interface
   and no Pi board visible in the video; the truck's brand marking with permission; the QNX Hypervisor from QNX Everywhere. Open: card writing from a
   clean clone (`write_sd_card.sh` not verified), the video's upload, the form
 
