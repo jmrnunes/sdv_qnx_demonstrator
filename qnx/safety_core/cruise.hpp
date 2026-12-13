@@ -5,7 +5,8 @@
  *             current, emergency braking able to see and neither it nor the stability control acting
  *   ends      on the driver's brake, a gear change, emergency braking or its warning, the stability control acting, lost data, emergency braking unable to see,
  *             a speed that falls below the range or cannot be held, or a request
- *   throttle  holds the speed aimed at; the driver's larger demand goes before it
+ *   throttle  the driver's throttle at engaging, held, scaled by the speed aimed at over the speed engaged at (a throttle keeps a speed); the driver's
+ *             larger demand goes before it
  *   speed     a proposal changes the set speed within the range and by a limited step; it is aimed at gradually
  *   lower     than set, by at most a few percent: behind an obstacle ahead that closes slowly, and over time uphill
  *   downhill  it only says that the vehicle would be recovering energy ("charging"); nothing recovers any */
@@ -62,8 +63,8 @@ private:
     std::uint8_t kmh_ = 0U;
     std::uint64_t lastMs_ = 0U;
     float aimKmh_ = 0.0F;          // the speed held now, on its way to what is wanted
-    float integralPct_ = 0.0F;
-    float throttlePct_ = 0.0F;
+    float heldPct_ = 0.0F;         // the driver's throttle when it engaged ...
+    float heldKmh_ = 0.0F;         // ... at this speed
     std::uint64_t slowSinceMs_ = 0U;
     ClosingSpeed closing_{sdv::calibration::kCruiseFollowRangeM};   // how fast the obstacle ahead comes closer (closing_speed.hpp)
     std::uint64_t closingSinceMs_ = 0U;   // since the obstacle ahead has been closing fast enough; 0: it is not

@@ -1906,11 +1906,14 @@ void testCruiseHold()
     check(b.cruise.report().active == 0U, "cruise: a speed proposed while it is off engages nothing");
     b.engage();
     check((b.cruise.report().active == 1U) && (b.cruise.report().setKmh == 40U), "cruise: engaged at the present speed");
+    b.run(60U);
+    check(b.throttle == 62U, "cruise: holds the driver's throttle at engaging, once the driver lets go");
     b.run(20000U);
     check(near(b.in.speedKmh, 40.0F, 1.0F), "cruise: holds it with the driver's throttle released");
     b.cruise.propose(CruiseAsk::Speed, 50U);
     b.run(20000U);
     check((b.cruise.report().setKmh == 50U) && near(b.in.speedKmh, 50.0F, 1.0F), "cruise: a proposed speed is taken and reached");
+    check(b.throttle == 78U, "cruise: the held throttle in proportion to the speed aimed at: 62 % x 50 / 40");
     const uint8_t before = b.cruise.report().events;
     b.cruise.propose(CruiseAsk::Speed, 20U);
     b.run(60U);
@@ -1965,6 +1968,11 @@ void testCruiseEnds()
         held.throttle = held.cruise.step(held.in);
     }
     check((held.cruise.report().active == 0U) && (held.cruise.report().why == CruiseEnd::NotHeld), "cruise: a speed it cannot hold ends it");
+    CruiseBench capped;
+    capped.in.driverThrottlePct = 100U;
+    capped.engage();
+    capped.run(60U);
+    check((capped.cruise.report().active == 1U) && (capped.throttle == kMaxThrottlePct), "cruise: never holds more than the core's limit");
 }
 
 void testCruiseAdapts()
@@ -2024,7 +2032,7 @@ void testCruiseCommand()
     new (&region) Region();
     initialise(region);
     CruiseControl control;
-    const auto cycle = [&](uint64_t nowMs, uint8_t brake) {
+    const auto cycle = [&](uint64_t nowMs, uint8_t brake, uint8_t throttle) {
         VehicleState v;
         v.speedMmPerS = 11111U;
         v.flags = 1U;
@@ -2035,19 +2043,22 @@ void testCruiseCommand()
         publish(region.drive, d, nowMs);
         RemoteDemands r;
         r.brakePct = brake;
+        r.throttlePct = throttle;
         publish(region.remote, r, nowMs);
         DriveCommand command;
         command.gear = 'D';
         command.brakePct = brake;
+        command.throttlePct = throttle;
         control.apply(region, nowMs, CommandMode::Normal, AssistReport{}, command);
         return command;
     };
-    cycle(20000U, 0U);
+    cycle(20000U, 0U, 30U);
     control.propose(CruiseAsk::On, 0U);
-    const DriveCommand holding = cycle(20030U, 0U);
-    check((control.report().active == 1U) && (control.report().setKmh == 40U) && (holding.throttlePct > 50U) && (holding.throttlePct <= kMaxThrottlePct),
-          "cruise: engaged from the region, its throttle is in the command");
-    const DriveCommand braked = cycle(20060U, 40U);
+    cycle(20030U, 0U, 30U);
+    const DriveCommand holding = cycle(20060U, 0U, 0U);
+    check((control.report().active == 1U) && (control.report().setKmh == 40U) && (holding.throttlePct == 30U),
+          "cruise: engaged from the region, the driver's throttle at engaging is held in the command after the driver lets go");
+    const DriveCommand braked = cycle(20090U, 40U, 0U);
     check((control.report().active == 0U) && (braked.throttlePct == 0U) && (braked.brakePct == 40U), "cruise: the brake ends it in the same command");
 }
 

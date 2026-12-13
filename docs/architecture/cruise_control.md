@@ -14,7 +14,7 @@ second, into an object that the core reads. Nothing that ends cruise control goe
 |---|---|
 | Engages | on "on", at the **present** speed, never a remembered one: gear D, speed 20 to 60 km/h, brake released, vehicle and remote data current, emergency braking able to see, and neither it nor the stability control acting |
 | Ends | the driver's brake; another gear; emergency braking, its warning or its easing of the throttle (since 2026-12-12: [emergency_braking.md](emergency_braking.md)); the stability control acting; vehicle or remote data lost; emergency braking unable to see; speed under 15 km/h, or under 70 % of the aim for 8 s; "off" |
-| Throttle | holds the speed aimed at; the driver's larger demand goes before it; never more than the core's 80 % |
+| Throttle | **holds the driver's throttle** at engaging (since 2026-12-13, [section 8](#8-holding-the-throttle-2026-12-13)), scaled by the speed aimed at over the speed engaged at; the driver's larger demand goes before it; never more than the core's 80 % |
 | Set speed | a proposal changes it by at most 15 km/h, within 20 to 60 km/h; the aim moves towards it at 2 km/h a second |
 
 **What a false proposal can still do:** a wrong "on" while driving makes the vehicle keep the speed it has when the driver lifts off; a wrong speed moves the set
@@ -58,7 +58,7 @@ Without current remote data: indicators, horn and high beam off; the low beam st
 
 ## 5. Open
 
-- On the truck it needs the real speed sensor; the controller's gains suit only the made-up model.
+- On the truck: holding the throttle (section 8) not yet tried.
 - The joystick is not wired: the remote's console takes `joy up|down|fwd|back` (in the `bench` build, which is the one that has it).
 - The failure analysis for the new way from Linux into the core, and the ratings of the hazards named above.
 - Steering trim: in the core since 2026-12-06 ([safety core README](../../qnx/safety_core/README.md)); on the Pi (2026-12-07, from the card) the trim from the remote was seen to arrive in the core, left negative and right positive; its effect on the steering sent to the vehicle was not seen.
@@ -125,3 +125,18 @@ Not yet tried on the truck.
 of speed about half the window later: 150 ms at 37 km/h, 250 ms at 22 km/h (the low pass: 300 ms). Cruise control and emergency braking use it; the core
 publishes it in its region (`speed`, region version 14), the **cluster's speedometer shows it** (the rpm stays the reading), and `state_dump` prints it. The
 author checks it on the speedometer: steady means the ripple is gone, a visible lag means too much. Cruise control itself is not changed yet.
+
+## 8. Holding the throttle (2026-12-13)
+
+Decided by the author: on the truck **a throttle keeps a speed**, so cruise control holds the throttle instead of controlling the speed. Only the way it acts
+changed; when it engages, the arrows, following, the uphill sag and every reason it ends are as above.
+
+- At the tap it takes the throttle the driver holds then (the remote's demand, at most the core's 80 %), at the speed it engaged at.
+- From then on it sends that throttle times the speed aimed at over the speed engaged at: the arrows' new set speed, following and the uphill sag move the aim
+  as before (at 2 km/h a second), and the throttle with it. The screens still show speeds.
+- The speed loop is gone, and with it `cruise.throttle_per_kmh` (1.54 % per km/h, the inverse of the made-up bench model's 18 m/s at full throttle, about
+  twice what the truck needs), `cruise.kp`, `cruise.ki` and `cruise.rise_pct_per_s`.
+- A driver holding no throttle at the tap engages it at 0 %: the vehicle coasts, and it ends below 15 km/h or after 8 s under 70 % of the aim.
+- Core self test: the throttle at engaging is held after the driver lets go (30 % in the region test, where the old start gave 62 %); 62 % at 40 km/h becomes
+  78 % at a set 50 km/h; never more than 80 %. Not yet tried on the truck.
+

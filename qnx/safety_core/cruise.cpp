@@ -85,8 +85,8 @@ void Cruise::engage(const CruiseInput& input) noexcept
     }
     report_ = CruiseReport{1U, rounded(input.speedKmh), rounded(input.speedKmh), 0U, CruiseEnd::None, report_.events, {}};
     aimKmh_ = rounded_;
-    integralPct_ = std::min(rounded_ * cal::kCruiseThrottlePerKmh, static_cast<float>(kMaxThrottlePct));
-    throttlePct_ = integralPct_;
+    heldKmh_ = rounded_;
+    heldPct_ = static_cast<float>(std::min(input.driverThrottlePct, kMaxThrottlePct));
     slowSinceMs_ = 0U;
     closing_.reset();
     closingSinceMs_ = 0U;
@@ -193,15 +193,8 @@ std::uint8_t Cruise::step(const CruiseInput& input) noexcept
     aimKmh_ = towards(aimKmh_, wanted, cal::kCruiseTargetRateKmhps * s);
     report_.targetKmh = rounded(aimKmh_);
 
-    const float error = aimKmh_ - input.speedKmh;
-    const float limit = static_cast<float>(kMaxThrottlePct);
-    const bool overridden = static_cast<float>(input.driverThrottlePct) > throttlePct_;
-    if (!overridden) {   // while the driver asks for more, the speed above the aim says nothing about the throttle that holds it
-        integralPct_ = std::min(std::max(integralPct_ + (cal::kCruiseKi * error * s), 0.0F), limit);
-    }
-    const float demand = std::min(std::max(integralPct_ + (cal::kCruiseKp * error), 0.0F), limit);
-    throttlePct_ = std::min(demand, throttlePct_ + (cal::kCruiseRisePctPerS * s));
-    return rounded(throttlePct_);
+    // a throttle keeps a speed: the one held at engaging, in proportion to the speed aimed at now (heldKmh_ is at least the range's lowest, never 0)
+    return rounded(std::min(heldPct_ * (aimKmh_ / heldKmh_), static_cast<float>(kMaxThrottlePct)));
 }
 
 void CruiseControl::apply(const Region& region, std::uint64_t nowMs, CommandMode mode, const AssistReport& assist, DriveCommand& command) noexcept
