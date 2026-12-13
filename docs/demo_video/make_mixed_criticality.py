@@ -123,7 +123,7 @@ def make_stability(width, height, path, rows):
 
 def make_agility(width, height, path):
     """The agility-mode card: the title and two boxes, with the author's wording (2026-12-13)."""
-    image, d, s, g = panel(width, height, (18, 0, 120, 420, 0), "Agility mode", "")
+    image, d, s, g = panel(width, height, (16, 0, 92, 186, 0), "Agility mode", "")
     gap = int(60 * s)
     w = (width - 2 * g["lx"] - gap) // 2
     box(d, g["lx"], g["top"], w, g["h"], WHEELS, ["REAR WHEELS"], None, ["turn the same direction"], s)
@@ -138,4 +138,4 @@ if __name__ == "__main__":
     make(1800, 600, out / "mixed_criticality_3x1.png", rows=(18, 88, 150, 340, 32))
     make(1600, 900, out / "mixed_criticality_16x9.png")
     make_stability(1800, 600, out / "stability_control_3x1.png", rows=(18, 88, 150, 340, 32))
-    make_agility(1800, 600, out / "agility_mode_3x1.png")
+    make_agility(1800, 300, out / "agility_mode_6x1.png")
