@@ -4,23 +4,24 @@ A generic software-defined-vehicle (SDV) software platform on **QNX 8.0**, desig
 from safety requirements and built for the
 [QNX Global Hackathon](https://qnx.devpost.com/), category **Automotive & Mobility**.
 
-> **Status on 2026-12-05: in development.** The Pi side runs on a Raspberry Pi 4 with QNX 8.0: the safety core, a first emergency braking and a rear-steering
-> stability control, an auditor, an instrument cluster and a Linux infotainment under the QNX Hypervisor. A second ESP32 board stands in for the vehicle and the
-> remote and runs **63 fault injection tests: all pass** on the Pi, from its card, since the work of 2026-12-03 (of the first 58, 50 passed and 8 failed before it),
-> last on 2026-12-05 with cruise control in the core ([report](docs/safety/results/injection_report_2026-12-05_cruise.md); no test engages it). **New on 2026-12-05:** [cruise control](docs/architecture/cruise_control.md), proposed on the infotainment and
-> decided by the safety core, lights from the remote's joystick, and a low-battery limit. **The vehicle and the remote have first bench firmware** (speed made up,
-> controls typed); the truck has not driven, so the safety functions have seen little real data. Nothing here is certified or safe for use on a vehicle.
+> **Status on 2026-12-13.** The whole chain runs and drives: a remote, a gateway board and an RC truck (ESP32 boards on a 2.4 GHz radio), with a
+> Raspberry Pi 4 on QNX 8.0 in the loop. On the Pi, under the QNX Hypervisor: the **safety core** (link checks, safe state, gear guard, emergency braking
+> as a staged response from the stopping distance, rear-steering stability control, cruise control that holds the driver's throttle, lights, steering trim),
+> an auditor, a partition guardian, the instrument cluster, warning sounds, and a Linux **infotainment guest** (music, an attitude display, a rear-steering
+> mode and cruise control's buttons), which only proposes to the core. A fourth ESP32 board stands in for the vehicle and the remote and runs **63 fault
+> injection tests: all pass** ([report of 2026-12-12](docs/safety/results/injection_report_2026-12-12.md); 50 of the first 58 before the fixes, branch
+> `before-fixes`). Driven on the stand and on the ground by the author; most thresholds are still guesses, and the safety analyses are unreviewed drafts.
+> Nothing here is certified or safe for use on a vehicle.
 
-**On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
+**On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [where QNX is used](#where-qnx-is-used) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
 
 ## The end result
 
-What the demonstrator is meant to be at the submission, and how far each part is on **2026-12-05**. Parts marked * are not built yet; parts marked ? are not built and not yet
-decided for the submission.
+What the demonstrator is meant to be at the submission, and how far each part is on **2026-12-13**.
 
 ```
-  REMOTE*  (ESP32: wheel, trigger,         VEHICLE*  (RC truck, ESP32: motor, steering front and rear,
-   gear lever, joystick, LED)               Park lock, lights, range sensors, motion and speed sensors)
+  REMOTE   (ESP32: wheel, trigger,         VEHICLE   (RC truck, ESP32: motor, steering front and rear,
+   gear lever, joystick, LED)               lights, range sensors, motion and speed sensors)
         \                                       /
          \______________ radio (ESP-NOW) ______/__________ FAULT INJECTOR (second ESP32, stands in
                                  |                          for the vehicle and the remote, runs the tests)
@@ -30,35 +31,35 @@ decided for the submission.
   |  QNX hypervisor host                                              Linux guest                    |
   |                                                                                                  |
   |  SAFETY CORE  --writes-->  shared vehicle state  --read-->        infotainment (10.1 inch touch) |
-  |   frame checks, safe state, gear, drive command,    |             music, attitude, steering mode?|
+  |   frame checks, safe state, gear, drive command,    |             music, attitude, rear steering |
   |   emergency braking, rear-steering stability,       |                                            |
-  |   cruise control, lights  <--------------------- requests ------- (cruise proposals only)        |
+  |   cruise control, lights  <--------------------- requests ------- (cruise, rear angle, hazard)   |
   |                                                     |                                            |
   |  instrument cluster (7 inch) <----------------------+                                            |
-  |  auditor (read-only record)  <----------------------+             partition guardian* (host      |
+  |  auditor (read-only record)  <----------------------+             partition guardian (host       |
   |  warning sounds                                                    process, watches the guest)   |
   +--------------------------------------------------------------------------------------------------+
 ```
 
-| Part | At the end | On 2026-12-05 |
+| Part | At the end | On 2026-12-13 |
 |---|---|---|
-| **Cockpit** | two screens behind one printed surround | both screens run; the surround is printed and nearly ready |
-| **Instrument cluster** ([qnx/hypervisor](qnx/hypervisor/README.md)) | the live vehicle state and every warning of the safety functions, correct even if the infotainment fails | shows the live vehicle state, a lost link, telltales for emergency braking and the stability control, and cruise control's set speed and state |
-| **Infotainment** ([design](docs/architecture/infotainment_design.md)) | music with a visualiser, a vehicle attitude display, a log screen during fault tests; to be decided: a rear-steering mode (agility, comfort, auto) sent as a request | layout with touch, MP3 music and visualiser; attitude display on the vehicle's data, copied to Linux by QNX (no heading); a cruise control button and view, which only propose to the core; in development builds a log screen with buttons for fault injection |
-| **Warnings** ([rules](docs/architecture/driver_warnings.md)) | sounds from the QNX side that win over the music, telltales and messages | since 2026-12-04: warning sounds from QNX with the music lowered, blinking telltales (injected data; the safety monitor's loss and the braking override are not told); since 2026-12-05 a low battery |
-| **Safety core** ([qnx/safety_core](qnx/safety_core/README.md)) | throttle, brake, gear, front and rear steering, warnings, lights, cruise control | frame checks, safe state, gear taken over at standstill, drive command; since 2026-12-05 indicators, beams and horn from the joystick, and [cruise control](docs/architecture/cruise_control.md) (tried on the table in part: not following, not slopes); steering trim since 2026-12-06 |
-| **Emergency braking** ([note](docs/architecture/emergency_braking.md)) | brakes for an obstacle ahead or behind, with a driver override, on the truck | built; injected data only |
-| **Rear-steering stability** ([note](docs/architecture/stability_control.md)) | corrects oversteer with the rear wheels, understeer with the brake, on the truck | built; injected data only; every threshold is a guess |
+| **Cockpit** | two screens behind one printed surround | done: both screens in the printed surround |
+| **Instrument cluster** ([qnx/hypervisor](qnx/hypervisor/README.md)) | the live vehicle state and every warning of the safety functions, correct even if the infotainment fails | the live vehicle state, the remote's demand, telltales and messages of emergency braking, the stability control and cruise control, and the lights the core commands |
+| **Infotainment** ([design](docs/architecture/infotainment_design.md)) | music with a visualiser, a vehicle attitude display, a log screen during fault tests, a rear-steering mode sent as a request | music with a visualiser; the attitude display on the vehicle's data (no heading); the rear-steering mode (opposite to the front up to 25 km/h, none from 40 km/h, set only in P); cruise control's button and view; a hazard button; in development builds the Logs screen with the fault injection's buttons and AEB ON/OFF. All of it only proposes to the core |
+| **Warnings** ([rules](docs/architecture/driver_warnings.md)) | sounds from the QNX side that win over the music, telltales and messages | warning sounds from QNX with the music lowered, blinking telltales, a low battery; the safety monitor's loss and the braking override are not told |
+| **Safety core** ([qnx/safety_core](qnx/safety_core/README.md)) | throttle, brake, gear, front and rear steering, warnings, lights, cruise control | frame checks, safe state (stale after 470 ms), gear taken over at standstill, drive command, indicators, beams and horn from the joystick, steering trim (20 %), the infotainment's rear angle applied while recent, cruise control holding the driver's throttle; driven with the truck |
+| **Emergency braking** ([note](docs/architecture/emergency_braking.md)) | brakes for an obstacle ahead or behind, with a driver override, on the truck | a staged response from the stopping distance at the present speed: throttle eased from twice that distance, then the brake in proportion, full at the margin; measured deceleration and reaction time, halved as a margin; driven on the stand and on the ground |
+| **Rear-steering stability** ([note](docs/architecture/stability_control.md)) | corrects oversteer with the rear wheels, understeer with the brake, on the truck | built, acts from 35 km/h and overrides the rear-steering mode; seen acting on the truck by the author (the rear wheels twitch when the vehicle turns a little while driving straight); its override of the rear-steering mode not tried with the truck; most thresholds guessed |
 | **Auditor** ([note](docs/architecture/auditor.md)) | an independent record of what the core did, kept on the card | built, limited, run on the Pi |
-| **Partition guardian** ([qnx/guardian](qnx/guardian/README.md), [design](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | first version: restarts a guest that stops drawing or exceeds its processor budget, gives up after three restarts and tells the driver; floods and requests not covered |
-| **Link** ([frame](docs/architecture/link_frame.md), [interface](docs/architecture/vehicle_api.md)) | limp modes in which the vehicle obeys the remote | frames with counter, time and check value over radio and USB; no limp mode |
-| **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio |
-| **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | boards made; bench firmware with real front distances and battery (a fuel gauge that limits the motor on a low pack), speed made up; no firmware to drive |
-| **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | pin plan; bench firmware with typed controls; steering, throttle/brake and gear lever read from the ADS1115 (2026-12-06); the trim goes in the demands frame; **joystick and press not in the firmware; no recentre button** |
-| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; of the first 58, 50 before the fixes; one unexplained failure of one test in one run); all 63 passed again on 2026-12-05 with cruise control in the core, which no test engages |
-| **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis (69 events) and failure analysis (53 modes) as unreviewed drafts; no safety plan, item definition document or requirements register |
-| **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | scale, wheelbase and track measured; the rest guessed |
-| **Submission** | video under three minutes, this repository reproducible from a clone | the soundtrack; build checked from a clean clone, card writing not verified |
+| **Partition guardian** ([qnx/guardian](qnx/guardian/README.md), [design](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | first version: restarts a guest that stops drawing or exceeds its processor budget, gives up after three restarts and tells the driver; floods not covered |
+| **Link** ([frame](docs/architecture/link_frame.md), [interface](docs/architecture/vehicle_api.md)) | limp modes in which the vehicle obeys the remote | frames with counter, time and check value over radio and USB; when the core is silent for 500 ms the gateway turns the remote's frames into the drive command |
+| **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio and the USB on a 30 ms tick; the failsafe above; steering round trip through the Pi 38 ms mean, 62 ms worst |
+| **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | driven through the safety core: radio, lights, both steering servos, motor with its own brake, speed, battery gauge, corner distances, motion sensor, display; each step measured for 5 minutes |
+| **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | steering, throttle/brake pedal, gear lever and trim; joystick for indicators, beams and horn; an LED shows what it hears; no recentre button |
+| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; 50 of the first 58 before the fixes); faults on the driving truck from its own boards ran on the bench without verdicts |
+| **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis and failure analysis as unreviewed drafts; no safety plan, item definition document or requirements register |
+| **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | measured on the truck: scale, wheelbase, track, servo middles and travel, the steering table, the wheel perimeter, the gearing, the full deceleration and the reaction time; the rest guessed |
+| **Submission** | video under three minutes, this repository reproducible from a clone | the video's segments recorded and its overlays made; the soundtrack; both Pi images built from clean clones; card writing script not verified |
 
 **What the tests found, and what was changed** (2026-12-03). Eight tests failed: old frames replayed and frames delivered late were used as current; a
 flickering remote link made the steering swing; Park was commanded to a moving vehicle whose reported speed was stuck; the commands stopped for too long when the
@@ -96,22 +97,51 @@ then are shown as designed, not as working.
 
 ## Build and try it
 
-You need **QNX SDP 8.0** (free non-commercial licence) with the Raspberry Pi 4 and hypervisor guest BSPs and the hypervisor package, a Linux computer, PlatformIO,
-and for a run: a Raspberry Pi 4, an SD card and two ESP32 development boards. No vehicle is needed. The QNX programs are built with the SDP's `qcc`/`q++` for
-`aarch64le`.
+**QNX version:** QNX SDP 8.0 (QNX Everywhere, free non-commercial licence; the QNX Hypervisor package came from the same programme). **Target:** Raspberry
+Pi 4 (aarch64). **Toolchain:** the SDP's `qcc`/`q++` for `aarch64le`; PlatformIO for the ESP32 boards. You also need the SDP's Raspberry Pi 4 BSP and
+hypervisor guest BSP, a Linux computer, and for a run a Raspberry Pi 4, an SD card and ESP32 development boards (details:
+[qnx/hypervisor](qnx/hypervisor/README.md#what-you-need)).
+
+From a clone to a running Pi (development build, the one in the video):
 
 ```
 git clone --recurse-submodules https://github.com/jmrnunes/sdv_qnx_demonstrator
-cd sdv_qnx_demonstrator
+cd sdv_qnx_demonstrator/qnx/hypervisor
 source <sdp>/qnxsdp-env.sh
-cd qnx/hypervisor && SDV_BUILD=development ./build.sh      # the Pi's host image, in qnx/hypervisor/build/
+SDV_BUILD=development ./build.sh                       # 1. host image, QNX programs and the infotainment's user interface, in build/
+./linux-guest/fetch_linux_guest.sh <cache>             # 2. the guest's kernel and busybox, from Debian (needs the network)
+SDV_BUILD=development ./linux-guest/make_linux_guest.sh <cache> build/linux-guest build/ui \
+    ../../docs/demo_video/soundtrack/half-time-ascent.mp3   # 3. the Linux guest, with the music track
+sudo QSTI_IMG=<sdp>/images/rpi4/rpi4/rpi4.img ./write_sd_card.sh /dev/sdX          # 4. dry run; add --yes to write the card
 ```
 
-Writing the SD card, and what the build needs in detail: [qnx/hypervisor](qnx/hypervisor/README.md) (its card writing script has not been verified with the final
-layout; the author's card is updated by copying the new host image onto it). Then flash the two boards and open the injector's menu:
-[quick start](esp32/fault_injector/README.md). The checks that need no hardware: `injection/build_selftest.sh`, `qnx/safety_core/build_selftest.sh`,
-`qnx/auditor/build_selftest.sh`, `qnx/core_watch/build_selftest.sh`, `qnx/guardian/build_selftest.sh`, `qnx/fault_agent/build_selftest.sh`, `qnx/hypervisor/host/build_live_selftest.sh` and
+The Pi then starts by itself into the instrument cluster and the infotainment, with the safety core, the auditor and the guardian (`host/demo.sh`,
+`host/vehicle_chain.sh`); it makes the guest's device tree itself at boot. Without `SDV_BUILD=development` the build is production: no test code and no Logs
+application. **Not verified:** `write_sd_card.sh` with the final layout. Both images were built from clean clones and run on the Pi, but the author's card is
+updated by copying new images onto it.
+
+The ESP32 boards (PlatformIO, [esp32](esp32/README.md)): the gateway `cd esp32/gateway && pio run -t upload`, the truck `cd esp32/vehicle && pio run -e vehicle
+-t upload`, the remote `cd esp32/remote && pio run -e controls -t upload`, and the fault injector, which stands in for the truck and the remote: [quick
+start](esp32/fault_injector/README.md). No vehicle is needed for the fault injection tests: the Pi, the gateway and the injector board.
+
+The checks that need no hardware: `injection/build_selftest.sh`, `qnx/safety_core/build_selftest.sh`, `qnx/auditor/build_selftest.sh`,
+`qnx/core_watch/build_selftest.sh`, `qnx/guardian/build_selftest.sh`, `qnx/fault_agent/build_selftest.sh`, `qnx/hypervisor/host/build_live_selftest.sh` and
 `sdv_common_components/link/build_selftest.sh`.
+
+## Where QNX is used
+
+For reviewers, the files that show the project builds for and runs on QNX 8.0:
+
+| What | Where |
+|---|---|
+| The Pi 4's host image: the BSP's build file patched for the hypervisor, the safety programs, the display, sound and USB drivers, built with `mkifs` | [`qnx/hypervisor/make_host_ifs.sh`](qnx/hypervisor/make_host_ifs.sh), [`build.sh`](qnx/hypervisor/build.sh) |
+| The QNX Hypervisor: the Linux infotainment as a `qvm` guest, with a virtual UART and a shared-memory device; QNX guests used in the first experiments | [`guests/linux-guest/linux_guest.qvmconf`](qnx/hypervisor/guests/linux-guest/linux_guest.qvmconf), [`guests/qnx-guest/`](qnx/hypervisor/guests/qnx-guest/), [`host/demo.sh`](qnx/hypervisor/host/demo.sh) |
+| Processor partitioning: the safety core, its USB serial driver and its watchdog on a processor of their own (`on -C`), the guest on the other three, `SCHED_FIFO` priorities | [`host/vehicle_chain.sh`](qnx/hypervisor/host/vehicle_chain.sh), [`make_host_ifs.sh`](qnx/hypervisor/make_host_ifs.sh), [`qnx/auditor/main.cpp`](qnx/auditor/main.cpp) |
+| The safety core publishing the vehicle state in POSIX shared memory, which the cluster, the auditor and the copy to the guest map read-only | [`qnx/safety_core/main.cpp`](qnx/safety_core/main.cpp), [`host/live_source.cpp`](qnx/hypervisor/host/live_source.cpp), [`host/vehicle_view.cpp`](qnx/hypervisor/host/vehicle_view.cpp) |
+| QNX drivers: `devc-serusb` for the gateway, restarted if it ends; `io-usb-otg`; `io-snd` for the guest's music and the warning sounds | [`host/vehicle_chain.sh`](qnx/hypervisor/host/vehicle_chain.sh), [`make_host_ifs.sh`](qnx/hypervisor/make_host_ifs.sh), [`host/audio_sink.cpp`](qnx/hypervisor/host/audio_sink.cpp) |
+| Graphics with the Screen API: the cluster and the guest's picture on two panels | [`host/screen_window.cpp`](qnx/hypervisor/host/screen_window.cpp) |
+| Timing measured on QNX: `ClockCycles`, `clock_nanosleep`, jitter and latency tests | [`tests/jitter.cpp`](qnx/hypervisor/tests/jitter.cpp), [`tests/latency/`](qnx/hypervisor/tests/latency/) |
+| What it does on the Pi, measured: 63 fault injection tests, the steering round trip, the rear 30 ms behind the steering | [fault injection report](docs/safety/results/injection_report_2026-12-12.md), [S17](docs/studies/S17_trio_redo.md), [rear_steering.md](docs/architecture/rear_steering.md) |
 
 ## 1. Goal
 
@@ -162,10 +192,10 @@ The safety analysis covers four vehicle-level functions:
 
 | Function | What it covers | Built so far |
 |---|---|---|
-| Longitudinal control, cruise control and emergency braking | Throttle and brake command path, cruise control (automatic speed holding, with driver override and cancel conditions), and automatic braking that can override the driver when an obstacle is detected | command path, emergency braking and, since 2026-12-05, a first cruise control |
+| Longitudinal control, cruise control and emergency braking | Throttle and brake command path, cruise control (automatic speed holding, with driver override and cancel conditions), and automatic braking that can override the driver when an obstacle is detected | command path; emergency braking as a staged response from the stopping distance; cruise control proposed on the infotainment, holding the driver's throttle |
 | Gear and drive-mode selection | Park, Reverse, Neutral and Drive requests, with rules about when a change is allowed and who may request it | gear taken over only at a standstill |
-| Driver warnings and telltales | Faults and hazards shown on the cluster and signalled by sound; they stay correct if the infotainment fails | the cluster shows vehicle faults, a lost link, and what emergency braking and the stability control do or cannot do; warning sounds from QNX since 2026-12-04 |
-| Steering command path | Steering demand from the driver or remote through the software to the actuator, with limits and loss-of-link behaviour | front command path and rear-steering stability control; steering trim since 2026-12-06 |
+| Driver warnings and telltales | Faults and hazards shown on the cluster and signalled by sound; they stay correct if the infotainment fails | the cluster shows vehicle faults, a lost link, the remote's demand, and what emergency braking, the stability control and cruise control do or cannot do; warning sounds from QNX |
+| Steering command path | Steering demand from the driver or remote through the software to the actuator, with limits and loss-of-link behaviour | front command path with steering trim; the infotainment's rear-steering mode applied by the core; rear-steering stability control, which overrides it |
 
 Beyond these, an infotainment system runs on Linux and is **not** safety related.
 Whether anything else (lighting, autonomy) joins the scope of the analysis is open; the core works the lights since 2026-12-05.
@@ -264,7 +294,7 @@ not monitored. The horn on the vehicle is a beeper. A drawing of the remote is i
 [`docs/hardware/remote_diagram.md`](docs/hardware/remote_diagram.md) and its pin plan is in
 [`docs/hardware/remote_pinout.md`](docs/hardware/remote_pinout.md).
 
-The vehicle's driving firmware is not written yet; there is bench firmware only. The vehicle board (an ESP32) currently plans: a BTS7960 H-bridge for the traction
+The vehicle's firmware drives the truck through the safety core (`esp32/vehicle`, since 2026-12-10). The vehicle board (an ESP32) was planned with: a BTS7960 H-bridge for the traction
 motor, supplied through a step-down converter; a PCA9685 PWM driver for the lights
 and the servos; an AS5600 magnetic encoder for speed; an MPU9250 IMU for
 orientation; an INA219 that reads the battery voltage; and four ultrasonic range
