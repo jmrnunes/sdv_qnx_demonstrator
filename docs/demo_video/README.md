@@ -36,6 +36,10 @@ analysis, 69 hazardous events rated to an ASIL (10 D, 11 C, 27 B, 12 A, 9 QM) an
 injection tests written from it before the code, and the 8 faults they found and that were fixed. Both say they are unreviewed drafts. The same script
 makes them.
 
+`hara_reading_3x1.png` and `fmea_reading_3x1.png` (1800 x 600), how to read one row of each analysis, left to right as its columns: function and
+malfunction, hazardous event, S E C, ASIL, safety goal with its safe state and FTTI; part and function, failure mode and cause, effect, S O D, control and
+its test. `make_row()` measures every line and stops if one does not fit its box.
+
 `agility_mode_6x1.png` (1800 x 300), a card with the author's wording (2026-12-13): "Agility mode", rear wheels turn the same direction, speed below
 30 km/h. Not what the code does: the rear-steering mode turns the rear wheels opposite to the front, fully up to 25 km/h and fading to none at 40 km/h
 ([rear_steering.md](../architecture/rear_steering.md)).
