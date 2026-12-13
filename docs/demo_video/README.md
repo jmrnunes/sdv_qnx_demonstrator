@@ -14,6 +14,10 @@ The overlay for the rear-steering scene (2026-12-13, the author's request: simpl
 (not safety related) asks, the QNX safety core (safety related) checks the request and applies or overrides it, and steers the rear wheels; the QNX
 Hypervisor keeps the two apart. The guest is not named by its operating system: the rules allow no third-party trademarks in the video (the author, 2026-12-13). `make_mixed_criticality.py` makes all four (Pillow, Liberation Sans).
 
+`stability_control_3x1.png` (1800 x 600), the same panel for the stability-control scene: driving straight, the rear wheels twitch because the motion
+sensor feels the vehicle turn a little while no curve is asked, and the core steers the rear against it (from 35 km/h full size;
+[stability_control.md](../architecture/stability_control.md)). The same script makes it.
+
 ## What goes in this folder
 
 - `scenes.md`: one entry per scene of the video, with the time in the video, what is

@@ -19,6 +19,7 @@ MUTED = (159, 179, 200, 255)
 GUEST = dict(fill=(58, 36, 96, 255), line=(195, 155, 240, 255))
 HYPERVISOR = (59, 130, 196, 255)
 CORE = dict(fill=(138, 42, 20, 255), line=(255, 138, 92, 255))
+SENSOR = dict(fill=(16, 52, 72, 255), line=(80, 190, 230, 255))
 WHEELS = dict(fill=(21, 51, 37, 255), line=(76, 195, 138, 255))
 
 
@@ -53,20 +54,18 @@ def arrow(d, x0, x1, y, colour, s, dashed=False):
     d.polygon([(x1, y), (x1 - head, y - head * 0.6), (x1 - head, y + head * 0.6)], fill=colour)
 
 
-def make(width, height, path, rows=(40, 124, 225, 480, 40)):
-    """rows: the title's and the subtitle's top, the boxes' top and height, and the gap to the hypervisor's label; a lower image
-    gets them closer together, and the letters keep their size."""
+def panel(width, height, rows, title, subtitle):
+    """The background, the title and the subtitle, and where the three boxes go. rows: the title's and the subtitle's top, the boxes'
+    top and height, and the gap to the label below; a lower image gets them closer together, and the letters keep their size."""
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(image)
     s = 1.0                                  # the letters' scale: the same in every image
     d.rounded_rectangle((0, 0, width - 1, height - 1), radius=int(32 * s), fill=BG)
     margin = int(44 * s)
     title_y, subtitle_y, top, h, label_gap = rows
-    d.text((width // 2, int(title_y * s)), "The infotainment proposes, the safety core decides", font=font(int(56 * s), True), fill=TEXT, anchor="ma")
-    d.text((width // 2, int(subtitle_y * s)), "mixed criticality on one board", font=font(int(42 * s)), fill=MUTED, anchor="ma")
+    d.text((width // 2, int(title_y * s)), title, font=font(int(56 * s), True), fill=TEXT, anchor="ma")
+    d.text((width // 2, int(subtitle_y * s)), subtitle, font=font(int(42 * s)), fill=MUTED, anchor="ma")
 
-    top = int(top * s)
-    h = int(h * s)
     gap = int(170 * s)                       # room for the arrows
     wheels_w = int(330 * s)
     left_w = int((width - 2 * margin - 2 * gap - wheels_w) * 0.45)
@@ -74,23 +73,51 @@ def make(width, height, path, rows=(40, 124, 225, 480, 40)):
     lx = margin
     cx = lx + left_w + gap
     wx = cx + core_w + gap
+    return image, d, s, dict(top=int(top * s), h=int(h * s), label_gap=label_gap, lx=lx, left_w=left_w, cx=cx, core_w=core_w, wx=wx, wheels_w=wheels_w)
 
+
+def save(image, path):
+    image.save(path)
+    print(f"wrote {path} ({image.width} x {image.height})")
+
+
+def make(width, height, path, rows=(40, 124, 225, 480, 40)):
+    """The rear-steering scene: the infotainment's app asks, the core decides, the hypervisor keeps them apart."""
+    image, d, s, g = panel(width, height, rows, "The infotainment proposes, the safety core decides", "mixed criticality on one board")
+    top, h, lx, left_w, cx, core_w, wx = g["top"], g["h"], g["lx"], g["left_w"], g["cx"], g["core_w"], g["wx"]
     box(d, lx, top, left_w, h, GUEST, ["INFOTAINMENT", "GUEST"], "not safety related", ["rear-steering", "app"], s, title_pt=44)
     box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], "safety related", ["checks it, then", "applies or overrides"], s)
-    box(d, wx, top, wheels_w, h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
+    box(d, wx, top, g["wheels_w"], h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
 
     # the hypervisor's line between the two partitions, just right of the infotainment box; the labels above the arrows, clear of it
     hx = lx + left_w + int(34 * s)
     d.line((hx, top - int(24 * s), hx, top + h + int(24 * s)), fill=HYPERVISOR, width=max(5, int(7 * s)))
-    d.text((hx, top + h + int(label_gap * s)), "QNX Hypervisor keeps them apart", font=font(int(38 * s), True), fill=HYPERVISOR, anchor="ma")
+    d.text((hx, top + h + int(g["label_gap"] * s)), "QNX Hypervisor keeps them apart", font=font(int(38 * s), True), fill=HYPERVISOR, anchor="ma")
     mid = top + h // 2
     arrow(d, hx + int(14 * s), cx - int(6 * s), mid, GUEST["line"], s, dashed=True)
     d.text(((hx + cx) // 2, mid - int(58 * s)), "asks", font=font(int(36 * s), True), fill=GUEST["line"], anchor="ma")
     d.line((lx + left_w + int(6 * s), mid, hx, mid), fill=GUEST["line"], width=max(4, int(6 * s)))
     arrow(d, cx + core_w + int(8 * s), wx - int(6 * s), mid, CORE["line"], s)
     d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), "steers", font=font(int(36 * s), True), fill=CORE["line"], anchor="ma")
-    image.save(path)
-    print(f"wrote {path} ({width} x {height})")
+    save(image, path)
+
+
+def make_stability(width, height, path, rows):
+    """The stability-control scene: driving straight, the motion sensor feels the vehicle turn, so the core steers the rear wheels against it
+    (docs/architecture/stability_control.md: driving straight, any unwanted yaw counts; from 35 km/h full-size)."""
+    image, d, s, g = panel(width, height, rows, "Rear wheels twitching? That is the stability control",
+                           "no curve asked, yet the vehicle turns a little: the core corrects it")
+    top, h, lx, left_w, cx, core_w, wx = g["top"], g["h"], g["lx"], g["left_w"], g["cx"], g["core_w"], g["wx"]
+    box(d, lx, top, left_w, h, SENSOR, ["MOTION", "SENSOR"], "on the vehicle", ["feels it turn"], s)
+    box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], "stability control", ["front wheels straight:", "steers against the turn"], s)
+    box(d, wx, top, g["wheels_w"], h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
+    mid = top + h // 2
+    arrow(d, lx + left_w + int(8 * s), cx - int(6 * s), mid, SENSOR["line"], s)
+    d.text(((lx + left_w + cx) // 2, mid - int(58 * s)), "turning", font=font(int(36 * s), True), fill=SENSOR["line"], anchor="ma")
+    arrow(d, cx + core_w + int(8 * s), wx - int(6 * s), mid, CORE["line"], s)
+    d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), "corrects", font=font(int(36 * s), True), fill=CORE["line"], anchor="ma")
+    d.text((width // 2, top + h + int(g["label_gap"] * s)), "active from 35 km/h (full size)", font=font(int(38 * s), True), fill=MUTED, anchor="ma")
+    save(image, path)
 
 
 if __name__ == "__main__":
@@ -99,3 +126,4 @@ if __name__ == "__main__":
     make(1800, 783, out / "mixed_criticality_23x10.png", rows=(28, 104, 190, 480, 24))
     make(1800, 600, out / "mixed_criticality_3x1.png", rows=(18, 88, 150, 340, 32))
     make(1600, 900, out / "mixed_criticality_16x9.png")
+    make_stability(1800, 600, out / "stability_control_3x1.png", rows=(18, 88, 150, 340, 32))
