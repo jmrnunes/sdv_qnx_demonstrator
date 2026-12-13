@@ -169,7 +169,7 @@ struct RearSteerReport {
     std::array<uint8_t, 3> unused{};
 };
 
-/* The vehicle's speed averaged over two turns of the speed sensor's shaft (speed_filter.hpp), as cruise control and emergency braking use it; the cluster's
+/* The vehicle's speed averaged over two turns of the speed sensor's shaft (speed_filter.hpp), as cruise control uses it (emergency braking takes the reading itself, 2026-12-13); the cluster's
  * speedometer shows it. */
 struct SpeedReport {
     uint32_t speedMmPerS = 0U;       // full-size, as the vehicle's own reading

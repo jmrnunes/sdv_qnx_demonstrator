@@ -27,12 +27,13 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   gears: +-1.5 km/h to +-0.3), and the cluster's speedometer shows it: steady, checked by the author ([cruise_control.md](../architecture/cruise_control.md) section 7)
 - [x] Rear-steering mode ([rear_steering.md](../architecture/rear_steering.md); on `main` since 2026-12-11, squashed from the branch `rear_steering`): the "Rear steering" application computes the rear angle in Linux (opposite to the front, full up to 25 km/h, none from 40 km/h, slider 1/3 to 1/1, set only in P); the core applies it, the stability control overrides it and now acts from 35 km/h. On the Pi's card (d17d671): the rear 30 ms behind the steering (121 ms before the two delay changes), checked by the author on the stand ("Now, it looks perfect!"), rechecked and closed by the author in the evening. Not tried: driving on the ground; the stability control's override with the truck
 - [ ] **Open fault:** opening the Attitude application, the Linux guest's draw time climbs (16 to 63 ms a frame on 2026-12-11, 30 to 14 fps) and the guardian restarts the guest for its processor budget: the screen shows the cross meanwhile. Seen by the author several times before 2026-12-11's images too; on the laptop the same screen draws in 1 to 8 ms and does not climb. Cause not known
-- [~] **Emergency braking redone as a staged response** (2026-12-12, the author's design; branch `vehicle_fault_injection`). It braked fully at about 77 km/h
-  against the stand's obstacle. Now, from the share of the full deceleration needed (own speed, distance): warning, then the throttle eased gradually, then a
-  brake that rises in proportion, full at the stopping distance; the throttle given back slowly. The full deceleration and the reaction time measured on the
-  balcony's tiles (40 to 60 m/s² full-size, 0 to 0.12 s; kept at 24 and 0.3 as margins). A closing-speed version and a 2 s steadiness rule were tried and
-  dropped the same day: the sensors' readings lag and jump ([emergency_braking.md](../architecture/emergency_braking.md)). Core 327 checks; replayed against
-  the day's three recordings. Not yet on the truck; FM-043 not revised. With full power (stretch goal) the warning and easing must be tied to the sensors' range
+- [~] **Emergency braking redone as a staged response** (2026-12-12/13, the author's design; branch `vehicle_fault_injection`). It braked fully at about
+  77 km/h against the stand's obstacle. The share-of-deceleration curves of 2026-12-12 (fed7def) hiccupped on the stand and on the ground: they braked at 54 to
+  56 km/h with the obstacle at 16.9 m. Since 2026-12-13, by the author: from the stopping distance at the present speed (the measured full deceleration and
+  reaction time, kept at 24 m/s² and 0.3 s as margins), the throttle eased in proportion from twice that distance to it, then the brake in proportion to
+  full at the margin, from the vehicle's own speed reading, without rate limits ([emergency_braking.md](../architecture/emergency_braking.md)). Replayed
+  against the recordings: on the stand only easing from about 47 km/h. Not yet on the truck; FM-043 not revised. The warning leads the brake by less than
+  0.8 s (R152) between about 10 and 77 km/h
 - [x] **Test 4 (vehicle silent) failed about half the time** (2026-12-12, ten runs), **solved** (and no harm seen from it by the author the next day): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
   the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio
   redo (commits 8c092c0, 251eb9a: before, it passed each command at once) and the radio. Decided by the author: the core's stale time 470 ms (`kStaleAfterMs`,
