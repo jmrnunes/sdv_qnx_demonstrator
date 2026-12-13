@@ -61,7 +61,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 
 - [x] 63 tests from the injector board and a seeded chaos run, on injected data
 - [x] "Before" recorded; branch `before-fixes`
-- [ ] "After" recorded
+- [x] "After" recorded (the author, 2026-12-13)
 - [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin. 2026-12-12, the injector rebuilt for the trio redo's frames and channel 13, against the Pi as it was: 62 of 63 passed, test 4 failed (see the Pi side); with the core's stale time at 470 ms all 63 passed ([report](../safety/results/injection_report_2026-12-12.md))
 - [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
 - [~] Run, Stress and Stop buttons in the Logs app (development builds): built, on the card; each reached the boards from the screen (tried from memory; a whole stress run not completed)
@@ -93,7 +93,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | 0 | documents in `docs/safety`, the architecture diagram in `docs/demo_video` |
   | 3 | A brief glimpse of the truck, the remote and the case being designed in Fusion 360, sped up | screen | 1 | the author's models |
   | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
-  | 5 | Fault injection with passing tests | injector board | 0 | ready: 63 of 63 (2026-12-12 report) |
+  | 5 | Fault injection with passing tests | injector board | 0 | **recorded** (2026-12-13, the "after" run); 63 of 63 in the 2026-12-12 report |
   | 6 | Bench: the rear-steering mode | bench | 0 | **recorded** (2026-12-12) |
   | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
   | 8 | Balcony: emergency braking | balcony | 0 | ready (2026-12-13): the staged response on the card, liked by the author on the stand and driven on the ground; the AEB OFF button on the Logs page for runs without it |
