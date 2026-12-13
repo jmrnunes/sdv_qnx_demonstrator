@@ -192,6 +192,46 @@ def make_fmea(width, height, path, rows):
                ("tests", "found"), "a draft for this demonstrator, not yet reviewed")
 
 
+def make_row(width, height, path, rows, title, subtitle, boxes, footer, title_pt=40):
+    """A row of boxes read left to right, as the columns of a table, joined by plain arrows; a muted line below. boxes: (style, title rows, kind, lines).
+    Every line is measured: a text that would not fit its box stops the script."""
+    image, d, s, g = panel(width, height, rows, title, subtitle)
+    gap = int(44 * s)
+    w = (width - 2 * g["lx"] - (len(boxes) - 1) * gap) // len(boxes)
+    for k, (style, rows_, kind, lines) in enumerate(boxes):
+        x = g["lx"] + k * (w + gap)
+        for text, f in [(r, font(int(title_pt * s), True)) for r in rows_] + [(kind, font(int(36 * s), True))] + [(l, font(int(40 * s))) for l in lines]:
+            if d.textlength(text, font=f) > w - int(24 * s):
+                raise SystemExit(f"{path.name}: '{text}' does not fit a box {w} px wide")
+        box(d, x, g["top"], w, g["h"], style, rows_, kind, lines, s, title_pt=title_pt)
+        if k + 1 < len(boxes):
+            arrow(d, x + w + int(8 * s), x + w + gap - int(6 * s), g["top"] + g["h"] // 2, style["line"], s)
+    d.text((width // 2, g["top"] + g["h"] + int(g["label_gap"] * s)), footer, font=font(int(38 * s), True), fill=MUTED, anchor="ma")
+    save(image, path)
+
+
+def make_hara_reading(width, height, path, rows):
+    """How to read one row of the hazard analysis (docs/safety/hara.xlsx, its columns in order)."""
+    make_row(width, height, path, rows, "How to read the hazard analysis", "one row, left to right",
+             [(SENSOR, ["FUNCTION"], "malfunctioning", ["e.g. braking", "too late"]),
+              (SENSOR, ["HAZARDOUS", "EVENT"], "in a situation", ["what happens,", "to whom"]),
+              (CORE, ["S  E  C"], "rated", ["how bad, how", "often, how", "avoidable"]),
+              (CORE, ["ASIL"], "QM, A to D", ["the rigour", "it calls for"]),
+              (WHEELS, ["SAFETY", "GOAL"], "safe state, FTTI", ["and how fast", "to react"])],
+             "69 rows like this, 23 safety goals")
+
+
+def make_fmea_reading(width, height, path, rows):
+    """How to read one row of the failure analysis (docs/safety/fmea.xlsx, its columns in order)."""
+    make_row(width, height, path, rows, "How to read the failure analysis", "one row, left to right",
+             [(SENSOR, ["PART"], "its function", ["e.g. the", "receive path"]),
+              (SENSOR, ["FAILURE", "MODE"], "and its cause", ["how it can", "fail, and why"]),
+              (CORE, ["EFFECT"], "to the vehicle", ["local, next", "level, end"]),
+              (CORE, ["S  O  D"], "rated", ["severity,", "occurrence,", "detection"]),
+              (WHEELS, ["CONTROL"], "its test", ["what catches", "it, and the", "test for it"])],
+             "53 rows like this; the fault injection tests come from them")
+
+
 def make_agility(width, height, path):
     """The agility-mode card: the title and two boxes, with the author's wording (2026-12-13)."""
     image, d, s, g = panel(width, height, (16, 0, 92, 186, 0), "Agility mode", "")
@@ -216,3 +256,5 @@ if __name__ == "__main__":
     make_injection(1800, 600, out / "fault_injection_pt2_3x1.png", (18, 88, 150, 340, 32), 2)
     make_hara(1800, 600, out / "hara_3x1.png", (18, 88, 150, 340, 32))
     make_fmea(1800, 600, out / "fmea_3x1.png", (18, 88, 150, 340, 32))
+    make_hara_reading(1800, 600, out / "hara_reading_3x1.png", (18, 88, 150, 340, 32))
+    make_fmea_reading(1800, 600, out / "fmea_reading_3x1.png", (18, 88, 150, 340, 32))
