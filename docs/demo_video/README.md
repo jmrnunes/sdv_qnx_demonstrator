@@ -9,6 +9,11 @@ So far: the soundtrack and its ownership record (`soundtrack/`), and the archite
 out (a Morph transition) to the truck, the remote and the gateway around it. `architecture_qnx.png` and `architecture_overview.png` are previews of the two
 slides; `make_architecture_diagram.py` makes all three (python-pptx and Pillow), so a fact that changes is changed there. The rest is added as the video is made.
 
+The overlay for the rear-steering scene (2026-12-13, the author's request: simple, to show mixed criticality while the rear steering acts):
+`mixed_criticality_2x1.png` (1800 x 900) and `mixed_criticality_16x9.png` (1600 x 900), a slightly see-through dark panel: the Linux rear-steering app
+(not safety related) asks, the QNX safety core (safety related) checks the request and applies or overrides it, and steers the rear wheels; the QNX
+Hypervisor keeps the two apart. `make_mixed_criticality.py` makes both (Pillow, Liberation Sans).
+
 ## What goes in this folder
 
 - `scenes.md`: one entry per scene of the video, with the time in the video, what is
