@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Makes the small overlay for the rear-steering scene of the video: the infotainment guest proposes the rear angle, the safety core decides (mixed criticality).
 
-Writes mixed_criticality_2x1.png (1800 x 900) and mixed_criticality_16x9.png (1600 x 900): a dark, slightly see-through panel, to be put over the footage.
+Writes mixed_criticality_2x1.png (1800 x 900), mixed_criticality_23x10.png (1800 x 783, 2.3 : 1, the same letters with less room between the rows)
+and mixed_criticality_16x9.png (1600 x 900): a dark, slightly see-through panel, to be put over the footage.
 Colours as in make_architecture_diagram.py. What the boxes say is what the code does (docs/architecture/rear_steering.md): the infotainment's application computes
 the angle, the core applies it only while it is recent and within the servo's range, the stability control overrides it, and otherwise the rear goes back
 to the centre. The video names no third-party product (the rules), so the guest is called the infotainment guest, not by its operating system. Needs Pillow and the Liberation Sans fonts (Debian/Ubuntu: fonts-liberation). Usage: python3 make_mixed_criticality.py [out_dir]
@@ -52,17 +53,19 @@ def arrow(d, x0, x1, y, colour, s, dashed=False):
     d.polygon([(x1, y), (x1 - head, y - head * 0.6), (x1 - head, y + head * 0.6)], fill=colour)
 
 
-def make(width, height, path):
+def make(width, height, path, compact=False):
+    """compact: the rows closer together, for a lower image; the letters keep their size."""
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(image)
-    s = height / 900.0
+    s = 1.0                                  # the letters' scale: the same in every image
     d.rounded_rectangle((0, 0, width - 1, height - 1), radius=int(32 * s), fill=BG)
     margin = int(44 * s)
-    d.text((width // 2, int(40 * s)), "The infotainment proposes, the safety core decides", font=font(int(56 * s), True), fill=TEXT, anchor="ma")
-    d.text((width // 2, int(124 * s)), "mixed criticality on one board", font=font(int(42 * s)), fill=MUTED, anchor="ma")
+    title_y, subtitle_y, top, h, label_gap = (28, 104, 190, 480, 24) if compact else (40, 124, 225, 480, 40)
+    d.text((width // 2, int(title_y * s)), "The infotainment proposes, the safety core decides", font=font(int(56 * s), True), fill=TEXT, anchor="ma")
+    d.text((width // 2, int(subtitle_y * s)), "mixed criticality on one board", font=font(int(42 * s)), fill=MUTED, anchor="ma")
 
-    top = int(225 * s)
-    h = int(480 * s)
+    top = int(top * s)
+    h = int(h * s)
     gap = int(170 * s)                       # room for the arrows
     wheels_w = int(330 * s)
     left_w = int((width - 2 * margin - 2 * gap - wheels_w) * 0.45)
@@ -78,7 +81,7 @@ def make(width, height, path):
     # the hypervisor's line between the two partitions, just right of the infotainment box; the labels above the arrows, clear of it
     hx = lx + left_w + int(34 * s)
     d.line((hx, top - int(24 * s), hx, top + h + int(24 * s)), fill=HYPERVISOR, width=max(5, int(7 * s)))
-    d.text((hx, top + h + int(40 * s)), "QNX Hypervisor keeps them apart", font=font(int(38 * s), True), fill=HYPERVISOR, anchor="ma")
+    d.text((hx, top + h + int(label_gap * s)), "QNX Hypervisor keeps them apart", font=font(int(38 * s), True), fill=HYPERVISOR, anchor="ma")
     mid = top + h // 2
     arrow(d, hx + int(14 * s), cx - int(6 * s), mid, GUEST["line"], s, dashed=True)
     d.text(((hx + cx) // 2, mid - int(58 * s)), "asks", font=font(int(36 * s), True), fill=GUEST["line"], anchor="ma")
@@ -92,4 +95,5 @@ def make(width, height, path):
 if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
     make(1800, 900, out / "mixed_criticality_2x1.png")
+    make(1800, 783, out / "mixed_criticality_23x10.png", compact=True)
     make(1600, 900, out / "mixed_criticality_16x9.png")
