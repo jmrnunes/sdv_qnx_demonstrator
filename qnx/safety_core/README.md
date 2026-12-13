@@ -77,7 +77,7 @@ C++ sense, accepted as in the S14 test and noted in the header.
 When the input is a device, the core writes a drive command (type 4, unit 3, [link_frame.md](../../docs/architecture/link_frame.md)) to the same port, on new motion data or every 30 ms. The gateway
 sends it on over the radio to the vehicle, unchanged; the vehicle checks it as the core checks what it receives. The command stream is also the gateway's heartbeat:
 the gateway reports the time since its last frame from the Pi in its status, which the core publishes. The command is computed from the last accepted state and how old it is
-(older than 500 ms is stale):
+(older than 470 ms is stale; 500 ms until 2026-12-12, lowered for the gateway's wait since the trio redo, injection test 4):
 
 | Situation | Command |
 |---|---|

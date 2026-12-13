@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **Sunday 13 December** (moved from the 12th by the author on 2026-12-12). Updated as work goes; the order of the weeks is in
+Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **Sunday 13 December** (moved from the 12th by the author on 2026-12-12). Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -11,7 +11,7 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [x] Safety core: link checks, safe state, gear guard, emergency braking, rear-steering stability (injected data; most thresholds guessed)
 - [x] Auditor, core watch, restart of the serial driver
 - [~] Partition guardian: first version; floods of the shared rings and its own supervision not covered
-- [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control, blinking and lit at the start as a check (on the card; seen on the panel); since 2026-12-11 the lights the core commands (the truck reports none), indicators blinking while on (on the card; seen by the author)
+- [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control, blinking and lit at the start as a check (on the card; seen on the panel); since 2026-12-11 the lights the core commands (the truck reports none), indicators blinking while on (on the card; seen by the author); since 2026-12-12 the remote's demand reads "THR 80 %" over "STEER +60 %" ("BRAKE n %" while braking), checked by the author on the Pi. Seen that day: the cluster at 30 fps (copy and post 27 ms) against 58 fps the night before; drawing still 4 to 5 ms; cause not known, it looks fine
 - [x] Infotainment: music with touch, and the attitude screen on the vehicle's data, both checked by the author on 2026-12-11 with the truck (on the card; no heading)
 - [~] Warning sounds ([rules and what is built](../architecture/driver_warnings.md)): built and heard on the Pi; not told: the safety monitor's loss, the 10 s braking override; open: latching and a state that switches emergency braking off
 - [x] Log screen: the Logs application, development builds only; single messages lost outside tests are counted, not listed (on the card)
@@ -27,6 +27,18 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   gears: +-1.5 km/h to +-0.3), and the cluster's speedometer shows it: steady, checked by the author ([cruise_control.md](../architecture/cruise_control.md) section 7)
 - [x] Rear-steering mode ([rear_steering.md](../architecture/rear_steering.md); on `main` since 2026-12-11, squashed from the branch `rear_steering`): the "Rear steering" application computes the rear angle in Linux (opposite to the front, full up to 25 km/h, none from 40 km/h, slider 1/3 to 1/1, set only in P); the core applies it, the stability control overrides it and now acts from 35 km/h. On the Pi's card (d17d671): the rear 30 ms behind the steering (121 ms before the two delay changes), checked by the author on the stand ("Now, it looks perfect!"), rechecked and closed by the author in the evening. Not tried: driving on the ground; the stability control's override with the truck
 - [ ] **Open fault:** opening the Attitude application, the Linux guest's draw time climbs (16 to 63 ms a frame on 2026-12-11, 30 to 14 fps) and the guardian restarts the guest for its processor budget: the screen shows the cross meanwhile. Seen by the author several times before 2026-12-11's images too; on the laptop the same screen draws in 1 to 8 ms and does not climb. Cause not known
+- [~] **Emergency braking redone as a staged response** (2026-12-12/13, the author's design; branch `vehicle_fault_injection`). It braked fully at about
+  77 km/h against the stand's obstacle. The share-of-deceleration curves of 2026-12-12 (fed7def) hiccupped on the stand and on the ground: they braked at 54 to
+  56 km/h with the obstacle at 16.9 m. Since 2026-12-13, by the author: from the stopping distance at the present speed (the measured full deceleration and
+  reaction time, kept at 24 m/s² and 0.3 s as margins), the throttle eased in proportion from twice that distance to it, then the brake in proportion to
+  full at the margin, from the vehicle's own speed reading, without rate limits ([emergency_braking.md](../architecture/emergency_braking.md)). Replayed
+  against the recordings: on the stand only easing from about 47 km/h. On the Pi's card (067f997, then 550f4aa) and driven by the author on 2026-12-13: on the
+  stand "in a sense, already better", then on the ground (recording `aeb_ramps2_2026-12-13.txt`: braking from 2.3 to 12.6 m on the ground; on the stand above
+  77 km/h, as designed); not analysed further. FM-043 not revised. The warning leads the brake by less than 0.8 s (R152) between about 10 and 77 km/h
+- [x] **Test 4 (vehicle silent) failed about half the time** (2026-12-12, ten runs), **solved** (and no harm seen from it by the author the next day): the safe state reaches the vehicle 0.519 to 0.570 s after its last frame,
+  the limit is 0.55 s (0.511 s on 2026-12-05). The core's stale time was 500 ms; the rest is the core's command period, the gateway's wait since the trio
+  redo (commits 8c092c0, 251eb9a: before, it passed each command at once) and the radio. Decided by the author: the core's stale time 470 ms (`kStaleAfterMs`,
+  branch `vehicle_fault_injection`); the gateway unchanged. On the Pi: test 4 ten times 0.490 to 0.542 s, all passed
 - [ ] Flood checks in the guardian
 
 ## Vehicle side — the biggest gap
@@ -49,13 +61,15 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 
 - [x] 63 tests from the injector board and a seeded chaos run, on injected data
 - [x] "Before" recorded; branch `before-fixes`
-- [ ] "After" recorded
-- [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin
+- [x] "After" recorded (the author, 2026-12-13)
+- [~] Open points: tests 58, 27 and 4 each failed once, not explained; tests 4, 26 and 27 pass with little margin. 2026-12-12, the injector rebuilt for the trio redo's frames and channel 13, against the Pi as it was: 62 of 63 passed, test 4 failed (see the Pi side); with the core's stale time at 470 ms all 63 passed ([report](../safety/results/injection_report_2026-12-12.md))
 - [~] Faults on the running vehicle: from the vehicle and remote boards, singly and as a driving run (bench: a whole run of 58 tests completed; no verdicts); saved scenarios not built
 - [~] Run, Stress and Stop buttons in the Logs app (development builds): built, on the card; each reached the boards from the screen (tried from memory; a whole stress run not completed)
+- [x] AEB ON / AEB OFF button in the Logs app (2026-12-13, the author, for recordings; development builds): off, the core's emergency braking does nothing and is reported unavailable ([fault_injection.md](../architecture/fault_injection.md)). Laptop checks pass; on the Pi's card (550f4aa, guest 3985271698); used by the author on 2026-12-13 to switch emergency braking off while recording: "works perfectly"
+- [ ] **Open: a restart in which the core heard nothing** (2026-12-13, about 01:15, after writing 550f4aa): every byte from the gateway refused (about 5,200 "bad encoding" in 2 minutes, at about 500 bytes a second), neither truck nor remote heard, the truck in the gateway's failsafe. Back on 067f997 it worked, and 550f4aa again, the same files, worked: not the build. Cause not known; if it comes back, unplug and plug the gateway's USB first
 - [x] The safety core's fix of the late-frame lockout: on the card since 2026-12-05; run on the Pi from the card that day, all tests of the injector board: 63 passed, none failed or not run ([report](../safety/results/injection_report_2026-12-05.md))
 - [x] All 63 tests again after cruise control and the lights went into the core, from the card, 2026-12-05: all passed ([report](../safety/results/injection_report_2026-12-05_cruise.md)); no test engages cruise control
-- [ ] The tests again after the trio redo: not run since the frames changed (10-byte drive command, 48-byte gateway status, region version 12) and the radio moved to channel 13; the injector board needs rebuilding for both
+- [x] The tests again after the trio redo (2026-12-12): the injector board rebuilt for the 10-byte drive command, the 48-byte gateway status and channel 13; all 63 passed with the core's stale time at 470 ms ([report](../safety/results/injection_report_2026-12-12.md)). No test yet for the trim, the requests from Linux, the gateway's failsafe or cruise control
 
 ## Safety documents
 
@@ -70,10 +84,26 @@ Status on 2026-12-12. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [~] Video under 3 minutes, showing the system on the device. The author's plan (2026-12-12): recording from the 12th, starting with the parts that take
   time; rear steering and the other features shown on the bench (clearer there than on the road); the end on the ground, running on dust, with the fault
   injection. Each part closed on its own, so that the ending can be left out if it goes badly or cannot be done
+
+  **Segments still to record** (the author, 2026-12-12, roughly in the video's order; priority 0 is mandatory, 5 nice to have):
+
+  | # | Segment | Where | Priority | State (2026-12-12) |
+  |---|---|---|---|---|
+  | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | **done**: recorded and ready for the full video (the author, 2026-12-13) |
+  | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | 0 | documents in `docs/safety`, the architecture diagram in `docs/demo_video` |
+  | 3 | A brief glimpse of the truck, the remote and the case being designed in Fusion 360, sped up | screen | 1 | the author's models |
+  | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
+  | 5 | Fault injection with passing tests | injector board | 0 | **recorded** (2026-12-13, the "after" run); 63 of 63 in the 2026-12-12 report |
+  | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12, ready for the full video (the author, 2026-12-13) |
+  | 7 | Bench: cruise control | bench | 1 | not ready: it ends about 1 s after engaging; its starting throttle to decide |
+  | 8 | Balcony: emergency braking | balcony | 0 | ready (2026-12-13): the staged response on the card, liked by the author on the stand and driven on the ground; the AEB OFF button on the Logs page for runs without it |
+  | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
+  | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's firmware has no injection station yet (next) |
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
   (QNX on the Pi in full, then a Morph zoom out to the vehicle side), every element a separate named shape; previews as PNG. Morph not yet seen in PowerPoint
 - [~] Rebuilds from a clean clone: checked on 4 December with the warning sounds; on 2026-12-11 from a fresh clone of `main` the three ESP32 builds, the gateway's, the core's and the cluster's tests pass (the clone needs `--recurse-submodules`); the full Pi image not yet built from a fresh clone; the card writing script is not verified
-- [ ] Repository and submodule public, licence visible
+- [x] Repository and submodule public, licence visible (2026-12-13, checked without logging in: both public, Apache-2.0 detected). The submodule's
+  address is now https (aac61c9), so a clone with `--recurse-submodules` works without a GitHub key; it reaches people once pushed to `main`
 - [ ] Video on YouTube; Devpost form
 
 ## Suggested order (2026-12-03)

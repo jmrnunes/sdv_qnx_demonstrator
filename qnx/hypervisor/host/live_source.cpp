@@ -166,10 +166,13 @@ ClusterState toClusterState(const sdv::core::Region& region, uint64_t nowMs, dou
         messageStorage = "ESC OFF";
     } else if (infotainmentOff) {
         messageStorage = "INFOTAINM. OFF";
-    } else if (remoteFresh && ((remote.throttlePct > 0U) || (remote.brakePct > 0U))) {   // what the driver asks for, from the remote
-        char text[24];
-        std::snprintf(text, sizeof(text), "T%u B%u S%+d", static_cast<unsigned>(remote.throttlePct), static_cast<unsigned>(remote.brakePct),
-                      static_cast<int>(remote.steeringPct));
+    } else if (remoteFresh && ((remote.throttlePct > 0U) || (remote.brakePct > 0U))) {   // what the driver asks for, from the remote: two lines
+        char text[32];
+        if (remote.brakePct > 0U) {
+            std::snprintf(text, sizeof(text), "BRAKE %u %%\nSTEER %+d %%", static_cast<unsigned>(remote.brakePct), static_cast<int>(remote.steeringPct));
+        } else {
+            std::snprintf(text, sizeof(text), "THR %u %%\nSTEER %+d %%", static_cast<unsigned>(remote.throttlePct), static_cast<int>(remote.steeringPct));
+        }
         messageStorage = text;
     } else if (s.speedKmh < 2.0) {
         messageStorage = "READY";

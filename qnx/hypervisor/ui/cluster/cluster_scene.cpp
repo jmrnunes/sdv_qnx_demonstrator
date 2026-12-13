@@ -1,8 +1,10 @@
 /* See cluster_scene.hpp. A conversion of the C version (ui/cluster_ui.h) with the same drawing; the self test compares the pictures. */
 #include "cluster_scene.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 
 #include "../common/text.hpp"
 #include "font_data.h"   // roboto_regular[] and roboto_medium[], made by build_ui.sh from third_party/
@@ -349,8 +351,19 @@ void ClusterScene::draw(const Canvas& f, const ClusterState& s) const
     trip.appendFixed(s.tripKm, 1).append(" km");
     info_.drawCentered(f, static_cast<float>(kRightCx), 425.0F, kWhite, trip.c_str());
     sub_.drawCentered(f, static_cast<float>(kRightCx), 449.0F, kLabel, "TRIP");
-    /* Information area: the message. */
-    msg_.drawCentered(f, 512.0F, 170.0F, (s.obstacleOn || s.brakeOn || (s.emergencyBraking != Telltale::Quiet) || (s.stability != Telltale::Quiet)) ? kAmber : kWhite, (s.message != nullptr) ? s.message : "");
+    /* Information area: the message, on one line, or on two where it holds a line break. */
+    const Colour messageColour = (s.obstacleOn || s.brakeOn || (s.emergencyBraking != Telltale::Quiet) || (s.stability != Telltale::Quiet)) ? kAmber : kWhite;
+    const char* const message = (s.message != nullptr) ? s.message : "";
+    const char* const lineBreak = std::strchr(message, '\n');
+    if (lineBreak == nullptr) {
+        msg_.drawCentered(f, 512.0F, 170.0F, messageColour, message);
+    } else {
+        std::array<char, 32> first{};
+        const std::size_t length = std::min(static_cast<std::size_t>(lineBreak - message), first.size() - 1U);
+        std::memcpy(first.data(), message, length);
+        msg_.drawCentered(f, 512.0F, 152.0F, messageColour, first.data());
+        msg_.drawCentered(f, 512.0F, 192.0F, messageColour, lineBreak + 1);
+    }
     const char* const note = (s.cruiseNote != nullptr) ? s.cruiseNote : "";
     if (s.cruiseKmh > 0) {
         sdv::ui::TextBuffer<32> cruise;

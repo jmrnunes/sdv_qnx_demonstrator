@@ -1,5 +1,7 @@
 #include "assist.hpp"
 
+#include <cmath>
+
 #include <algorithm>
 
 #include "calibration_values.hpp"
@@ -86,17 +88,29 @@ AssistReport Assist::report(const DriveCommand& command) const noexcept
 {
     AssistReport report = reportOf(command);
     report.emergencyWarning = (aboutToBrake_ && (report.emergencyBraking == 0U)) ? 1U : 0U;
+    report.emergencyThrottleCut = throttleCut_ ? 1U : 0U;
     return report;
+}
+
+void Assist::setEmergencyOff(bool off) noexcept
+{
+    if (emergencyOff_ && !off) {
+        brake_ = EmergencyBrake{};   // starts afresh
+    }
+    emergencyOff_ = off;
 }
 
 void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeciDeg, DriveCommand& command) noexcept
 {
     Inputs in = readInputs(region, nowMs);
     in.stability.requestedRearDeciDeg = rearRequestDeciDeg;
-    in.brake.speedMps = brakeSpeed_.step(in.brake.dataValid, in.brake.speedMps, in.stability.speedTimeMs);   // the vehicle frame's own time
     const StabilityOutput stability = stability_.step(in.stability);
-    const BrakeOutput brake = brake_.step(in.brake);
+    BrakeOutput brake;   // nothing done, unavailable
+    if (!emergencyOff_) {
+        brake = brake_.step(in.brake);
+    }
     aboutToBrake_ = brake.warning;
+    throttleCut_ = brake.throttleCut;
 
     command.rearAngleDeciDeg = stability.rearAngleDeciDeg;
     command.assistState = static_cast<uint8_t>(stability.state);
@@ -107,9 +121,11 @@ void Assist::apply(const Region& region, uint64_t nowMs, int16_t rearRequestDeci
     if (stability.unavailable) {
         command.flags = static_cast<uint8_t>(command.flags | kFlagStabilityUnavailable);
     }
+    if (brake.throttleCut) {   // eased, or braking (emergency_brake.hpp)
+        command.throttlePct = static_cast<uint8_t>(std::lround(static_cast<float>(command.throttlePct) * brake.throttleScale));
+    }
     if (brake.braking) {
-        command.throttlePct = 0U;
-        command.brakePct = 100U;
+        command.brakePct = std::max(command.brakePct, brake.brakePct);
         command.flags = static_cast<uint8_t>(command.flags | kFlagEmergencyBraking);
     }
     if (brake.unavailable) {

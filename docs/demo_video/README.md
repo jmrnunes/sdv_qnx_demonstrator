@@ -9,6 +9,39 @@ So far: the soundtrack and its ownership record (`soundtrack/`), and the archite
 out (a Morph transition) to the truck, the remote and the gateway around it. `architecture_qnx.png` and `architecture_overview.png` are previews of the two
 slides; `make_architecture_diagram.py` makes all three (python-pptx and Pillow), so a fact that changes is changed there. The rest is added as the video is made.
 
+The overlay for the rear-steering scene (2026-12-13, the author's request: simple, to show mixed criticality while the rear steering acts):
+`mixed_criticality_2x1.png` (1800 x 900), `mixed_criticality_23x10.png` (1800 x 783, 2.3 : 1), `mixed_criticality_3x1.png` (1800 x 600; these two have the same letter size, rows closer) and `mixed_criticality_16x9.png` (1600 x 900), a slightly see-through dark panel: the infotainment guest's rear-steering app
+(not safety related) asks, the QNX safety core (safety related) checks the request and applies or overrides it, and steers the rear wheels; the QNX
+Hypervisor keeps the two apart. The guest is not named by its operating system: the rules allow no third-party trademarks in the video (the author, 2026-12-13). `make_mixed_criticality.py` makes all four (Pillow, Liberation Sans).
+
+`stability_control_3x1.png` (1800 x 600), the same panel for the stability-control scene: driving straight, the rear wheels twitch because the motion
+sensor feels the vehicle turn a little while no curve is asked, and the core steers the rear against it (from 35 km/h full size;
+[stability_control.md](../architecture/stability_control.md)). The same script makes it.
+
+`agility_mode_6x1.png` (1800 x 300), a card with the author's wording (2026-12-13): "Agility mode", rear wheels turn the same direction, speed below
+30 km/h. Not what the code does: the rear-steering mode turns the rear wheels opposite to the front, fully up to 25 km/h and fading to none at 40 km/h
+([rear_steering.md](../architecture/rear_steering.md)).
+
+## Overlay style (keep new overlays like this)
+
+The overlays above share one look, approved by the author on 2026-12-13; new ones should follow it so the video stays consistent. All of it is in
+`make_mixed_criticality.py`: `panel()` draws the background and titles and places three boxes, `box()` one box, `arrow()` one arrow; a new overlay is a new
+`make_...()` function there, added to the list at the bottom.
+
+- **Width 1800 px**; the height sets the shape: 900 (2:1), 783 (2.3:1), 600 (3:1), 300 (6:1, a title and two boxes); 1600 x 900 for 16:9. The letters keep
+  the same size in pixels whatever the height; a lower image gets the rows closer, not smaller letters. Scaled to the same width on screen, they all read alike.
+- **Panel:** rounded corners (radius 32), colour (11, 16, 32) at alpha 215, so the footage shows a little. Transparent outside the corners (PNG with alpha).
+- **Letters:** Liberation Sans. Title 56 bold; subtitle 42 regular, muted (159, 179, 200); label under the boxes 38 bold; arrow labels 36 bold in the
+  arrow's colour.
+- **Boxes:** radius 22, outline 5; centred text: title 54 bold (44 when a word is long, as INFOTAINMENT), a kind line 36 bold in the outline colour
+  (may be left out), then plain lines 40. Text (234, 240, 246).
+- **Colours (fill / outline):** infotainment guest (58, 36, 96) / (195, 155, 240); safety core (138, 42, 20) / (255, 138, 92); sensor and inputs
+  (16, 52, 72) / (80, 190, 230); wheels and vehicle (21, 51, 37) / (76, 195, 138); hypervisor line and label (59, 130, 196).
+- **Arrows:** solid for what the core does, dashed for a request it may refuse; the label above the arrow.
+- **Words:** no third-party names (no operating system, board or radio brand); short lines; what a box says must match the code and its doc.
+- **Check:** run the script, look at every image for text touching lines or edges, and confirm with `git status` that the images not meant to change
+  did not (the script rewrites them all).
+
 ## What goes in this folder
 
 - `scenes.md`: one entry per scene of the video, with the time in the video, what is

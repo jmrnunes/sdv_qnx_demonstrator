@@ -13,7 +13,7 @@ second, into an object that the core reads. Nothing that ends cruise control goe
 | | |
 |---|---|
 | Engages | on "on", at the **present** speed, never a remembered one: gear D, speed 20 to 60 km/h, brake released, vehicle and remote data current, emergency braking able to see, and neither it nor the stability control acting |
-| Ends | the driver's brake; another gear; emergency braking or its warning; the stability control acting; vehicle or remote data lost; emergency braking unable to see; speed under 15 km/h, or under 70 % of the aim for 8 s; "off" |
+| Ends | the driver's brake; another gear; emergency braking, its warning or its easing of the throttle (since 2026-12-12: [emergency_braking.md](emergency_braking.md)); the stability control acting; vehicle or remote data lost; emergency braking unable to see; speed under 15 km/h, or under 70 % of the aim for 8 s; "off" |
 | Throttle | holds the speed aimed at; the driver's larger demand goes before it; never more than the core's 80 % |
 | Set speed | a proposal changes it by at most 15 km/h, within 20 to 60 km/h; the aim moves towards it at 2 km/h a second |
 

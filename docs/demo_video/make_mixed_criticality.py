@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Makes the small overlay for the rear-steering scene of the video: the infotainment guest proposes the rear angle, the safety core decides (mixed criticality).
+
+Writes mixed_criticality_2x1.png (1800 x 900), mixed_criticality_23x10.png (1800 x 783, 2.3 : 1) and mixed_criticality_3x1.png (1800 x 600), the same letters
+with less room between the rows, and mixed_criticality_16x9.png (1600 x 900): a dark, slightly see-through panel, to be put over the footage.
+Colours as in make_architecture_diagram.py. What the boxes say is what the code does (docs/architecture/rear_steering.md): the infotainment's application computes
+the angle, the core applies it only while it is recent and within the servo's range, the stability control overrides it, and otherwise the rear goes back
+to the centre. The video names no third-party product (the rules), so the guest is called the infotainment guest, not by its operating system. Needs Pillow and the Liberation Sans fonts (Debian/Ubuntu: fonts-liberation). Usage: python3 make_mixed_criticality.py [out_dir]
+"""
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+FONTS = Path("/usr/share/fonts/truetype/liberation")
+BG = (11, 16, 32, 215)          # see-through, so the footage shows a little
+TEXT = (234, 240, 246, 255)
+MUTED = (159, 179, 200, 255)
+GUEST = dict(fill=(58, 36, 96, 255), line=(195, 155, 240, 255))
+HYPERVISOR = (59, 130, 196, 255)
+CORE = dict(fill=(138, 42, 20, 255), line=(255, 138, 92, 255))
+SENSOR = dict(fill=(16, 52, 72, 255), line=(80, 190, 230, 255))
+WHEELS = dict(fill=(21, 51, 37, 255), line=(76, 195, 138, 255))
+
+
+def font(size, bold=False):
+    return ImageFont.truetype(str(FONTS / ("LiberationSans-Bold.ttf" if bold else "LiberationSans-Regular.ttf")), size)
+
+
+def box(d, x, y, w, h, style, title, kind, lines, s, title_pt=54):
+    """A rounded box: a bold title, a line saying what kind of part it is, then plain lines, all centred."""
+    d.rounded_rectangle((x, y, x + w, y + h), radius=int(22 * s), fill=style["fill"], outline=style["line"], width=max(4, int(5 * s)))
+    rows = [(t, font(int(title_pt * s), True), TEXT, int((title_pt + 10) * s)) for t in title]
+    if kind:
+        rows += [(kind, font(int(36 * s), True), style["line"], int(66 * s))]
+    rows += [(t, font(int(40 * s)), TEXT, int(50 * s)) for t in lines]
+    total = sum(r[3] for r in rows)
+    ty = y + (h - total) // 2
+    for text, f, colour, step in rows:
+        d.text((x + w // 2, ty), text, font=f, fill=colour, anchor="ma")
+        ty += step
+
+
+def arrow(d, x0, x1, y, colour, s, dashed=False):
+    width = max(4, int(6 * s))
+    if dashed:
+        step = int(22 * s)
+        x = x0
+        while x < x1 - int(30 * s):
+            d.line((x, y, min(x + step * 0.6, x1 - int(30 * s)), y), fill=colour, width=width)
+            x += step
+    else:
+        d.line((x0, y, x1 - int(24 * s), y), fill=colour, width=width)
+    head = int(26 * s)
+    d.polygon([(x1, y), (x1 - head, y - head * 0.6), (x1 - head, y + head * 0.6)], fill=colour)
+
+
+def panel(width, height, rows, title, subtitle):
+    """The background, the title and the subtitle, and where the three boxes go. rows: the title's and the subtitle's top, the boxes'
+    top and height, and the gap to the label below; a lower image gets them closer together, and the letters keep their size."""
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    s = 1.0                                  # the letters' scale: the same in every image
+    d.rounded_rectangle((0, 0, width - 1, height - 1), radius=int(32 * s), fill=BG)
+    margin = int(44 * s)
+    title_y, subtitle_y, top, h, label_gap = rows
+    d.text((width // 2, int(title_y * s)), title, font=font(int(56 * s), True), fill=TEXT, anchor="ma")
+    d.text((width // 2, int(subtitle_y * s)), subtitle, font=font(int(42 * s)), fill=MUTED, anchor="ma")
+
+    gap = int(170 * s)                       # room for the arrows
+    wheels_w = int(330 * s)
+    left_w = int((width - 2 * margin - 2 * gap - wheels_w) * 0.45)
+    core_w = width - 2 * margin - 2 * gap - wheels_w - left_w
+    lx = margin
+    cx = lx + left_w + gap
+    wx = cx + core_w + gap
+    return image, d, s, dict(top=int(top * s), h=int(h * s), label_gap=label_gap, lx=lx, left_w=left_w, cx=cx, core_w=core_w, wx=wx, wheels_w=wheels_w)
+
+
+def save(image, path):
+    image.save(path)
+    print(f"wrote {path} ({image.width} x {image.height})")
+
+
+def make(width, height, path, rows=(40, 124, 225, 480, 40)):
+    """The rear-steering scene: the infotainment's app asks, the core decides, the hypervisor keeps them apart."""
+    image, d, s, g = panel(width, height, rows, "The infotainment proposes, the safety core decides", "mixed criticality on one board")
+    top, h, lx, left_w, cx, core_w, wx = g["top"], g["h"], g["lx"], g["left_w"], g["cx"], g["core_w"], g["wx"]
+    box(d, lx, top, left_w, h, GUEST, ["INFOTAINMENT", "GUEST"], "not safety related", ["rear-steering", "app"], s, title_pt=44)
+    box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], "safety related", ["checks it, then", "applies or overrides"], s)
+    box(d, wx, top, g["wheels_w"], h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
+
+    # the hypervisor's line between the two partitions, just right of the infotainment box; the labels above the arrows, clear of it
+    hx = lx + left_w + int(34 * s)
+    d.line((hx, top - int(24 * s), hx, top + h + int(24 * s)), fill=HYPERVISOR, width=max(5, int(7 * s)))
+    d.text((hx, top + h + int(g["label_gap"] * s)), "QNX Hypervisor keeps them apart", font=font(int(38 * s), True), fill=HYPERVISOR, anchor="ma")
+    mid = top + h // 2
+    arrow(d, hx + int(14 * s), cx - int(6 * s), mid, GUEST["line"], s, dashed=True)
+    d.text(((hx + cx) // 2, mid - int(58 * s)), "asks", font=font(int(36 * s), True), fill=GUEST["line"], anchor="ma")
+    d.line((lx + left_w + int(6 * s), mid, hx, mid), fill=GUEST["line"], width=max(4, int(6 * s)))
+    arrow(d, cx + core_w + int(8 * s), wx - int(6 * s), mid, CORE["line"], s)
+    d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), "steers", font=font(int(36 * s), True), fill=CORE["line"], anchor="ma")
+    save(image, path)
+
+
+def make_stability(width, height, path, rows):
+    """The stability-control scene: driving straight, the motion sensor feels the vehicle turn, so the core steers the rear wheels against it
+    (docs/architecture/stability_control.md: driving straight, any unwanted yaw counts; from 35 km/h full-size)."""
+    image, d, s, g = panel(width, height, rows, "Rear wheels twitching? That is the stability control",
+                           "no curve asked, yet the vehicle turns a little: the core corrects it")
+    top, h, lx, left_w, cx, core_w, wx = g["top"], g["h"], g["lx"], g["left_w"], g["cx"], g["core_w"], g["wx"]
+    box(d, lx, top, left_w, h, SENSOR, ["MOTION", "SENSOR"], "on the vehicle", ["feels it turn"], s)
+    box(d, cx, top, core_w, h, CORE, ["QNX", "SAFETY CORE"], "stability control", ["front wheels straight:", "steers against the turn"], s)
+    box(d, wx, top, g["wheels_w"], h, WHEELS, ["REAR", "WHEELS"], "the vehicle", [], s)
+    mid = top + h // 2
+    arrow(d, lx + left_w + int(8 * s), cx - int(6 * s), mid, SENSOR["line"], s)
+    d.text(((lx + left_w + cx) // 2, mid - int(58 * s)), "turning", font=font(int(36 * s), True), fill=SENSOR["line"], anchor="ma")
+    arrow(d, cx + core_w + int(8 * s), wx - int(6 * s), mid, CORE["line"], s)
+    d.text(((cx + core_w + wx) // 2, mid - int(58 * s)), "corrects", font=font(int(36 * s), True), fill=CORE["line"], anchor="ma")
+    d.text((width // 2, top + h + int(g["label_gap"] * s)), "active from 35 km/h (full size)", font=font(int(38 * s), True), fill=MUTED, anchor="ma")
+    save(image, path)
+
+
+def make_agility(width, height, path):
+    """The agility-mode card: the title and two boxes, with the author's wording (2026-12-13)."""
+    image, d, s, g = panel(width, height, (16, 0, 92, 186, 0), "Agility mode", "")
+    gap = int(60 * s)
+    w = (width - 2 * g["lx"] - gap) // 2
+    box(d, g["lx"], g["top"], w, g["h"], WHEELS, ["REAR WHEELS"], None, ["turn the same direction"], s)
+    box(d, g["lx"] + w + gap, g["top"], w, g["h"], SENSOR, ["SPEED"], None, ["below 30 km/h"], s)
+    save(image, path)
+
+
+if __name__ == "__main__":
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
+    make(1800, 900, out / "mixed_criticality_2x1.png")
+    make(1800, 783, out / "mixed_criticality_23x10.png", rows=(28, 104, 190, 480, 24))
+    make(1800, 600, out / "mixed_criticality_3x1.png", rows=(18, 88, 150, 340, 32))
+    make(1600, 900, out / "mixed_criticality_16x9.png")
+    make_stability(1800, 600, out / "stability_control_3x1.png", rows=(18, 88, 150, 340, 32))
+    make_agility(1800, 300, out / "agility_mode_6x1.png")

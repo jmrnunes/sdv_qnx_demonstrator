@@ -15,9 +15,6 @@ constexpr std::uint8_t kBrakeTouchPct = 3U;       // a brake demand above this i
 constexpr float kBelowRangeKmh = 5.0F;            // this far under the range, cruise control ends
 constexpr float kNotHeldShare = 0.7F;             // below this share of the speed aimed at ...
 constexpr std::uint64_t kNotHeldMs = 8000U;       // ... for this long, it cannot be held
-constexpr std::uint64_t kSampleApartMs = 100U;
-constexpr std::uint64_t kWindowMs = 1000U;        // the closing speed is taken over at least this long
-constexpr float kJumpM = 3.0F;                    // between two samples: another obstacle
 constexpr float kOpeningMps = 0.3F;               // an obstacle drawing away faster than this is no longer followed
 constexpr float kClimbBackFactor = 2.0F;          // the speed comes back this many times faster than it sagged
 
@@ -91,7 +88,7 @@ void Cruise::engage(const CruiseInput& input) noexcept
     integralPct_ = std::min(rounded_ * cal::kCruiseThrottlePerKmh, static_cast<float>(kMaxThrottlePct));
     throttlePct_ = integralPct_;
     slowSinceMs_ = 0U;
-    samples_ = 0U;
+    closing_.reset();
     closingSinceMs_ = 0U;
     followKmh_ = 0.0F;
     upSinceMs_ = 0U;
@@ -127,39 +124,10 @@ void Cruise::serve(const CruiseInput& input) noexcept
     }
 }
 
-/* The speed at which the obstacle ahead comes closer, over the last second or so; `known` is false until there is that much of the same obstacle. */
-float Cruise::closingMps(const CruiseInput& input, bool& known) noexcept
-{
-    known = false;
-    if (input.aheadM > cal::kCruiseFollowRangeM) {
-        samples_ = 0U;
-        return 0.0F;
-    }
-    const bool fresh = (samples_ == 0U) || ((input.distanceCounter != distanceCounter_) && ((input.nowMs - history_[(samples_ - 1U) % kHistory].atMs) >= kSampleApartMs));
-    if (fresh) {
-        if ((samples_ > 0U) && (std::max(input.aheadM - history_[(samples_ - 1U) % kHistory].m, history_[(samples_ - 1U) % kHistory].m - input.aheadM) > kJumpM)) {
-            samples_ = 0U;
-        }
-        history_[samples_ % kHistory] = Sample{input.nowMs, input.aheadM};
-        ++samples_;
-        distanceCounter_ = input.distanceCounter;
-    }
-    const Sample& newest = history_[(samples_ - 1U) % kHistory];
-    const std::size_t held = std::min(samples_, kHistory);
-    for (std::size_t back = 1U; back < held; ++back) {   // the youngest sample old enough
-        const Sample& old = history_[(samples_ - 1U - back) % kHistory];
-        if ((newest.atMs - old.atMs) >= kWindowMs) {
-            known = true;
-            return (old.m - newest.m) / seconds(newest.atMs - old.atMs);
-        }
-    }
-    return 0.0F;
-}
-
 void Cruise::follow(const CruiseInput& input) noexcept
 {
     bool known = false;
-    const float closing = closingMps(input, known);
+    const float closing = closing_.step(input.aheadM, input.distanceCounter, input.nowMs, known);
     const float ownMps = input.speedKmh / 3.6F;
     const float set = static_cast<float>(report_.setKmh);
     const float lowest = set * (1.0F - (static_cast<float>(cal::kCruiseReduceMaxPct) / 100.0F));
@@ -258,7 +226,7 @@ void CruiseControl::apply(const Region& region, std::uint64_t nowMs, CommandMode
     in.gear = (command.gear == drive.gear) ? drive.gear : static_cast<std::uint8_t>(0U);
     in.driverBrakePct = remote.brakePct;
     in.driverThrottlePct = remote.throttlePct;
-    in.emergency = (assist.emergencyBraking != 0U) || (assist.emergencyWarning != 0U);
+    in.emergency = (assist.emergencyBraking != 0U) || (assist.emergencyWarning != 0U) || (assist.emergencyThrottleCut != 0U);
     in.blind = assist.emergencyUnavailable != 0U;
     in.stabilityActing = assist.stabilityActing != 0U;
     in.distanceCounter = vehicle.counter;

@@ -199,6 +199,18 @@ void testButtons()
     const bool soon = !host.take(run + 0x100U, 2500U, word) && host.take(run + 0x100U, 3200U, word) && (word != first);
     const bool unknown = !host.take(0x500U + 9U, 9000U, word) && !host.take(0x500U + 9U, 12000U, word);
     check(old && passed && soon && unknown, "requests: what is there at first is old; only new and known ones pass, at most one a second");
+    const bool startsOn = !app.emergencyOff();
+    static_cast<void>(app.touchDown(sdv::ui::kAebX + 5, sdv::ui::kAskY + 5));
+    std::uint32_t off = 0U;
+    const bool asksOff = app.takeRequest(off) && ((off & 0xFFU) == SHM_LOG_ASK_AEB_OFF) && app.emergencyOff();
+    static_cast<void>(app.touchDown(sdv::ui::kAebX + 5, sdv::ui::kAskY + 5));
+    std::uint32_t on = 0U;
+    const bool asksOn = app.takeRequest(on) && ((on & 0xFFU) == SHM_LOG_ASK_AEB_ON) && !app.emergencyOff();
+    check(startsOn && asksOff && asksOn, "buttons: the AEB button asks emergency braking off, then on again, and shows what was asked");
+    const bool offPasses = host.take(off, 20000U, word) && ((word & 0xFFU) == SHM_LOG_ASK_AEB_OFF);
+    const bool onPasses = host.take(on, 21500U, word) && ((word & 0xFFU) == SHM_LOG_ASK_AEB_ON);
+    const bool beyond = !host.take(0x900U + 5U, 30000U, word);
+    check(offPasses && onPasses && beyond, "requests: emergency braking off and on pass to the core; a word beyond them does not");
 }
 
 int main(int argc, char** argv)

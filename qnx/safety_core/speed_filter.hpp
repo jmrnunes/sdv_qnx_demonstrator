@@ -1,4 +1,4 @@
-/* The vehicle's speed, averaged over two turns of the speed sensor's shaft, for cruise control, emergency braking and the cluster's speedometer (C++17, no
+/* The vehicle's speed, averaged over two turns of the speed sensor's shaft, for cruise control and the cluster's speedometer (C++17, no
  * operating system calls, no heap).
  *
  * Why: the truck's speed ripples by about +-1.5 km/h (full-size) at a steady throttle, with the turns of the sensor's shaft (its 3D-printed gears): on the stand

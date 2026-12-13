@@ -1,10 +1,16 @@
-/* Automatic emergency braking (docs/architecture/emergency_braking.md; C++17, no operating system, no heap). It brakes fully when the distance to an obstacle in
- * the direction of travel is no longer enough to stop: reaction distance, braking distance and a margin. The brake stays until the path has been clear for a
- * while, or the driver overrides it: during the braking, pumping the throttle twice above where it was when the braking began (x to 1.3 x and back, twice).
- * It then stays off for the override time and comes back by itself. Before it brakes it says that it is about to: the obstacle is within a calibrated multiple of the
- * distance at which the brake starts, or closer than a calibrated time before that distance, whichever is farther (docs/architecture/driver_warnings.md; the
- * override silences the warning too). All quantities are full-size, as the vehicle sends them.
- * Parameters come from config/calibration_values.hpp, most of them still guesses. */
+/* Automatic emergency braking (docs/architecture/emergency_braking.md; C++17, no operating system, no heap). The author's staged response (2026-12-13), from
+ * the distance to the obstacle in the direction of travel and own speed, worked out again for every new sample:
+ *   - the stopping distance at the present speed: the margin, the reaction distance and the braking distance at the full deceleration measured on the truck;
+ *   - from aeb.ease_factor times the stopping distance down to the stopping distance, the throttle is eased in proportion to the distance, none left at the
+ *     stopping distance; the driver is warned while it is eased;
+ *   - from the stopping distance down to the margin, the brake rises in proportion to the distance, full at the margin and within it.
+ * Nothing moves the brake or the throttle by a rate: they follow the distance, and come back as soon as the distance opens again. Three things keep noise
+ * from the sensors out (fault injection tests 45, 47, 55 and 56): it starts after aeb.confirm_samples close samples in a row, it lets go once the path has
+ * been clear for aeb.clear_s (the last values are kept meanwhile), and once it has stopped the vehicle in front of an obstacle it holds it while the obstacle
+ * stays within 1.5 margins. Otherwise nothing acts while the vehicle stands. A braking under way goes on while the distances are lost, if the vehicle was last
+ * seen moving. The driver overrides a braking by pumping the throttle twice above where it was when the braking began (x to 1.3 x and back, twice); it then
+ * stays off for the override time and comes back by itself. All quantities are full-size, as the vehicle sends them; parameters come from
+ * config/calibration_values.hpp. */
 #ifndef SDV_CORE_EMERGENCY_BRAKE_HPP
 #define SDV_CORE_EMERGENCY_BRAKE_HPP
 #include <array>
@@ -24,20 +30,27 @@ struct BrakeInput {
 };
 
 struct BrakeOutput {
-    bool braking = false;       // brake fully, no throttle
-    bool unavailable = true;    // the function cannot see the path, and the driver is to be told
-    bool warning = false;       // not braking yet, but about to: the driver is to be warned
+    bool braking = false;          // braking for an obstacle (brakePct above 0), no throttle
+    std::uint8_t brakePct = 0U;    // how much
+    float throttleScale = 1.0F;    // the driver's throttle is multiplied by this (1: untouched, 0: none)
+    bool throttleCut = false;      // throttleScale below 1
+    bool unavailable = true;       // the function cannot see the path, and the driver is to be told
+    bool warning = false;          // not braking yet, but about to: the driver is to be warned
 };
 
 /* The throttle that counts as the top of a pump, for a throttle of `held` percent when the braking began: pumped above it by the calibrated share (full throttle
  * at most), less the margin, and always clear of the margin around `held`, so that an unsteady trigger never counts. 0 if there is no override from there. */
 std::uint8_t pumpTopPct(std::uint8_t held) noexcept;
 
-/* The distance needed to stop from `speedMps`. */
+/* The distance needed to stop from `speedMps` at the full deceleration, the margin included. */
 float stoppingDistanceM(float speedMps) noexcept;
 
-/* The distance within which an obstacle is warned of at `speedMps`. */
-float warningDistanceM(float speedMps) noexcept;
+/* The distance from which the throttle is eased at `speedMps`: aeb.ease_factor times the stopping distance. */
+float easeFromM(float speedMps) noexcept;
+
+/* How much of the throttle is taken away (0 none, 1 all), and how much brake is asked (0 to 1), at `speedMps` with the obstacle `distanceM` ahead. */
+float easeShare(float speedMps, float distanceM) noexcept;
+float brakeShare(float speedMps, float distanceM) noexcept;
 
 class EmergencyBrake {
 public:
@@ -45,16 +58,16 @@ public:
 
 private:
     void watchOverride(const BrakeInput& input) noexcept;
-    void watchWarning(const BrakeInput& input, float distance) noexcept;   // for a new sample
+    void judge(const BrakeInput& input) noexcept;   // for a new sample
 
-    bool braking_ = false;
+    bool braking_ = false;          // brakePct_ above 0
+    bool acting_ = false;           // easing or braking
+    float brakePct_ = 0.0F;
+    float scale_ = 1.0F;            // the throttle's scale
     std::uint32_t counter_ = 0U;
     bool haveSample_ = false;
     std::uint32_t closeSamples_ = 0U;
     std::uint64_t clearSinceMs_ = 0U;
-    bool warning_ = false;
-    std::uint32_t warnSamples_ = 0U;
-    std::uint64_t warnClearSinceMs_ = 0U;
     /* Where the driver is in the override: waiting to be back at the held throttle, then top, back, top, back. */
     enum class Pumping : std::uint8_t { AwayFromHeld, FirstRise, FirstReturn, SecondRise, SecondReturn };
     Pumping pumping_ = Pumping::AwayFromHeld;

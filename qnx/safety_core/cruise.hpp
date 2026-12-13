@@ -17,6 +17,7 @@
 
 #include "control_logic.hpp"
 #include "cruise_request.hpp"
+#include "closing_speed.hpp"
 #include "speed_filter.hpp"
 #include "vehicle_state.hpp"
 
@@ -47,12 +48,6 @@ public:
     const CruiseReport& report() const noexcept { return report_; }
 
 private:
-    static constexpr std::size_t kHistory = 16U;
-    struct Sample {
-        std::uint64_t atMs = 0U;
-        float m = 0.0F;
-    };
-
     CruiseEnd obstacle(const CruiseInput& input) const noexcept;   // why it may not be engaged now; None: it may
     void serve(const CruiseInput& input) noexcept;
     void engage(const CruiseInput& input) noexcept;
@@ -60,7 +55,6 @@ private:
     void refuse(CruiseEnd why) noexcept;
     void follow(const CruiseInput& input) noexcept;
     void slope(const CruiseInput& input, float seconds) noexcept;
-    float closingMps(const CruiseInput& input, bool& known) noexcept;
 
     CruiseReport report_{};
     bool asked_ = false;
@@ -71,9 +65,7 @@ private:
     float integralPct_ = 0.0F;
     float throttlePct_ = 0.0F;
     std::uint64_t slowSinceMs_ = 0U;
-    std::array<Sample, kHistory> history_{};
-    std::size_t samples_ = 0U;
-    std::uint32_t distanceCounter_ = 0U;
+    ClosingSpeed closing_{sdv::calibration::kCruiseFollowRangeM};   // how fast the obstacle ahead comes closer (closing_speed.hpp)
     std::uint64_t closingSinceMs_ = 0U;   // since the obstacle ahead has been closing fast enough; 0: it is not
     float followKmh_ = 0.0F;       // the speed of the vehicle followed; 0: none
     std::uint64_t followedMs_ = 0U;

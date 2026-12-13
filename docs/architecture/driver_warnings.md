@@ -52,10 +52,11 @@ for the stability control are therefore the project's own choice, for consistenc
 
 ## 3. How it is built (first version, 2026-12-04)
 
-- **The core says when it is about to brake:** the obstacle is within twice the distance at which braking starts, or less than 1 s ahead of it at the present
-  speed, whichever is farther (`aeb.warn_distance_factor`, `aeb.warn_lead_s`, both guesses). Twice the distance alone gave about 0.6 s at some speeds with the
-  present values, less than the 0.8 s of R152 5.2.1.1; the core's self test now holds 0.8 s from 1 to 60 m/s towards a standing obstacle. The driver's
-  override silences the warning too (5.3). The warning is in the core's report to the host (shared region version 10), not in the command to the vehicle.
+- **The core says when it is about to brake:** while it eases the throttle, from twice the stopping distance, before the brake (since 2026-12-13,
+  [emergency_braking.md](emergency_braking.md)). That leads the brake by the stopping distance over the speed, less than the 0.8 s of R152 5.2.1.1 between
+  about 10 and 77 km/h (an earlier rule, a share of the full deceleration and at least 1 s before the brake, held 0.8 s; it went with that response). The
+  driver's override silences the warning too (5.3). The warning is in the core's report to the host (shared region version 10), not in the command to the
+  vehicle.
 - **One set of rules** (`driver_warnings.*`) for the cluster's telltales and the sounds; blink and beep fall together because both are timed from the host's
   monotonic clock.
 - **A warning program of its own on the QNX host** (`warning_player`, priority 20, above the music's program and below the cluster) reads the core's region,

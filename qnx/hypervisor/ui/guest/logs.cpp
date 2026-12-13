@@ -15,7 +15,7 @@ constexpr int kTimeX = kAreaX + 24;
 constexpr int kTextX = kAreaX + 140;
 constexpr int kTestX = 330;   // the box with the running test
 constexpr int kTestY = 20;
-constexpr int kTestW = 530;
+constexpr int kTestW = 402;
 constexpr int kTestH = 52;
 
 constexpr Colour kGreen = rgb(80U, 220U, 120U);
@@ -65,6 +65,12 @@ bool LogsApp::touchDown(int x, int y)
             request_ = (asked_ << 8U) | button.second;
             return false;
         }
+    }
+    if (inside(x, y, kAebX, kAskY, kAskW, kAskH)) {
+        emergencyOff_ = !emergencyOff_;
+        ++asked_;
+        request_ = (asked_ << 8U) | (emergencyOff_ ? SHM_LOG_ASK_AEB_OFF : SHM_LOG_ASK_AEB_ON);
+        return false;
     }
     if ((back_ > 0) && inside(x, y, kLiveX, kLiveY, kLiveW, kLiveH)) {
         back_ = 0;
@@ -120,7 +126,10 @@ void LogsApp::draw(const Canvas& canvas, const Fonts& fonts, double /*time*/) co
         const char* name;
         Colour colour;
     };
-    const std::array<Button, 3U> buttons{{{kRunX, "Run", kPanel}, {kStressX, "Stress", kPanel}, {kStopX, "Stop", kFlawBar}}};
+    const std::array<Button, 4U> buttons{{{kRunX, "Run", kPanel},
+                                           {kStressX, "Stress", kPanel},
+                                           {kStopX, "Stop", kFlawBar},
+                                           {kAebX, emergencyOff_ ? "AEB OFF" : "AEB ON", emergencyOff_ ? kFlawBar : kPanel}}};
     for (const Button& button : buttons) {
         canvas.rect(button.x, kAskY, kAskW, kAskH, book_.heard ? button.colour : kPanelDark);
         canvas.frame(button.x, kAskY, kAskW, kAskH, 2, kPanel);

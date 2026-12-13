@@ -649,6 +649,11 @@ The Logs application (development builds only) has three buttons: **Run**, **Str
   running tests that concern only itself while the remote runs tests on its own frames. The tests that restart or hang the Linux guest are left out, so that the
   guardian does not switch the buttons off. The driver stays the driver as in a run.
 - **No verdict**, as for a run; for two faults at once the single-test rules would not hold.
+- **AEB ON / AEB OFF** (a fourth button, 2026-12-13, the author: for recordings, to film driving at an obstacle without emergency braking). Each press
+  switches it; the button shows what was last asked. The same path carries two more words, off and on; the safety core keeps them for itself and does not
+  send them on. **While off, emergency braking does nothing** (no easing, no brake, no warning) and reports itself unavailable, so the cluster shows "AEB OFF";
+  on again it starts afresh. A core that starts again starts with it on (what the word holds then is taken as old); the button may then still read off. This
+  is a way from Linux to switch off a safety function: it exists only in development builds, as the rest of this path.
 
 Checked on the laptop (`core_selftest`: the phases and the pairs; `log_selftest`: the buttons and what the host passes on). Tried on the Pi from memory with the
 two bench boards: each button, tapped on the screen (injected touches), reached the vehicle, and Stress reached the remote too. A whole stress run has not been
