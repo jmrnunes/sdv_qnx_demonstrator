@@ -10,9 +10,9 @@ out (a Morph transition) to the truck, the remote and the gateway around it. `ar
 slides; `make_architecture_diagram.py` makes all three (python-pptx and Pillow), so a fact that changes is changed there. The rest is added as the video is made.
 
 The overlay for the rear-steering scene (2026-12-13, the author's request: simple, to show mixed criticality while the rear steering acts):
-`mixed_criticality_2x1.png` (1800 x 900), `mixed_criticality_23x10.png` (1800 x 783, 2.3 : 1, same letter size, rows closer) and `mixed_criticality_16x9.png` (1600 x 900), a slightly see-through dark panel: the infotainment guest's rear-steering app
+`mixed_criticality_2x1.png` (1800 x 900), `mixed_criticality_23x10.png` (1800 x 783, 2.3 : 1), `mixed_criticality_3x1.png` (1800 x 600; these two have the same letter size, rows closer) and `mixed_criticality_16x9.png` (1600 x 900), a slightly see-through dark panel: the infotainment guest's rear-steering app
 (not safety related) asks, the QNX safety core (safety related) checks the request and applies or overrides it, and steers the rear wheels; the QNX
-Hypervisor keeps the two apart. The guest is not named by its operating system: the rules allow no third-party trademarks in the video (the author, 2026-12-13). `make_mixed_criticality.py` makes all three (Pillow, Liberation Sans).
+Hypervisor keeps the two apart. The guest is not named by its operating system: the rules allow no third-party trademarks in the video (the author, 2026-12-13). `make_mixed_criticality.py` makes all four (Pillow, Liberation Sans).
 
 ## What goes in this folder
 

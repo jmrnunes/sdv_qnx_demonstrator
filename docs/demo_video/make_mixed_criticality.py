@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Makes the small overlay for the rear-steering scene of the video: the infotainment guest proposes the rear angle, the safety core decides (mixed criticality).
 
-Writes mixed_criticality_2x1.png (1800 x 900), mixed_criticality_23x10.png (1800 x 783, 2.3 : 1, the same letters with less room between the rows)
-and mixed_criticality_16x9.png (1600 x 900): a dark, slightly see-through panel, to be put over the footage.
+Writes mixed_criticality_2x1.png (1800 x 900), mixed_criticality_23x10.png (1800 x 783, 2.3 : 1) and mixed_criticality_3x1.png (1800 x 600), the same letters
+with less room between the rows, and mixed_criticality_16x9.png (1600 x 900): a dark, slightly see-through panel, to be put over the footage.
 Colours as in make_architecture_diagram.py. What the boxes say is what the code does (docs/architecture/rear_steering.md): the infotainment's application computes
 the angle, the core applies it only while it is recent and within the servo's range, the stability control overrides it, and otherwise the rear goes back
 to the centre. The video names no third-party product (the rules), so the guest is called the infotainment guest, not by its operating system. Needs Pillow and the Liberation Sans fonts (Debian/Ubuntu: fonts-liberation). Usage: python3 make_mixed_criticality.py [out_dir]
@@ -53,14 +53,15 @@ def arrow(d, x0, x1, y, colour, s, dashed=False):
     d.polygon([(x1, y), (x1 - head, y - head * 0.6), (x1 - head, y + head * 0.6)], fill=colour)
 
 
-def make(width, height, path, compact=False):
-    """compact: the rows closer together, for a lower image; the letters keep their size."""
+def make(width, height, path, rows=(40, 124, 225, 480, 40)):
+    """rows: the title's and the subtitle's top, the boxes' top and height, and the gap to the hypervisor's label; a lower image
+    gets them closer together, and the letters keep their size."""
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(image)
     s = 1.0                                  # the letters' scale: the same in every image
     d.rounded_rectangle((0, 0, width - 1, height - 1), radius=int(32 * s), fill=BG)
     margin = int(44 * s)
-    title_y, subtitle_y, top, h, label_gap = (28, 104, 190, 480, 24) if compact else (40, 124, 225, 480, 40)
+    title_y, subtitle_y, top, h, label_gap = rows
     d.text((width // 2, int(title_y * s)), "The infotainment proposes, the safety core decides", font=font(int(56 * s), True), fill=TEXT, anchor="ma")
     d.text((width // 2, int(subtitle_y * s)), "mixed criticality on one board", font=font(int(42 * s)), fill=MUTED, anchor="ma")
 
@@ -95,5 +96,6 @@ def make(width, height, path, compact=False):
 if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
     make(1800, 900, out / "mixed_criticality_2x1.png")
-    make(1800, 783, out / "mixed_criticality_23x10.png", compact=True)
+    make(1800, 783, out / "mixed_criticality_23x10.png", rows=(28, 104, 190, 480, 24))
+    make(1800, 600, out / "mixed_criticality_3x1.png", rows=(18, 88, 150, 340, 32))
     make(1600, 900, out / "mixed_criticality_16x9.png")
