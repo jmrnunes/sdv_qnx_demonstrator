@@ -11,5 +11,5 @@ INJECTION="$HERE/../../injection"
 AGENT="$HERE/../fault_agent"
 CONFIG="$HERE/../../config"
 python3 "$CONFIG/generate_calibration.py" --check
-g++ $STRICT -DSDV_FAULT_INJECTION -I"$CONFIG" -I"$LINK" -I"$COMMON" -I"$INJECTION" -I"$AGENT" -o "$OUT/core_selftest" core_selftest.cpp assist.cpp body_controls.cpp cruise.cpp rear_steer.cpp stability.cpp emergency_brake.cpp control_logic.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "$COMMON/sim_signals.cpp" "$COMMON/sim_node.cpp" "$COMMON/injected_values.cpp" "$COMMON/inject_station.cpp" "$COMMON/driving_run.cpp" "$COMMON/relay_rx.cpp" "$INJECTION/injector.cpp" "$INJECTION/runner.cpp" "$INJECTION/judge.cpp" "$AGENT/agent_logic.cpp" "$LINK/frame.cpp"
+g++ $STRICT -DSDV_FAULT_INJECTION -I"$CONFIG" -I"$LINK" -I"$COMMON" -I"$INJECTION" -I"$AGENT" -o "$OUT/core_selftest" core_selftest.cpp state_text.cpp assist.cpp body_controls.cpp cruise.cpp rear_steer.cpp stability.cpp emergency_brake.cpp control_logic.cpp frame_checker.cpp safety_core.cpp vehicle_state.cpp "$COMMON/sim_signals.cpp" "$COMMON/sim_node.cpp" "$COMMON/injected_values.cpp" "$COMMON/inject_station.cpp" "$COMMON/driving_run.cpp" "$COMMON/relay_rx.cpp" "$INJECTION/injector.cpp" "$INJECTION/runner.cpp" "$INJECTION/judge.cpp" "$AGENT/agent_logic.cpp" "$LINK/frame.cpp"
 "$OUT/core_selftest"

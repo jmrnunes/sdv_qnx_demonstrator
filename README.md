@@ -36,8 +36,12 @@ What the demonstrator is meant to be at the submission, and how far each part is
   |   cruise control, lights  <--------------------- requests ------- (cruise, rear angle, hazard)   |
   |                                                     |                                            |
   |  instrument cluster (7 inch) <----------------------+                                            |
+  |  status files /dev/sdv/* <--------------------------+                                            |
+  |   (resource manager)                                |                                            |
   |  auditor (read-only record)  <----------------------+             partition guardian (host       |
-  |  warning sounds                                                    process, watches the guest)   |
+  |     ^                                                              process, watches the guest)   |
+  |     +----------- notice of each restart (message passing) ----------------+                      |
+  |  warning sounds                                                                                  |
   +--------------------------------------------------------------------------------------------------+
 ```
 
@@ -51,7 +55,7 @@ What the demonstrator is meant to be at the submission, and how far each part is
 | **Emergency braking** ([note](docs/architecture/emergency_braking.md)) | brakes for an obstacle ahead or behind, with a driver override, on the truck | a staged response from the stopping distance at the present speed: throttle eased from twice that distance, then the brake in proportion, full at the margin; measured deceleration and reaction time, halved as a margin; driven on the stand and on the ground |
 | **Rear-steering stability** ([note](docs/architecture/stability_control.md)) | corrects oversteer with the rear wheels, understeer with the brake, on the truck | built, acts from 35 km/h and overrides the rear-steering mode; seen acting on the truck by the author (the rear wheels twitch when the vehicle turns a little while driving straight); its override of the rear-steering mode not tried with the truck; most thresholds guessed |
 | **Auditor** ([note](docs/architecture/auditor.md)) | an independent record of what the core did, kept on the card | built, limited, run on the Pi |
-| **Partition guardian** ([qnx/guardian](qnx/guardian/README.md), [design](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | first version: restarts a guest that stops drawing or exceeds its processor budget, gives up after three restarts and tells the driver; floods not covered |
+| **Partition guardian** ([qnx/guardian](qnx/guardian/README.md), [design](docs/architecture/partition_guardian.md)) | keeps the Linux guest inside its limits and contains it | first version: restarts a guest that stops drawing or exceeds its processor budget, gives up after three restarts and tells the driver; tells the auditor of each restart by QNX message passing; floods not covered |
 | **Link** ([frame](docs/architecture/link_frame.md), [interface](docs/architecture/vehicle_api.md)) | limp modes in which the vehicle obeys the remote | frames with counter, time and check value over radio and USB; when the core is silent for 500 ms the gateway turns the remote's frames into the drive command |
 | **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio and the USB on a 30 ms tick; the failsafe above; steering round trip through the Pi 38 ms mean, 62 ms worst |
 | **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | driven through the safety core: radio, lights, both steering servos, motor with its own brake, speed, battery gauge, corner distances, motion sensor, display; each step measured for 5 minutes |
@@ -138,6 +142,8 @@ For reviewers, the files that show the project builds for and runs on QNX 8.0:
 | The QNX Hypervisor: the Linux infotainment as a `qvm` guest, with a virtual UART and a shared-memory device; QNX guests used in the first experiments | [`guests/linux-guest/linux_guest.qvmconf`](qnx/hypervisor/guests/linux-guest/linux_guest.qvmconf), [`guests/qnx-guest/`](qnx/hypervisor/guests/qnx-guest/), [`host/demo.sh`](qnx/hypervisor/host/demo.sh) |
 | Processor partitioning: the safety core, its USB serial driver and its watchdog on a processor of their own (`on -C`), the guest on the other three, `SCHED_FIFO` priorities | [`host/vehicle_chain.sh`](qnx/hypervisor/host/vehicle_chain.sh), [`make_host_ifs.sh`](qnx/hypervisor/make_host_ifs.sh), [`qnx/auditor/main.cpp`](qnx/auditor/main.cpp) |
 | The safety core publishing the vehicle state in POSIX shared memory, which the cluster, the auditor and the copy to the guest map read-only | [`qnx/safety_core/main.cpp`](qnx/safety_core/main.cpp), [`host/live_source.cpp`](qnx/hypervisor/host/live_source.cpp), [`host/vehicle_view.cpp`](qnx/hypervisor/host/vehicle_view.cpp) |
+| QNX message passing: the partition guardian attaches a name (`name_attach`) and tells the auditor of each restart with a registered pulse event (`MsgRegisterEvent`, `MsgDeliverEvent`), never waiting for it; the auditor, an ordinary user, subscribes from a thread of its own | [`guardian/notice_server.cpp`](qnx/guardian/notice_server.cpp), [`auditor/guardian_listener.cpp`](qnx/auditor/guardian_listener.cpp) |
+| A resource manager: the vehicle state and the guardian's actions as read-only files, `cat /dev/sdv/vehicle` (`dispatch_*`, `resmgr_attach`, `iofunc_*`) | [`status_resmgr/main.cpp`](qnx/status_resmgr/main.cpp) |
 | QNX drivers: `devc-serusb` for the gateway, restarted if it ends; `io-usb-otg`; `io-snd` for the guest's music and the warning sounds | [`host/vehicle_chain.sh`](qnx/hypervisor/host/vehicle_chain.sh), [`make_host_ifs.sh`](qnx/hypervisor/make_host_ifs.sh), [`host/audio_sink.cpp`](qnx/hypervisor/host/audio_sink.cpp) |
 | Graphics with the Screen API: the cluster and the guest's picture on two panels | [`host/screen_window.cpp`](qnx/hypervisor/host/screen_window.cpp) |
 | Timing measured on QNX: `ClockCycles`, `clock_nanosleep`, jitter and latency tests | [`tests/jitter.cpp`](qnx/hypervisor/tests/jitter.cpp), [`tests/latency/`](qnx/hypervisor/tests/latency/) |
@@ -249,7 +255,8 @@ project does not spend its limited time on experimental ports.
   that the safety core arbitrates.
 - **Partition guardian:** keeps the non-safety partition inside its limits and stops or restarts
   it when it goes beyond them. It does not touch the safety core or the cluster, and they do not
-  depend on it. It is a small, limited process on the QNX host, built on 2026-12-03 ([qnx/guardian](qnx/guardian/README.md)). See
+  depend on it. It is a small, limited process on the QNX host, built on 2026-12-03 ([qnx/guardian](qnx/guardian/README.md)). It tells
+  the auditor of each restart by QNX message passing (a registered pulse; it never waits for the auditor). See
   [partition_guardian.md](docs/architecture/partition_guardian.md).
 - **Requests from the non-safety partition:** the Linux guest may suggest a rear steering angle and an
   early brake value, and any future non-safety client (for example an autonomy stack) goes through the
@@ -501,7 +508,8 @@ this could be used in real development:
 | `qnx/safety_core/` | the safety core: link input, frame rules, shared vehicle-state region, drive command, emergency braking, stability control, lights, cruise control; a reader and a laptop test |
 | `qnx/core_watch/` | the core watch: ends a safety core that stops commanding without ending |
 | `qnx/guardian/` | the partition guardian: restarts or switches off a Linux guest that goes beyond its limits |
-| `qnx/auditor/` | the auditor: a read-only observer of the core that records refusals, stale sources, mode changes and flaws |
+| `qnx/auditor/` | the auditor: a read-only observer of the core that records refusals, stale sources, mode changes and flaws, and the guardian's notices |
+| `qnx/status_resmgr/` | a QNX resource manager that serves the vehicle state and the guardian's actions as read-only files (`/dev/sdv/vehicle`, `/dev/sdv/guardian`) |
 | `qnx/fault_agent/` | the test program of development builds that carries out the faults inside the Pi |
 | `qnx/hypervisor/` | the Pi 4 hypervisor host image, the guests, the cluster and infotainment, the SD card |
 | `esp32/` | firmware of the gateway and of the fault injector board, with the console program for the computer |

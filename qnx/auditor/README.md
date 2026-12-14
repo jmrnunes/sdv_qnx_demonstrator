@@ -34,6 +34,16 @@ Run on the Pi with `/boot/flaws` (the SD card's FAT partition; it survives a reb
 
 The auditor reads the partition guardian's region and writes `guest_restarted` and `guest_off` into its record. Neither is a flaw.
 
+**Also by message passing (2026-12-14, branch `qnx_native_ipc`).** A thread of the auditor ([`guardian_listener.cpp`](guardian_listener.cpp)) opens the
+guardian's name, registers a pulse event on a private channel (no privilege needed: the auditor runs as an ordinary user) and subscribes; it renews the
+subscription every 5 s, and connects again if the guardian has gone. Each notice is written as `guardian_told` (restart, reason, off), beside the
+`guest_restarted` read from the region, so each way can be checked against the other; `guardian_subscribed` and `guardian_unsubscribed` mark the link. The
+auditor's 20 ms loop only reads what the thread keeps and never waits for the guardian. Checked on the Pi from RAM with a test sender (the guardian's
+`NoticeServer`): subscribed within 3 s, both notices recorded; after a 16 s runaway of the auditor the queued notices were read (the newest is written, with
+the count of earlier ones not read in time: the first try lost one, fixed by reading the queue before the subscription is renewed); with the sender stopped
+(SIGSTOP) for 14 s the summaries stayed 5.02 s apart. **Limit:** a guardian that hangs leaves the listener thread waiting on it (the name's channel holds a
+client until the server answers), so `guardian_unsubscribed` comes only once the guardian is gone; the auditor's own checks are not affected.
+
 ## The record on the infotainment (2026-12-03)
 
 In a development build the Linux guest's Logs application shows the record ([hypervisor README](../hypervisor/README.md)). Since then the test code is looked at

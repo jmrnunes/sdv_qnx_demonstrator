@@ -6,7 +6,8 @@
  *   flaw_dir  a directory on a disk that survives a restart (it must exist): when a flaw is found, the 5 s before it and what follows until things are quiet are written
  *             there, one file per episode (flaw_recorder.hpp). Without it nothing is written beyond the log.
  * Waits for the region the safety core publishes, maps it read-only and looks at it every 20 ms. A line is: host time in ms, a tab, the kind of event, a tab, the detail.
- * A summary line is added every 5 seconds, so that a silent log can be told from a dead auditor. */
+ * A summary line is added every 5 seconds, so that a silent log can be told from a dead auditor. The partition guardian's actions are read from its region and
+ * are also told at once by QNX message passing (guardian_listener.hpp); both are recorded, so that each can be checked against the other. */
 #include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
@@ -24,9 +25,11 @@
 #include <utility>
 #include <vector>
 
+#include "../guardian/guardian_notice.hpp"
 #include "../guardian/guardian_state.hpp"
 #include "auditor.hpp"
 #include "flaw_recorder.hpp"
+#include "guardian_listener.hpp"
 #ifdef SDV_FAULT_INJECTION
 #include "runaway.hpp"
 #endif
@@ -201,6 +204,12 @@ int main(int argc, char** argv)
     uint32_t guardianRestarts = 0U;
     bool guestOff = false;
     bool guardianRead = false;   // what the guardian had already done when it was first read is noted as such, not as new: this auditor may have been restarted
+    sdv::auditor::GuardianListener listener;
+    if (!listener.start()) {
+        write(log, startMs, "guardian_notices_off", std::strerror(errno));
+    }
+    uint32_t noticesSeen = 0U;
+    bool subscribed = false;
 
     // One line goes to the log (unless it is a trace line), then to the recorder, and what the recorder asks for goes to the disk.
     auto record = [&](uint64_t hostMs, const char* kind, const std::string& detail, bool toLog, bool flaw) {
@@ -263,6 +272,21 @@ int main(int argc, char** argv)
                 record(nowMs, "guest_off", "the guardian switched the Linux guest off, reason " + std::to_string(guardian->lastReason.load()), true, false);
             }
             guestOff = off;
+        }
+        if (listener.subscribed() != subscribed) {   // the guardian's notices, as they come
+            subscribed = !subscribed;
+            record(nowMs, subscribed ? "guardian_subscribed" : "guardian_unsubscribed", subscribed ? "its notices come by message passing" : "the guardian is not answering",
+                   true, false);
+        }
+        const uint32_t notices = listener.count();
+        if (notices != noticesSeen) {
+            const sdv::guardian::Notice notice = sdv::guardian::unpackNotice(listener.newest());
+            std::string detail = "restart " + std::to_string(notice.restarts) + ", reason " + std::to_string(notice.reason) + (notice.off ? ", the guest switched off" : "");
+            if ((notices - noticesSeen) > 1U) {
+                detail += ", " + std::to_string(notices - noticesSeen - 1U) + " earlier notices not read in time";
+            }
+            record(nowMs, "guardian_told", detail, true, false);
+            noticesSeen = notices;
         }
         if (nowMs >= nextSummaryMs) {
             nextSummaryMs = nowMs + kSummaryPeriodMs;
