@@ -467,10 +467,11 @@ The full log, with the reason and state of every decision, is in [docs/decisions
 
 ## 10. Open questions
 
-- The failure analysis for cruise control's way from Linux into the core, and the ratings of its hazards.
+- The failure analysis for the requests' way from Linux into the core (cruise control, the rear-steering angle, the hazard button), and the ratings of their hazards.
 - Where the cluster runs in the end: on the host, as today, or in a guest.
 - The partition guardian beyond its first version: floods of the shared rings, requests, and its own supervision ([partition_guardian.md](docs/architecture/partition_guardian.md)).
-- The cluster's slow stretch after a boot since a processor was reserved: its cause, and whether it matters for the video.
+- The cluster's slow stretch after a boot since a processor was reserved: its cause.
+- Why the Linux guest's drawing slows when the Attitude application is open, until the guardian restarts the guest (not seen on the laptop).
 - The times chosen for the restart, lateness and return rules, still to be derived from the analysis.
 - How the driver is told of the safety monitor's loss, and whether emergency braking reports itself unavailable during the 10 s of an override
   ([driver_warnings.md](docs/architecture/driver_warnings.md)).
