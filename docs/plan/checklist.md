@@ -1,6 +1,6 @@
 # V1 checklist
 
-Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **Sunday 13 December** (moved from the 12th by the author on 2026-12-12). Updated as work goes; the order of the weeks is in
+Status on 2026-12-14. Deadline **15 December 2026, 14:00 ET**; plan freeze on **Sunday 13 December** (moved from the 12th by the author on 2026-12-12). Updated as work goes; the order of the weeks is in
 [three_week_plan.md](three_week_plan.md), the risks in [risks.md](risks.md).
 
 `[x]` done · `[~]` partly · `[ ]` not started · **?** to be decided
@@ -11,6 +11,7 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 - [x] Safety core: link checks, safe state, gear guard, emergency braking, rear-steering stability (injected data; most thresholds guessed)
 - [x] Auditor, core watch, restart of the serial driver
 - [~] Partition guardian: first version; floods of the shared rings and its own supervision not covered
+- [x] QNX message passing and a resource manager (2026-12-14, branch `qnx_native_ipc`): the guardian tells the auditor of each restart (`name_attach`, a registered pulse, never waiting); `/dev/sdv/vehicle` and `/dev/sdv/guardian` as read-only files. On the card from a fresh clone's image; all 63 injector tests passed with it, the guardian's two restarts told to the auditor ([report](../safety/results/injection_report_2026-12-14_native_ipc.md)). Limit: a hung guardian leaves the auditor's listener waiting (its own loop is not affected)
 - [x] Cluster: live vehicle data; telltales and messages for emergency braking and the stability control, blinking and lit at the start as a check (on the card; seen on the panel); since 2026-12-11 the lights the core commands (the truck reports none), indicators blinking while on (on the card; seen by the author); since 2026-12-12 the remote's demand reads "THR 80 %" over "STEER +60 %" ("BRAKE n %" while braking), checked by the author on the Pi. Seen that day: the cluster at 30 fps (copy and post 27 ms) against 58 fps the night before; drawing still 4 to 5 ms; cause not known, it looks fine
 - [x] Infotainment: music with touch, and the attitude screen on the vehicle's data, both checked by the author on 2026-12-11 with the truck (on the card; no heading)
 - [~] Warning sounds ([rules and what is built](../architecture/driver_warnings.md)): built and heard on the Pi; not told: the safety monitor's loss, the 10 s braking override; open: latching and a state that switches emergency braking off
@@ -101,12 +102,12 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
   | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12; assembled (2026-12-14) |
   | 7 | Bench: cruise control | bench | 1 | **done**: assembled (the author, 2026-12-14); it holds the driver's throttle |
   | 8 | Balcony: emergency braking | balcony | 0 | **done**: assembled (the author, 2026-12-14); against a screen as the obstacle |
-  | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
-  | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's build `vehicle_faults` (40 tests) on the truck since 2026-12-13; the first stand run worked until a brownout; Stop not yet seen |
+  | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | **done**: recorded (the author, 2026-12-14); its override of the rear-steering mode not tried with the truck |
+  | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | **done**: recorded (the author, 2026-12-14), driving with the truck's build `vehicle_faults` (40 tests; on the branch `driving_fault_injection`, kept out of `main` on purpose); the first stand run (2026-12-13) worked until a brownout; Stop not yet seen |
 
-  The author on 2026-12-14: everything but 9 and 10 is assembled, and a version without them ("zero") is kept in case the last recordings go wrong.
+  The author on 2026-12-14: everything but 9 and 10 is assembled, and a version without them ("zero") is kept in case the last recordings go wrong. Later that day: 9 and 10 recorded too.
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
-  (QNX on the Pi in full, then a Morph zoom out to the vehicle side), every element a separate named shape; previews as PNG. Morph not yet seen in PowerPoint
+  (QNX on the Pi in full, then a Morph zoom out to the vehicle side), every element a separate named shape; previews as PNG. Morph not yet seen in PowerPoint. On 2026-12-14 the repository's copy gained the status files and the guardian's notices; the video keeps the version it was made with
 - [~] Rebuilds from a clean clone: checked on 4 December with the warning sounds; on 2026-12-11 from a fresh clone of `main` the three ESP32 builds, the gateway's, the core's and the cluster's tests pass (the clone needs `--recurse-submodules`); the full Pi image not yet built from a fresh clone; the card writing script is not verified
 - [x] Repository and submodule public, licence visible (2026-12-13, checked without logging in: both public, Apache-2.0 detected). The submodule's
   address is now https (aac61c9), so a clone with `--recurse-submodules` works without a GitHub key; it reaches people once pushed to `main`

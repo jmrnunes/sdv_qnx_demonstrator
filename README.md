@@ -7,10 +7,13 @@ from safety requirements and built for the
 > **Status on 2026-12-14.** The whole chain runs and drives: a remote, a gateway board and an RC truck (ESP32 boards on a 2.4 GHz radio), with a
 > Raspberry Pi 4 on QNX 8.0 in the loop. On the Pi, under the QNX Hypervisor: the **safety core** (link checks, safe state, gear guard, emergency braking
 > as a staged response from the stopping distance, rear-steering stability control, cruise control that holds the driver's throttle, lights, steering trim),
-> an auditor, a partition guardian, the instrument cluster, warning sounds, and a Linux **infotainment guest** (music, an attitude display, a rear-steering
-> mode and cruise control's buttons), which only proposes to the core. A fourth ESP32 board stands in for the vehicle and the remote and runs **63 fault
-> injection tests: all pass** ([report of 2026-12-12](docs/safety/results/injection_report_2026-12-12.md); 50 of the first 58 before the fixes, branch
-> `before-fixes`). Driven on the stand and on the ground by the author; most thresholds are still guesses, and the safety analyses are unreviewed drafts.
+> an auditor, a partition guardian (which tells the auditor of each restart by QNX message passing), the instrument cluster, warning sounds, a resource
+> manager that shows the vehicle state as read-only files (`cat /dev/sdv/vehicle`), and a Linux **infotainment guest** (music, an attitude display, a
+> rear-steering mode, cruise control's buttons and a hazard button), which only proposes to the core. A fourth ESP32 board stands in for the vehicle and the
+> remote and runs **63 fault injection tests: all pass** ([latest report, 2026-12-14](docs/safety/results/injection_report_2026-12-14_native_ipc.md); 50 of the
+> first 58 before the fixes, branch `before-fixes`). A build of the real truck's firmware runs 40 of them while it is driven; it is kept on its own branch,
+> out of `main` on purpose ([why](docs/architecture/fault_injection.md#injection-on-the-real-truck-kept-on-its-own-branch)). Driven on
+> the stand and on the ground by the author; most thresholds are still guesses, and the safety analyses are unreviewed drafts.
 > Nothing here is certified or safe for use on a vehicle.
 
 **On this page:** [end result and state](#the-end-result) · [build and try it](#build-and-try-it) · [where QNX is used](#where-qnx-is-used) · [goal](#1-goal) · [functions](#4-what-the-software-does) · [architecture](#5-platform-and-intended-architecture) · [tests](#7-test-strategy) · [safety](#8-safety-process-and-its-limits) · [decisions](#9-key-decisions)
@@ -60,10 +63,10 @@ What the demonstrator is meant to be at the submission, and how far each part is
 | **Gateway board** ([esp32](esp32/README.md)) | relays the radio, tells the vehicle when to follow the remote | relays the radio and the USB on a 30 ms tick; the failsafe above; steering round trip through the Pi 38 ms mean, 62 ms worst |
 | **Vehicle** ([architecture](docs/architecture/vehicle_architecture.md), [pins](docs/hardware/vehicle_pinout.md), [boards](docs/hardware/pcb/README.md)) | the RC truck driven through the safety core, with its own safe state | driven through the safety core: radio, lights, both steering servos, motor with its own brake, speed, battery gauge, corner distances, motion sensor, display; each step measured for 5 minutes |
 | **Remote** ([pins](docs/hardware/remote_pinout.md), [drawing](docs/hardware/remote_diagram.md)) | the driver's controls | steering, throttle/brake pedal, gear lever and trim; joystick for indicators, beams and horn; an LED shows what it hears; no recentre button |
-| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; 50 of the first 58 before the fixes); faults on the driving truck from its own boards ran on the bench without verdicts |
+| **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; 50 of the first 58 before the fixes); 40 of the tests from a build of the real truck's firmware while it is driven, run by the author on the stand (2026-12-13) and while driving (2026-12-14), without verdicts; that build is kept on the branch [`driving_fault_injection`](https://github.com/jmrnunes/sdv_qnx_demonstrator/tree/driving_fault_injection), out of `main` on purpose |
 | **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis and failure analysis as unreviewed drafts; no safety plan, item definition document or requirements register |
 | **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | measured on the truck: scale, wheelbase, track, servo middles and travel, the steering table, the wheel perimeter, the gearing, the full deceleration and the reaction time; the rest guessed |
-| **Submission** | video under three minutes, this repository reproducible from a clone | the video assembled except its last two segments (the stability control and the truck driving with faults injected) still to be recorded; its overlays made; the soundtrack; both Pi images built from clean clones; card writing script not verified |
+| **Submission** | video under three minutes, this repository reproducible from a clone | all ten segments of the video recorded (the last two, the stability control and the truck driving with faults injected, on 2026-12-14); upload and form open; its overlays made; the soundtrack; both Pi images built from clean clones; card writing script not verified |
 
 **What the tests found, and what was changed** (2026-12-03). Eight tests failed: old frames replayed and frames delivered late were used as current; a
 flickering remote link made the steering swing; Park was commanded to a moving vehicle whose reported speed was stuck; the commands stopped for too long when the
@@ -147,7 +150,7 @@ For reviewers, the files that show the project builds for and runs on QNX 8.0:
 | QNX drivers: `devc-serusb` for the gateway, restarted if it ends; `io-usb-otg`; `io-snd` for the guest's music and the warning sounds | [`host/vehicle_chain.sh`](qnx/hypervisor/host/vehicle_chain.sh), [`make_host_ifs.sh`](qnx/hypervisor/make_host_ifs.sh), [`host/audio_sink.cpp`](qnx/hypervisor/host/audio_sink.cpp) |
 | Graphics with the Screen API: the cluster and the guest's picture on two panels | [`host/screen_window.cpp`](qnx/hypervisor/host/screen_window.cpp) |
 | Timing measured on QNX: `ClockCycles`, `clock_nanosleep`, jitter and latency tests | [`tests/jitter.cpp`](qnx/hypervisor/tests/jitter.cpp), [`tests/latency/`](qnx/hypervisor/tests/latency/) |
-| What it does on the Pi, measured: 63 fault injection tests, the steering round trip, the rear 30 ms behind the steering | [fault injection report](docs/safety/results/injection_report_2026-12-12.md), [S17](docs/studies/S17_trio_redo.md), [rear_steering.md](docs/architecture/rear_steering.md) |
+| What it does on the Pi, measured: 63 fault injection tests, the steering round trip, the rear 30 ms behind the steering | [fault injection report](docs/safety/results/injection_report_2026-12-14_native_ipc.md), [S17](docs/studies/S17_trio_redo.md), [rear_steering.md](docs/architecture/rear_steering.md) |
 
 ## 1. Goal
 
@@ -379,8 +382,8 @@ brings:
   remote, the software can be run and tested with the Pi, two ESP32 boards and a laptop
   ([quick start](esp32/fault_injector/README.md)).
 - **Build flag.** A *production* and a *development* build. In production all
-  test-related features are compiled out. The production build is checked
-  automatically for the absence of injection code. The mode applies to the Pi
+  test-related features are compiled out, and the Pi's image leaves out the fault agent and the log view (checked by listing the image on 2026-12-14);
+  an automatic check for the absence of injection code is not built. The real truck's firmware in `main` has no injection code at all. The mode applies to the Pi
   software and to the firmware of the gateway, the vehicle and the remote.
 - **Which tests run where.** Tests that inject faults only at the external
   interfaces (the simulated vehicle and remote) can run against the production
@@ -388,8 +391,8 @@ brings:
   difference between the two builds is argued to be only the test features.
 - **Reproducibility.** Random ("chaos") fault selection records its seed and
   timeline so that a failure found on track can be repeated.
-- **Faults from inside the firmware** (built on the bench boards, 2026-12-04; scenarios from files are not). The vehicle and remote boards can inject
-  the tests' faults while driving, one at a time or as a run, a stress run from a seed, and say each one on their consoles. How the logs are joined is in
+- **Faults from inside the firmware** (built on the bench boards, 2026-12-04, and in a build of the real truck's firmware, 2026-12-13, kept on the branch
+  [`driving_fault_injection`](https://github.com/jmrnunes/sdv_qnx_demonstrator/tree/driving_fault_injection); scenarios from files are not). The vehicle and remote boards can inject the tests' faults while driving, one at a time or as a run, a stress run from a seed, and say each one on their consoles. How the logs are joined is in
   [`docs/architecture/vehicle_architecture.md`](docs/architecture/vehicle_architecture.md).
 - **Regression scenarios** (not built). A fault sequence that makes the system fail is turned into a
   named scenario file, with its seed, and kept in the repository. Every scenario found

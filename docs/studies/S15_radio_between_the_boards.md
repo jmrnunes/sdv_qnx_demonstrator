@@ -1,6 +1,6 @@
 # S15: The radio between the gateway, the remote and the vehicle
 
-Status: measured 2026-12-08 and 2026-12-09 on the bench; the one-frame vehicle protocol is decided and **not yet built** (see Decision).
+Status: measured 2026-12-08 and 2026-12-09 on the bench; the one-frame vehicle protocol is decided and **not yet built** (see Decision). Built since, in the trio redo ([S17](S17_trio_redo.md)).
 
 ## Hypothesis
 

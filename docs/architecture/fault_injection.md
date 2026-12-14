@@ -659,13 +659,24 @@ Checked on the laptop (`core_selftest`: the phases and the pairs; `log_selftest`
 two bench boards: each button, tapped on the screen (injected touches), reached the vehicle, and Stress reached the remote too. A whole stress run has not been
 completed.
 
+## Injection on the real truck: kept on its own branch
+
+**Kept out of `main` on purpose** (the author, 2026-12-14): the code that injects faults into the real vehicle while it is driven stays out of the vehicle's
+regular code, to prevent mishaps. The real truck's firmware in `main` (`esp32/vehicle`, env `vehicle`) has no injection code; the bench boards above are
+test equipment and keep theirs. The build that injects is on the branch [`driving_fault_injection`](https://github.com/jmrnunes/sdv_qnx_demonstrator/tree/driving_fault_injection) (`pio run -e vehicle_faults`), with
+its description in that branch's copy of this note.
+
+What it does, in short: the truck carries the 40 tests it can do by itself (faults on its own frame and readings, and faults inside the Pi by the fault agent);
+the remote injects nothing. Run and Stop come from the Logs application; each test waits for its driving situation and for 2 s of normal commands, and is
+skipped after 30 s; no verdict is made, the evidence is the auditor's record. Run by the author on the stand (2026-12-13; until a brownout) and while driving
+(2026-12-14; tests 1 to 4 seen in D), and filmed for the video.
+
 ## 6. Not done
 
 - The one-way copy of the test code and the logs to the Linux guest; load from inside the Linux guest.
 - A serial driver that hangs without ending; a core that loops, or goes on sending wrong commands.
 - No test yet for the failure analysis rows of functions that are not built or not reachable from the link: the request path and its supervisor, the limp mode
   handover, cruise control, the warning sound, the vehicle's own lights and drive direction, and the second sensor channels.
-- The infotainment application that shows the logs, in a development build.
 - A log kept in the injector board's flash, scenarios, value faults.
 - A confirmation from the Pi for the faults on the link, so that their PASS cannot come from a fault that never arrived.
-- The same hooks in the vehicle firmware, which does not exist yet.
+- Verdicts for the faults injected from the real truck while it is driven: judged against what the driver really asked, not built (the evidence is the auditor's record).
