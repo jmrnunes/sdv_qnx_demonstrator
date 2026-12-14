@@ -2,7 +2,8 @@
 # Build the hypervisor host image (an IFS) for the Raspberry Pi 4 from the SDP's own BSP build file.
 # Nothing from the BSP is copied into this repository: the stock build file is patched here, at build time.
 # Usage: make_host_ifs.sh <pi4_bsp_dir> <out_dir> [hostbin_dir [tools_dir [safety_dir]]]
-#   safety_dir (built by safety_core/build.sh, core_watch/build.sh and auditor/build.sh): puts safety_core, state_dump, core_watch and auditor (and fault_agent, if a development build made it)
+#   safety_dir (built by safety_core/build.sh, core_watch/build.sh, auditor/build.sh, guardian/build.sh and status_resmgr/build.sh): puts safety_core, state_dump,
+#   core_watch, auditor, guardian and status_resmgr (and fault_agent, if a development build made it)
 #   in /bin of the image, with host/vehicle_chain.sh,
 #   which starts the gateway's serial driver, the core and the auditor at boot.
 #   tools_dir: fdt_gicv2 (built by build.sh) for /bin; with it the image also carries host/demo.sh, which starts the whole scene at boot.
@@ -190,7 +191,7 @@ fi
 if [ -n "$SAFETY" ]; then
   extra=""   # the fault agent, which only a development build of the safety programs holds (../safety_core/build.sh)
   [ -e "$SAFETY/fault_agent" ] && extra=fault_agent
-  for t in safety_core state_dump core_watch auditor guardian $extra; do
+  for t in safety_core state_dump core_watch auditor guardian status_resmgr $extra; do
     [ -x "$SAFETY/$t" ] || { echo "$SAFETY/$t not found"; exit 1; }
     printf '\n[uid=0 gid=0 perms=0755] /bin/%s=%s\n' "$t" "$(realpath "$SAFETY")/$t" >> "$BUILD"
   done

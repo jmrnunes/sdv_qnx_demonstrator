@@ -4,7 +4,8 @@
  *   guardian [priority]     priority: SCHED_FIFO priority; below the safety core's
  * The guest's machine is the qvm started with the file kGuestMark (host/demo.sh): never found by the program's name alone, and checked again just before it is
  * ended (docs/studies/S14). Switched off means the file kOffFile exists, which the supervisor in demo.sh respects. Runs as root, which ending the machine and
- * reading its processor time need. */
+ * reading its processor time need. Each action is also told at once, by QNX message passing, to whoever subscribed to its notices (guardian_notice.hpp: the
+ * auditor); the shared region is written as before. */
 #include <dirent.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -26,6 +27,7 @@
 #include "guardian_logic.hpp"
 #include "guardian_state.hpp"
 #include "mapped_region.hpp"
+#include "notice_server.hpp"
 #include "shm_frame.h"
 
 namespace {
@@ -181,6 +183,10 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "guardian: cannot make the region %s (%s)\n", sdv::guardian::kStateName, std::strerror(errno));
         return 1;
     }
+    sdv::guardian::NoticeServer notices;
+    if (!notices.start()) {
+        std::fprintf(stderr, "guardian: no notices, the name %s cannot be attached (%s); the region is written as usual\n", sdv::guardian::kNoticeName, std::strerror(errno));
+    }
     sdv::guardian::Guardian guardian;
     pid_t pid = 0;
     for (;;) {
@@ -196,12 +202,17 @@ int main(int argc, char** argv)
                 }
             }
             const bool ended = isGuest(pid) && (kill(pid, SIGKILL) == 0);
-            std::printf("guardian: %llu ms: the Linux guest (process %d): %s: %s%s\n", static_cast<unsigned long long>(nowMs), static_cast<int>(pid),
-                        nameOf(decision.reason), off ? "switched off after too many restarts" : "restarted", ended ? "" : " (it could not be ended)");
-            std::fflush(stdout);
             state->lastReason.store(static_cast<uint32_t>(decision.reason), std::memory_order_relaxed);
             state->off.store(off ? 1U : 0U, std::memory_order_relaxed);
             state->restarts.store(static_cast<uint32_t>(guardian.restarts()), std::memory_order_release);
+            sdv::guardian::Notice notice;
+            notice.restarts = static_cast<uint32_t>(guardian.restarts());
+            notice.reason = static_cast<uint32_t>(decision.reason);
+            notice.off = off;
+            const std::size_t told = notices.notify(notice);
+            std::printf("guardian: %llu ms: the Linux guest (process %d): %s: %s%s; %zu subscribers told\n", static_cast<unsigned long long>(nowMs), static_cast<int>(pid),
+                        nameOf(decision.reason), off ? "switched off after too many restarts" : "restarted", ended ? "" : " (it could not be ended)", told);
+            std::fflush(stdout);
         }
         const timespec pause{0, kPollNs};
         nanosleep(&pause, nullptr);

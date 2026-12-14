@@ -180,8 +180,8 @@ void LogBoard::feed(const std::string& record)
     const uint64_t timeMs = number(record.substr(0U, first));
     const std::string kind = record.substr(first + 1U, second - first - 1U);
     const std::string detail = record.substr(second + 1U);
-    if (kind == "summary") {
-        return;
+    if ((kind == "summary") || (kind == "guardian_told") || (kind == "guardian_subscribed") || (kind == "guardian_unsubscribed")) {
+        return;   // the guardian's notices by message passing repeat guest_restarted and guest_off, which are shown; they stay in the record
     }
     if (kind == "test_tag") {
         testTag(timeMs, detail);

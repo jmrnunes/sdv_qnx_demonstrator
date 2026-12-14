@@ -97,4 +97,6 @@ supervise cluster cluster_app 1 0 $cluster_MODE &
 # the auditor's record, copied for the guest's Logs application (only a development image has log_view)
 [ -n "$LX" ] && command -v log_view > /dev/null && supervise logs log_view /tmp/auditor.log QVMSHM-lxlog &
 [ -n "$LX" ] && command -v guardian > /dev/null && supervise guardian guardian $GUARDIAN_PRIO &
+# the system as files, /dev/sdv/vehicle and /dev/sdv/guardian, for anyone to read (qnx/status_resmgr); at the default priority, a reader only
+command -v status_resmgr > /dev/null && supervise status status_resmgr &
 [ -n "$LX" ] && sound &

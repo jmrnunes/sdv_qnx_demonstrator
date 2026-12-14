@@ -36,6 +36,7 @@
 #include "safety_core.hpp"
 #include "speed_shown.hpp"
 #include "sim_signals.hpp"
+#include "state_text.hpp"
 #include "vehicle_state.hpp"
 
 #include "speed_capture_2026_12_11.inc"   // the stand's speed frames, for testSpeedFilter
@@ -1406,6 +1407,25 @@ void testStress()
     check(guestSpared, "stress: the tests that restart or hang the guest are left out");
 }
 
+/* The region as text (state_text.hpp), as state_dump prints it and /dev/sdv/vehicle serves it. */
+void testStateText()
+{
+    static Region region;
+    initialise(region);
+    static char text[kStateTextSize];
+    const std::size_t empty = formatState(region, 1000U, text, sizeof(text));
+    check((empty > 0U) && (std::string(text).rfind("vehicle  no state yet\n", 0) == 0U) && (text[empty - 1U] == '\n'), "state text: an empty region reads 'no state yet', line by line");
+    VehicleState vehicle;
+    vehicle.counter = 42U;
+    publish(region.vehicle, vehicle, 900U);
+    formatState(region, 1000U, text, sizeof(text));
+    const std::string full(text);
+    check((full.rfind("vehicle  counter         42", 0) == 0U) && (full.find("age 100 ms") != std::string::npos), "state text: a published slot shows its value and its age");
+    char small[20];
+    const std::size_t cut = formatState(region, 1000U, small, sizeof(small));
+    check((cut == sizeof(small) - 1U) && (small[cut] == '\0'), "state text: a buffer too small is filled and ended, never overrun");
+}
+
 void testInjection()
 {
     using sdv::injection::EventKind;
@@ -2102,6 +2122,7 @@ int main()
     testDriving();
     testStress();
     testInjection();
+    testStateText();
     std::cout << (failures == 0 ? "all checks passed\n" : "SOME CHECKS FAILED\n");
     return failures == 0 ? 0 : 1;
 }

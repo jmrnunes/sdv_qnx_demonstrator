@@ -13,6 +13,12 @@ its own [core watch](../core_watch/README.md).
   before it is ended; never by name alone ([S14](../../docs/studies/S14_placement_of_the_safety_core_timing.md)).
 - **Giving up:** if a fourth restart would fall within five minutes of the first of the last three, the guest is switched off instead, until the Pi is restarted
   (the file `/tmp/guest.off`). The cluster then shows `INFOTAINM. OFF`, below the safety messages. There is no sound.
+- **Notices by message passing** (since 2026-12-14, branch `qnx_native_ipc`; [`guardian_notice.hpp`](guardian_notice.hpp), [`notice_server.cpp`](notice_server.cpp)):
+  a thread of the guardian attaches the name `sdv_guardian` (`name_attach`). A subscriber, the auditor, opens it, registers an updateable pulse event
+  (`MsgRegisterEvent`) and sends it; on each restart or switch-off the guardian delivers it with the notice in its value (`MsgDeliverEvent`). Delivering never
+  waits for the subscriber, so a subscriber that hangs or runs away cannot hold the guardian up. Checked on the Pi from RAM with a test sender that uses the same
+  class and a second auditor run as the real one is (an ordinary user, processor 2): the notices arrived; delivering took 0.02 to 0.03 ms, also while the auditor
+  ran away for 16 s. The guardian itself with notices has not run on the Pi yet.
 - **Record:** its own log, `/tmp/guardian.log`; the [auditor](../auditor/README.md) writes `guest_restarted` and `guest_off` into its record. It publishes its
   state in the region `/sdv_guardian` (`guardian_state.hpp`), which only it writes.
 - It is started by the demonstration script (`qnx/hypervisor/host/demo.sh`) at priority 30, below the safety path, on processors 0 to 2. It runs as root, which

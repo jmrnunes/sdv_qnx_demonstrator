@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "guardian_logic.hpp"
+#include "guardian_notice.hpp"
 
 using namespace sdv::guardian;
 
@@ -101,6 +102,15 @@ int main()
         from = at + kRememberMs / 2U;
     }
     check(restarts && !apart.switchedOff(), "restarts far enough apart never switch it off");
+
+    sdv::guardian::Notice told;   // the notice in a pulse's value (guardian_notice.hpp)
+    told.restarts = 70000U;       // beyond 16 bits: only the last 16 travel
+    told.reason = 3U;
+    told.off = true;
+    const sdv::guardian::Notice heard = sdv::guardian::unpackNotice(sdv::guardian::packNotice(told));
+    check((heard.restarts == (70000U & 0xFFFFU)) && (heard.reason == 3U) && heard.off, "a notice comes through a pulse's value: restarts (last 16 bits), reason, off");
+    const sdv::guardian::Notice empty = sdv::guardian::unpackNotice(sdv::guardian::packNotice(sdv::guardian::Notice{}));
+    check((empty.restarts == 0U) && (empty.reason == 0U) && !empty.off, "an empty notice stays empty");
     std::printf("%s\n", failures == 0 ? "all checks passed" : "SOME CHECKS FAILED");
     return failures == 0 ? 0 : 1;
 }

@@ -10,5 +10,5 @@ SDV_BUILD=${SDV_BUILD:-production}
 case "$SDV_BUILD" in production | development) ;; *) echo "SDV_BUILD must be production or development, not '$SDV_BUILD'"; exit 1 ;; esac
 HOOKS=(); HOOK_SOURCES=()
 if [ "$SDV_BUILD" = development ]; then HOOKS=(-DSDV_FAULT_INJECTION); HOOK_SOURCES=(runaway.cpp); fi
-q++ -Vgcc_ntoaarch64le $STRICT "${HOOKS[@]}" -o "$OUT/auditor" main.cpp auditor.cpp flaw_recorder.cpp "${HOOK_SOURCES[@]}" ../safety_core/vehicle_state.cpp
+q++ -Vgcc_ntoaarch64le $STRICT "${HOOKS[@]}" -o "$OUT/auditor" main.cpp auditor.cpp flaw_recorder.cpp guardian_listener.cpp "${HOOK_SOURCES[@]}" ../safety_core/vehicle_state.cpp
 if [ "$SDV_BUILD" = production ] && grep -aq runaway "$OUT/auditor"; then echo "production auditor contains the runaway"; exit 1; fi

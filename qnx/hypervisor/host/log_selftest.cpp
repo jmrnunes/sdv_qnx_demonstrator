@@ -79,6 +79,10 @@ void testKinds()
     check(has(*board, 15U, SHM_LOG_FLAW, "FLAW  core stalled: no command") && has(*board, 16U, SHM_LOG_RECOVERY, "commands are being written") &&
               has(*board, 17U, SHM_LOG_REACTION, "restarted Linux (restart 1): its frames stopped"),
           "a flaw stands apart; the guardian's restart with its reason in words");
+    board->feed("22001\tguardian_told\trestart 1, reason 2");
+    board->feed("22002\tguardian_subscribed\tits notices come by message passing");
+    board->feed("22003\tguardian_unsubscribed\tthe guardian is not answering");
+    check(board->count() == 17U, "the guardian's notices by message passing are not shown: they repeat the restart above");
 }
 
 /* The losses of a radio link without acknowledgement: one at a time outside tests they are only counted. */
