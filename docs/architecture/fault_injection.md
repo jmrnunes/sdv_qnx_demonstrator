@@ -661,6 +661,9 @@ completed.
 
 ## Injection on the truck while driving (2026-12-13)
 
+**This branch only.** By the author's decision (2026-12-14) the code that injects faults into the real vehicle while it is driven stays out of `main`, out of
+the vehicle's regular code, to prevent mishaps; `main` describes it and points here.
+
 The real truck's firmware carries the injection station, in a build of its own: `pio run -e vehicle_faults` (`esp32/vehicle/src/fault_tests.hpp`,
 `-DSDV_FAULT_TESTS`). The env `vehicle` has none of it; its code and data are byte for byte the same as before (checked on the linked image's sections).
 Decided by the author:
@@ -686,6 +689,9 @@ the Logs application reached the truck through the gateway each of the three tim
 frame faults changed 1 or 99 frames; the reading faults none, as they change values, not frames); 39 was skipped after 30 s (it starts from reversing); 45 was
 called, and the motor then braked fully at 20 km/h (the truck's scale). The truck never went on its own. Then the truck's board browned out (the author: on
 him; the pack read 7.71 V, 57 %), so Stop and the rest of the round were not seen. What the Pi did is in the auditor's record, not read yet.
+
+**Second run** (2026-12-14, the author, the same build): driving in D, tests 1 to 4 were seen; filmed for the video. From the code: with the truck standing,
+16 of the 40 can start (1, 2, 4, 41 and the 12 inside the Pi); every other test waits its 30 s and is skipped. The auditor's record not read.
 
 ## 6. Not done
 
