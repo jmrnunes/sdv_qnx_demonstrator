@@ -4,7 +4,7 @@ A generic software-defined-vehicle (SDV) software platform on **QNX 8.0**, desig
 from safety requirements and built for the
 [QNX Global Hackathon](https://qnx.devpost.com/), category **Automotive & Mobility**.
 
-> **Status on 2026-12-13.** The whole chain runs and drives: a remote, a gateway board and an RC truck (ESP32 boards on a 2.4 GHz radio), with a
+> **Status on 2026-12-14.** The whole chain runs and drives: a remote, a gateway board and an RC truck (ESP32 boards on a 2.4 GHz radio), with a
 > Raspberry Pi 4 on QNX 8.0 in the loop. On the Pi, under the QNX Hypervisor: the **safety core** (link checks, safe state, gear guard, emergency braking
 > as a staged response from the stopping distance, rear-steering stability control, cruise control that holds the driver's throttle, lights, steering trim),
 > an auditor, a partition guardian, the instrument cluster, warning sounds, and a Linux **infotainment guest** (music, an attitude display, a rear-steering
@@ -17,7 +17,7 @@ from safety requirements and built for the
 
 ## The end result
 
-What the demonstrator is meant to be at the submission, and how far each part is on **2026-12-13**.
+What the demonstrator is meant to be at the submission, and how far each part is on **2026-12-14**.
 
 ```
   REMOTE   (ESP32: wheel, trigger,         VEHICLE   (RC truck, ESP32: motor, steering front and rear,
@@ -41,7 +41,7 @@ What the demonstrator is meant to be at the submission, and how far each part is
   +--------------------------------------------------------------------------------------------------+
 ```
 
-| Part | At the end | On 2026-12-13 |
+| Part | At the end | On 2026-12-14 |
 |---|---|---|
 | **Cockpit** | two screens behind one printed surround | done: both screens in the printed surround |
 | **Instrument cluster** ([qnx/hypervisor](qnx/hypervisor/README.md)) | the live vehicle state and every warning of the safety functions, correct even if the infotainment fails | the live vehicle state, the remote's demand, telltales and messages of emergency braking, the stability control and cruise control, and the lights the core commands |
@@ -59,7 +59,7 @@ What the demonstrator is meant to be at the submission, and how far each part is
 | **Fault injection** ([note](docs/architecture/fault_injection.md)) | tests from outside and from inside the vehicle firmware, chaos runs on a track, failures kept as replayed scenarios | **63 tests from the injector board, and a seeded chaos run: all pass** (injected data; 50 of the first 58 before the fixes); faults on the driving truck from its own boards ran on the bench without verdicts |
 | **Safety analysis** ([docs/safety](docs/safety/)) | safety plan, item definition, hazard and failure analyses linked to requirements and tests | hazard analysis and failure analysis as unreviewed drafts; no safety plan, item definition document or requirements register |
 | **Calibration** ([table](docs/architecture/calibration.md)) | measured on the truck | measured on the truck: scale, wheelbase, track, servo middles and travel, the steering table, the wheel perimeter, the gearing, the full deceleration and the reaction time; the rest guessed |
-| **Submission** | video under three minutes, this repository reproducible from a clone | the video's segments recorded and its overlays made; the soundtrack; both Pi images built from clean clones; card writing script not verified |
+| **Submission** | video under three minutes, this repository reproducible from a clone | the video assembled except its last two segments (the stability control and the truck driving with faults injected) still to be recorded; its overlays made; the soundtrack; both Pi images built from clean clones; card writing script not verified |
 
 **What the tests found, and what was changed** (2026-12-03). Eight tests failed: old frames replayed and frames delivered late were used as current; a
 flickering remote link made the steering swing; Park was commanded to a moving vehicle whose reported speed was stuck; the commands stopped for too long when the
@@ -241,21 +241,23 @@ project does not spend its limited time on experimental ports.
   region. The consumers are the cluster, an auditor, the Linux infotainment and, later,
   a self-driving core. They only read it. (Today the cluster and the auditor, on the
   QNX host, map that memory read-only. **The Linux guest has no way to it**: a small
-  QNX program copies the vehicle's motion, for the attitude screen, into a region of
-  the guest, and the guest's picture reaches the screen through shared memory with
+  QNX program copies what the guest's screens need into a region of the guest: the vehicle's
+  motion for the attitude screen, the speed, gear and front angle, and the core's reports of
+  cruise control, the rear steering and the lights, and the guest's picture reaches the screen through shared memory with
   copies.) Nothing outside the safety core writes
   vehicle state, and requests go back to the safety core through a separate path
   that the safety core arbitrates.
 - **Partition guardian:** keeps the non-safety partition inside its limits and stops or restarts
   it when it goes beyond them. It does not touch the safety core or the cluster, and they do not
-  depend on it. It is to be a small, limited process on the QNX host (2026-12-02). See
+  depend on it. It is a small, limited process on the QNX host, built on 2026-12-03 ([qnx/guardian](qnx/guardian/README.md)). See
   [partition_guardian.md](docs/architecture/partition_guardian.md).
 - **Requests from the non-safety partition:** the Linux guest may suggest a rear steering angle and an
   early brake value, and any future non-safety client (for example an autonomy stack) goes through the
   same gate. The safety core validates every request and decides. See
   [qm_requests.md](docs/architecture/qm_requests.md).
-  The one request built so far is cruise control's ([cruise_control.md](docs/architecture/cruise_control.md)): the infotainment proposes on, off or a speed,
-  and the core alone decides. The general gate and the two other requests are not built.
+  Three requests are built, each on its own path: cruise control's ([cruise_control.md](docs/architecture/cruise_control.md)), where the infotainment
+  proposes on, off or a speed and the core alone decides; the rear-steering angle ([rear_steering.md](docs/architecture/rear_steering.md)), which the core
+  applies while recent and the stability control overrides; and the hazard button. The general gate and the early brake value are not built.
 
 **Where the parts run**
 
@@ -270,13 +272,13 @@ project does not spend its limited time on experimental ports.
 - Native QNX message passing does not cross the boundary between guests. Guests
   communicate through the hypervisor's shared-memory and virtual-network devices.
 - The GPU and the audio device can be owned by only one operating system instance.
-- Whether the Pi 4 board support package and the QNX Hypervisor for SDP 8.0 cover
-  everything we need (device pass-through, display, audio) is **not verified yet**.
-- Zero-copy sharing between QNX guests is expected to work through the hypervisor's
-  shared-memory device. Whether the Linux guest can map the same region, and whether
-  a reader can be given a strictly read-only mapping, has to be verified. If it
-  cannot, the Linux side gets a copy over the virtual network, which also suits a
-  non-safety consumer.
+- The Pi 4 board support package and the QNX Hypervisor for SDP 8.0 cover what the
+  demonstrator uses, without device pass-through: QNX owns the screens, the sound and the
+  USB, and the Linux guest reaches them through the hypervisor's shared-memory device
+  (`vdev shmem`): its picture, its sound and its touch go through shared regions.
+- The Linux guest does not map the safety data: a QNX program copies what it needs into a
+  region of the guest, and Linux, given the safety data's real address, cannot write it
+  (a fault injection test).
 
 ## 6. Vehicle side
 
@@ -387,8 +389,9 @@ brings:
   this way is replayed after each change, so that a mistake that was fixed cannot come
   back. A replay is judged from the logs, not from whether something crashes, because a
   replay on the real truck is never identical.
-- **Chaos testing, and a simulator later** (not built). The approach is chaos testing: random faults
-  while the system runs, with the failures kept as fixed scenarios. The vehicle is an
+- **Chaos testing, and a simulator later.** The approach is chaos testing: random faults
+  while the system runs, with the failures kept as fixed scenarios. A seeded chaos run is built
+  on the injector board; keeping its failures as scenarios is not (above). The vehicle is an
   interface ([`docs/architecture/vehicle_api.md`](docs/architecture/vehicle_api.md)), so
   a simulator such as CARLA could replace the truck behind the gateway adapter and run
   the scenarios without hardware. That is not done now.
@@ -464,7 +467,6 @@ The full log, with the reason and state of every decision, is in [docs/decisions
 
 ## 10. Open questions
 
-- Whether the infotainment's rear-steering mode (with the request gate it needs) is built for the submission.
 - The failure analysis for cruise control's way from Linux into the core, and the ratings of its hazards.
 - Where the cluster runs in the end: on the host, as today, or in a guest.
 - The partition guardian beyond its first version: floods of the shared rings, requests, and its own supervision ([partition_guardian.md](docs/architecture/partition_guardian.md)).
@@ -477,7 +479,6 @@ The full log, with the reason and state of every decision, is in [docs/decisions
 - Whether the rear steering is part of the steering function in the safety item.
 - Whether the turn indicators and hazard lights are in the safety item or treated as quality-managed (QM) functions.
 - Whether QEMU is a second target, so that the project runs without any hardware.
-- An internal submission date ahead of the 15 December deadline.
 
 **Future work, beyond the hackathon.** Not planned for the submission, listed to show how
 this could be used in real development:
