@@ -1,6 +1,7 @@
 # Status resource manager
 
-Status: **built 2026-12-14** (branch `qnx_native_ipc`), tried on the Pi from RAM, not yet in an image on the card. A process on the QNX host that shows the
+Status: **built 2026-12-14** (branch `qnx_native_ipc`), on the Pi's card since 2026-12-14 (image 2d36af6): started at boot, both files served; all 63
+fault injection tests passed with it running ([report](../../docs/safety/results/injection_report_2026-12-14_native_ipc.md)). A process on the QNX host that shows the
 system as files, through the QNX resource manager framework (`dispatch_*`, `resmgr_attach`, `iofunc_*`):
 
 | File | What it holds |

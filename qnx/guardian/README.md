@@ -18,7 +18,10 @@ its own [core watch](../core_watch/README.md).
   (`MsgRegisterEvent`) and sends it; on each restart or switch-off the guardian delivers it with the notice in its value (`MsgDeliverEvent`). Delivering never
   waits for the subscriber, so a subscriber that hangs or runs away cannot hold the guardian up. Checked on the Pi from RAM with a test sender that uses the same
   class and a second auditor run as the real one is (an ordinary user, processor 2): the notices arrived; delivering took 0.02 to 0.03 ms, also while the auditor
-  ran away for 16 s. The guardian itself with notices has not run on the Pi yet.
+  ran away for 16 s. From the card (image 2d36af6, 2026-12-14), during a run of all 63 fault injection tests: the guardian restarted the guest twice (its
+  frames stopped; over its processor budget), told 1 subscriber each time, and the auditor wrote `guardian_told` in the same millisecond as `guest_restarted`;
+  after the auditor was killed by its test it subscribed again at once. All 63 tests passed
+  ([report](../../docs/safety/results/injection_report_2026-12-14_native_ipc.md)).
 - **Record:** its own log, `/tmp/guardian.log`; the [auditor](../auditor/README.md) writes `guest_restarted` and `guest_off` into its record. It publishes its
   state in the region `/sdv_guardian` (`guardian_state.hpp`), which only it writes.
 - It is started by the demonstration script (`qnx/hypervisor/host/demo.sh`) at priority 30, below the safety path, on processors 0 to 2. It runs as root, which
