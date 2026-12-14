@@ -95,18 +95,20 @@ Status on 2026-12-13. Deadline **15 December 2026, 14:00 ET**; plan freeze on **
 
   **Segments still to record** (the author, 2026-12-12, roughly in the video's order; priority 0 is mandatory, 5 nice to have):
 
-  | # | Segment | Where | Priority | State (2026-12-12) |
+  | # | Segment | Where | Priority | State (2026-12-14) |
   |---|---|---|---|---|
-  | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | **done**: recorded and ready for the full video (the author, 2026-12-13) |
-  | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | 0 | documents in `docs/safety`, the architecture diagram in `docs/demo_video` |
-  | 3 | A brief glimpse of the truck, the remote and the case as 3D models, sped up | screen | 1 | the author's models; only the models shown, no design program's interface (third-party trademarks, the author, 2026-12-13) |
-  | 4 | Fault injection with failing tests | injector board | 0 | from the footage the author recorded earlier (the "before" run, branch `before-fixes`) |
-  | 5 | Fault injection with passing tests | injector board | 0 | **recorded** (2026-12-13, the "after" run); 63 of 63 in the 2026-12-12 report |
-  | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12, ready for the full video (the author, 2026-12-13) |
-  | 7 | Bench: cruise control | bench | 1 | **done**: recorded and ready for the full video (the author, 2026-12-13); it holds the driver's throttle |
-  | 8 | Balcony: emergency braking | balcony | 0 | **recorded** (2026-12-13, the author; against a screen as the obstacle): the staged response on the card; the AEB OFF button on the Logs page used for runs without it |
+  | 1 | Infotainment: music playing, the attitude indicator briefly, out of it; the hazard lights, low and high beams | Pi | 0 | **done**: recorded and ready for the full video (the author, 2026-12-13); assembled (2026-12-14) |
+  | 2 | The hazard analysis (HARA) being made, the failure analysis (FMEA), the architecture | screen | 0 | **done**: assembled (the author, 2026-12-14) |
+  | 3 | A brief glimpse of the truck, the remote and the case as 3D models, sped up | screen | 1 | **done**: assembled (the author, 2026-12-14); only the models shown |
+  | 4 | Fault injection with failing tests | injector board | 0 | **done**: assembled (the author, 2026-12-14), from the "before" run |
+  | 5 | Fault injection with passing tests | injector board | 0 | **done**: assembled (the author, 2026-12-14), the "after" run |
+  | 6 | Bench: the rear-steering mode | bench | 0 | **done**: recorded 2026-12-12; assembled (2026-12-14) |
+  | 7 | Bench: cruise control | bench | 1 | **done**: assembled (the author, 2026-12-14); it holds the driver's throttle |
+  | 8 | Balcony: emergency braking | balcony | 0 | **done**: assembled (the author, 2026-12-14); against a screen as the obstacle |
   | 9 | Balcony or outside: the stability control, with a high-speed camera | balcony / outside | 5 | its override with the truck not yet tried |
   | 10 | Bench, balcony or outside: the truck running with faults injected | any | 3 | the truck's build `vehicle_faults` (40 tests) on the truck since 2026-12-13; the first stand run worked until a brownout; Stop not yet seen |
+
+  The author on 2026-12-14: everything but 9 and 10 is assembled, and a version without them ("zero") is kept in case the last recordings go wrong.
 - [x] Architecture diagram, 16:9, for the video: approved by the author 2026-12-11: `docs/demo_video/architecture_diagram.pptx`, two slides
   (QNX on the Pi in full, then a Morph zoom out to the vehicle side), every element a separate named shape; previews as PNG. Morph not yet seen in PowerPoint
 - [~] Rebuilds from a clean clone: checked on 4 December with the warning sounds; on 2026-12-11 from a fresh clone of `main` the three ESP32 builds, the gateway's, the core's and the cluster's tests pass (the clone needs `--recurse-submodules`); the full Pi image not yet built from a fresh clone; the card writing script is not verified
