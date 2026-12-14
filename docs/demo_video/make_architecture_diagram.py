@@ -10,7 +10,7 @@ Needs python-pptx and Pillow (pip), and the Liberation Sans fonts for the previe
 same widths, so the preview shows how the text fits. The preview is drawn here from the same layout, not by PowerPoint: Morph is not shown in it.
 
 The facts on the slides come from qnx/hypervisor/README.md, qnx/hypervisor/host/vehicle_chain.sh, qnx/safety_core/README.md, qnx/guardian/README.md,
-docs/architecture/auditor.md, docs/architecture/qm_requests.md, esp32/README.md and docs/studies/S17_trio_redo.md. Change them here when those change.
+docs/architecture/auditor.md, qnx/status_resmgr/README.md, docs/architecture/qm_requests.md, esp32/README.md and docs/studies/S17_trio_redo.md. Change them here when those change.
 """
 import copy
 import os
@@ -95,8 +95,10 @@ def slide1_pi():
     e.append(box("!!box_dev", 4.55, 2.05, 2.0, 1.1, DEV, "DEVELOPMENT BUILDS ONLY",
                  ["fault agent: faults in the Pi", "log view: the record to the Logs app"], title_pt=10, body_pt=9.5,
                  title_color="F2C14E"))
-    e.append(box("!!box_state", 4.55, 3.35, 2.0, 2.25, STATE, "SHARED VEHICLE STATE",
+    e.append(box("!!box_state", 4.55, 3.35, 2.0, 1.65, STATE, "SHARED VEHICLE STATE",
                  ["/sdv_vehicle_state", "one writer: the safety core", "sequence-locked slots", "everyone else reads only"], title_pt=12))
+    e.append(box("!!box_status", 4.55, 5.2, 2.0, 0.85, OTHERS_BOX, "STATUS FILES",
+                 ["resource manager: /dev/sdv/vehicle, /dev/sdv/guardian, read-only"], bullets=False, title_pt=10, body_pt=9.5))
 
     # CPUs 0 to 2: everything else on the host
     e.append(box("!!cpus_zone", 6.75, 2.05, 2.35, 4.6, OTHERS_ZONE, radius=0.04))
@@ -105,7 +107,7 @@ def slide1_pi():
         ("!!box_auditor", "AUDITOR  ·  CPU 2  ·  prio 40", "reads only, own thresholds, own user; flaw files on the SD card"),
         ("!!box_cluster", "CLUSTER  ·  7\" panel  ·  prio 25", "speed, gear, lights, telltales, cruise"),
         ("!!box_warning", "WARNING PLAYER", "warning sounds through io-snd, the music lowered"),
-        ("!!box_guardian", "PARTITION GUARDIAN", "the guest draws every 3 s or less, under 85 % CPU"),
+        ("!!box_guardian", "PARTITION GUARDIAN", "draws every 3 s, under 85 % CPU; tells the auditor"),
         ("!!box_view", "VEHICLE VIEW", "a one-way copy to the guest, 30×/s; proposals back"),
     ]
     for i, (name, title, text) in enumerate(readers):
@@ -135,7 +137,12 @@ def slide1_pi():
     e.append(arrow("!!arrow_state_auditor", 6.55, 3.5, 6.87, 2.81, teal))
     e.append(arrow("!!arrow_state_cluster", 6.55, 3.95, 6.87, 3.65, teal))
     e.append(arrow("!!arrow_state_warning", 6.55, 4.49, 6.87, 4.49, teal))
-    e.append(arrow("!!arrow_state_view", 6.55, 5.45, 6.87, 6.17, teal))
+    e.append(arrow("!!arrow_state_view", 6.55, 4.85, 6.87, 6.17, teal))
+    e.append(arrow("!!arrow_state_status", 5.55, 5.0, 5.55, 5.2, teal))
+    e.append(arrow("!!arrow_notice_1", 9.0, 5.12, 9.17, 5.12, blue, head=False))
+    e.append(arrow("!!arrow_notice_2", 9.17, 5.12, 9.17, 2.6, blue, head=False))
+    e.append(arrow("!!arrow_notice_3", 9.17, 2.6, 9.0, 2.6, blue))
+    e.append(label("!!notice_label", 7.6, 2.1, 1.5, 0.24, "message passing", pt=9, color=blue, align="right"))
     e.append(arrow("!!arrow_guardian_guest", 9.0, 5.33, 9.6, 5.33, blue))
     e.append(arrow("!!arrow_view_guest", 9.0, 6.0, 9.6, 6.0, teal))
     e.append(arrow("!!arrow_guest_view", 9.6, 6.38, 9.0, 6.38, purple, dash=True))
